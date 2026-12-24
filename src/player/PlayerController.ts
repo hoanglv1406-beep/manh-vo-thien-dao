@@ -27,6 +27,8 @@ export interface PlayerOptions {
   killY: number;
   updrafts?: readonly Updraft[];
   onRespawn?: () => void;
+  /** Vừa tiếp đất, kèm tốc độ rơi (m/s). */
+  onLand?: (speed: number) => void;
 }
 
 const { body: BODY, move: MOVE, jump: JUMP, climb: CLIMB, glide: GLIDE, stamina: COST, respawn: RESPAWN } = PLAYER;
@@ -214,9 +216,9 @@ export class PlayerController {
   }
 
   private stepAirMove(dt: number) {
-    const falling = this.velocity.y <= 0;
+    const speed = -this.velocity.y;
     this.move(dt, false);
-    if (this.contacts.walkable && falling) this.land();
+    if (this.contacts.walkable && speed >= 0) { this.land(); this.options.onLand?.(speed); }
   }
 
   private land() {

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { paint } from "../world/Batch";
-import { patch, toon } from "../world/toon";
+import { hideWithoutOutline } from "../world/Outline";
+import { patch, toon, viewInfo } from "../world/toon";
 
 const SKIN = "#f6cba4", SKIN_WARM = "#eab48c", HAIR = "#3a2430", HAIR_LIGHT = "#4d3040", LASH = "#2b1b24", TUNIC = "#2f9c95", TUNIC_DARK = "#237a76", TRIM = "#f4efe0", SASH = "#e4573d", SCARF = "#f2b134";
 const TROUSERS = "#5b4a63", SANDAL = "#7a4a2b", WOOD = "#b98350", WOOD_DARK = "#6b432a", CLOTH = "#f4efe0";
@@ -66,10 +67,12 @@ const softFace = <T extends THREE.Material>(material: T) => patch(material, "sof
 /** Lam: thợ sửa diều. Dựng bằng khối đơn giản có khớp, mặt nhìn về +z, bàn chân ở y = 0. */
 export function createLam() {
   const body = softFace(toon({ vertexColors: true, transparent: true }));
-  const line = new THREE.MeshBasicMaterial({ color: "#2b1b24", side: THREE.BackSide, transparent: true });
-  line.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n transformed += normalize(normal) * ${OUTLINE.toFixed(4)};`);
-  };
+  const line = patch(hideWithoutOutline(new THREE.MeshBasicMaterial({ color: "#2b1b24", side: THREE.BackSide, transparent: true })), "viền Lam", shader => {
+    shader.uniforms.outlinePower = viewInfo.outline;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float outlinePower;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\n transformed += normalize(normal) * ${OUTLINE.toFixed(4)} * outlinePower;`);
+  });
 
   const bones: THREE.Bone[] = [], pieces: { bone: THREE.Bone; geometry: THREE.BufferGeometry; outline: boolean }[] = [];
   const attach = (bone: THREE.Bone, parts: Part[], { outline = true, soft = 0 } = {}) => {

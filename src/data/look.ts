@@ -1,3 +1,5 @@
+import { LOOK_OF_WORLD } from "./world";
+
 /** Chỉ số hình ảnh: viền, mờ dần, cỏ, sỏi. Không ảnh hưởng luật chơi. */
 
 export const OUTLINE = {
@@ -31,6 +33,9 @@ export const GRASS = {
   /** Thưa dần từ thinFrom tới thinTo còn thinShare, tắt hẳn ở end. Mặt đất cùng màu nên không thấy ranh giới. */
   thinFrom: 8, thinTo: 23, thinShare: 0.22, fadeFrom: 27, end: 48,
 };
+
+/** Các mức bóng đổ trong Cài đặt: cỡ tranh bóng, điểm ảnh. */
+export const SHADOW_SIZES = { low: 768, medium: 1024, high: LOOK_OF_WORLD.shadowMap };
 
 export const PEBBLES = { count: 600, small: 0.025, large: 0.1 };
 

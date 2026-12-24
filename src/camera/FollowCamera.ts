@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { smooth } from "../core/random";
 import { CAMERA } from "../data/camera";
+import { settings } from "../settings/settings";
 import type { CollisionWorld } from "../world/Collision";
 
 const CORNERS = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
@@ -14,6 +15,13 @@ export class FollowCamera {
   distance: number = CAMERA.distance;
   readonly pivot = new THREE.Vector3();
 
+  /** Góc mà người chơi đã xoay tới. angle và tilt đuổi theo, nhanh chậm tùy độ mượt trong Cài đặt. */
+  private wishAngle = 0;
+  private wishTilt: number = CAMERA.startTilt;
+  private reach: number = CAMERA.distance;
+  private widen = 0;
+  private shaking = 0;
+  private time = 0;
   private height = 0;
   private fresh = true;
   private readonly back = new THREE.Vector3();
@@ -26,9 +34,14 @@ export class FollowCamera {
 
   /** Đứng ngay sau lưng, dùng khi bắt đầu hoặc hồi sinh. */
   behind(facing: number) {
-    this.angle = facing + Math.PI;
-    this.tilt = CAMERA.startTilt;
+    this.angle = this.wishAngle = facing + Math.PI;
+    this.tilt = this.wishTilt = CAMERA.startTilt;
     this.fresh = true;
+  }
+
+  /** Rung nhẹ. power từ 0 tới 1. Không làm gì nếu người chơi đã tắt rung. */
+  shake(power: number) {
+    if (settings.value.graphics.shake) this.shaking = Math.max(this.shaking, Math.min(1, power));
   }
 
   /** Độ rõ của Lam: 1 là bình thường, 0 là camera đã sát mặt. */
@@ -37,13 +50,17 @@ export class FollowCamera {
   }
 
   update(dt: number, feet: THREE.Vector3, look: { x: number; y: number }, gliding: boolean) {
-    this.angle -= look.x;
-    this.tilt = THREE.MathUtils.clamp(this.tilt + look.y, CAMERA.minTilt, CAMERA.maxTilt);
+    const { controls, graphics } = settings.value, { camera } = this;
+    this.wishAngle -= look.x;
+    this.wishTilt = THREE.MathUtils.clamp(this.wishTilt + look.y, CAMERA.minTilt, CAMERA.maxTilt);
+    // look là quãng đường nên cộng thẳng. Chỉ phần đuổi theo mới tính theo thời gian, và không làm mất quãng đường nào.
+    const follow = controls.smoothing > 0 ? smooth(1 / (controls.smoothing * CAMERA.smoothTime), dt) : 1;
+    this.angle += (this.wishAngle - this.angle) * follow;
+    this.tilt += (this.wishTilt - this.tilt) * follow;
 
-    const { camera } = this;
-    const fov = gliding ? CAMERA.glideFov : CAMERA.fov;
-    if (Math.abs(camera.fov - fov) > 0.01) {
-      camera.fov += (fov - camera.fov) * smooth(CAMERA.fovRate, dt);
+    this.widen += ((gliding ? CAMERA.glideWiden : 0) - this.widen) * smooth(CAMERA.fovRate, dt);
+    if (Math.abs(camera.fov - graphics.fov - this.widen) > 0.01) {
+      camera.fov = graphics.fov + this.widen;
       camera.updateProjectionMatrix();
     }
 
@@ -58,7 +75,9 @@ export class FollowCamera {
       Math.sin(this.tilt),
       Math.cos(this.angle) * Math.cos(this.tilt),
     );
-    const wish = CAMERA.distance * (camera.aspect < 0.8 ? CAMERA.portraitScale : 1);
+    if (this.fresh) this.reach = controls.distance;
+    this.reach += (controls.distance - this.reach) * smooth(CAMERA.zoomRate, dt);
+    const wish = this.reach * (camera.aspect < 0.8 ? CAMERA.portraitScale : 1);
     const lag = this.height - feet.y;
     const free = this.freeDistance(wish, lag);
     if (this.fresh || free < this.distance) this.distance = free;
@@ -69,6 +88,15 @@ export class FollowCamera {
     this.spot(this.distance, lag, camera.position);
     this.aim.copy(camera.position).sub(this.back);
     camera.lookAt(this.aim);
+
+    if (this.shaking > 0 && graphics.shake) {
+      // Chỉ xoay chứ không dời chỗ, nên rung không đẩy camera vào tường.
+      this.time += dt;
+      const turn = CAMERA.shake.angle * this.shaking ** 2, t = this.time * CAMERA.shake.speed;
+      camera.rotateX(Math.sin(t) * turn);
+      camera.rotateZ(Math.sin(t * 0.83 + 1.7) * turn);
+      this.shaking = Math.max(0, this.shaking - CAMERA.shake.decay * dt);
+    } else this.shaking = 0;
   }
 
   private spot(distance: number, lag: number, out: THREE.Vector3) {

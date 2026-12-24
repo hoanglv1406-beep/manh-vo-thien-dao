@@ -1,12 +1,16 @@
 export const CAMERA = {
   fov: 55,
-  /** Lượn thì mở góc nhìn để thấy tốc độ. */
-  glideFov: 63,
+  /** Lượn thì mở góc nhìn thêm chừng này độ để thấy tốc độ. */
+  glideWiden: 8,
   fovRate: 3,
   near: 0.1,
   far: 700,
 
   distance: 6.2,
+  /** Cuộn chuột hoặc chỉnh khoảng cách thì camera lướt tới chỗ mới. */
+  zoomRate: 12,
+  /** Độ mượt 100% nghĩa là camera trễ sau chuột chừng này giây. */
+  smoothTime: 0.2,
   /** Màn hình dọc hẹp nên camera đứng xa hơn. */
   portraitScale: 1.4,
   eyeHeight: 1.3,
@@ -24,6 +28,9 @@ export const CAMERA = {
   /** Làm mềm chiều cao khi bước bậc, lên gờ. */
   heightRate: 14,
   maxHeightLag: 0.7,
+
+  /** Rung: góc lệch lớn nhất (radian), tắt dần theo decay. Tiếp đất nhanh hơn landFrom m/s mới rung, tới landFull thì rung hết cỡ. */
+  shake: { angle: 0.022, speed: 34, decay: 2.4, landFrom: 10, landFull: 24 },
 
   /** Lam mờ dần trong khoảng này. */
   fadeStart: 1.7,

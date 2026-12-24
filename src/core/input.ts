@@ -1,9 +1,12 @@
-import { KEYS, LOOK, TOUCH, type Action } from "../data/controls";
+import { ACTIONS, LOCK_RETRY, LOOK, TOUCH, type Action } from "../data/controls";
 import { TEXT } from "../data/strings";
 import type { PlayerInput } from "../player/PlayerController";
+import { settings } from "../settings/settings";
 
 export interface GameInput extends PlayerInput {
   readonly touch: boolean;
+  /** Chuột đang bị khóa vào game. */
+  readonly locked: boolean;
   /** Đọc bàn phím, cần ảo, tay cầm thành x, y. Gọi một lần đầu mỗi bước luật. */
   update(dt: number): void;
   /** Góc nhìn đã xoay từ lần gọi trước, radian. */
@@ -12,6 +15,9 @@ export interface GameInput extends PlayerInput {
   setActive(value: boolean): void;
   setJumpLabel(label: string): void;
 }
+
+const GEAR = `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="12" cy="12" r="5.2" stroke-width="3.2"/>${
+  Array.from({ length: 8 }, (_, i) => `<path d="M12 1.6v3.6" stroke-width="3.6" transform="rotate(${i * 45} 12 12)"/>`).join("")}</g></svg>`;
 
 /** Bàn phím, chuột khóa con trỏ, cảm ứng và tay cầm gộp thành một. */
 export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPause: () => void): GameInput {
@@ -22,7 +28,21 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
   let padJump = false;
   let active = false;
   let wasLocked = false;
+  /** Lúc khóa được chuột, và lúc chuột nhích lần cuối (mili giây, cùng đồng hồ với event.timeStamp). */
+  let lockedAt = 0, movedAt = 0, retry = 0;
   const state = { x: 0, y: 0, touch: matchMedia("(pointer: coarse)").matches };
+
+  let keys = new Map<string, Action>();
+  settings.watch(({ controls }) => {
+    keys = new Map(ACTIONS.flatMap(action => controls.keys[action].filter(code => code !== null).map(code => [code, action] as const)));
+    layer.style.setProperty("--touch-size", String(controls.buttonSize));
+    layer.style.setProperty("--touch-opacity", String(controls.buttonOpacity));
+  });
+  /** Quãng đường chuột hoặc ngón tay (đã đổi ra radian) → góc nhìn. Không nhân với thời gian khung hình. */
+  const turn = (x: number, y: number) => {
+    look.x += x;
+    look.y += settings.value.controls.invertY ? -y : y;
+  };
 
   const press = (name: Action) => {
     if (!active) return;
@@ -36,38 +56,57 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
   };
 
   addEventListener("keydown", event => {
-    if (event.code === "Escape" && active) { onPause(); return; }
-    const name = KEYS[event.code];
+    const name = keys.get(event.code);
     if (!name || !active || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
     if (!event.repeat) press(name);
   });
   addEventListener("keyup", event => {
-    const name = KEYS[event.code];
+    const name = keys.get(event.code);
     if (name) down.delete(name);
   });
   addEventListener("blur", () => { if (active) onPause(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden && active) onPause(); });
 
   // --- Chuột ---
-  const lock = () => {
-    // Trình duyệt từ chối khóa con trỏ ngay sau khi vừa bấm Esc. Khi đó vẫn xoay được bằng cách kéo chuột.
+  const isLocked = () => document.pointerLockElement === canvas;
+  // Trình duyệt từ chối khóa chuột trong khoảng một giây sau khi vừa bấm Esc, nên thử lại vài lần.
+  // Vẫn không được thì người chơi bấm vào màn hình, hoặc giữ chuột kéo để xoay.
+  const lock = (tries: number = LOCK_RETRY.times) => {
+    clearTimeout(retry);
+    if (!active || isLocked()) return;
     try {
       const result = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
       result?.catch?.(() => {});
     } catch { /* như trên */ }
+    if (tries > 1) retry = window.setTimeout(() => lock(tries - 1), LOCK_RETRY.every);
   };
   document.addEventListener("pointerlockchange", () => {
-    const locked = document.pointerLockElement === canvas;
-    if (wasLocked && !locked && active) onPause();
+    const locked = isLocked();
+    if (locked) {
+      clearTimeout(retry);
+      lockedAt = performance.now();
+      // Khóa được đúng lúc menu vừa mở lại: trả chuột ngay.
+      if (!active) document.exitPointerLock();
+    } else if (wasLocked && active) onPause();
     wasLocked = locked;
   });
   document.addEventListener("mousemove", event => {
-    if (!active || document.pointerLockElement !== canvas) return;
-    if (Math.abs(event.movementX) > LOOK.spike || Math.abs(event.movementY) > LOOK.spike) return;
-    look.x += event.movementX * LOOK.mouse;
-    look.y += event.movementY * LOOK.mouse;
+    if (!active || !isLocked()) return;
+    const gap = Math.min(50, Math.max(1, event.timeStamp - movedAt)), far = Math.max(Math.abs(event.movementX), Math.abs(event.movementY));
+    movedAt = event.timeStamp;
+    if (event.timeStamp - lockedAt < LOOK.settle || (far > LOOK.spike && far / gap > LOOK.spikeRate)) return;
+    const { mouseX, mouseY } = settings.value.controls;
+    turn(event.movementX * LOOK.mouse * mouseX, event.movementY * LOOK.mouse * mouseY);
   });
+  canvas.addEventListener("wheel", event => {
+    if (!active) return;
+    event.preventDefault();
+    // Mỗi trình duyệt báo cuộn theo đơn vị khác nhau: điểm ảnh, dòng hoặc trang.
+    const notches = Math.max(-3, Math.min(3, event.deltaY / [100, 3, 1][event.deltaMode]));
+    const { distance, wheel } = settings.value.controls;
+    settings.set("controls", { distance: distance + notches * LOOK.wheel * wheel });
+  }, { passive: false });
 
   // --- Cảm ứng và kéo chuột ---
   const ring = document.createElement("div");
@@ -81,17 +120,21 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
   jumpButton.textContent = TEXT.touchJump;
   const pauseButton = document.createElement("button");
   pauseButton.type = "button";
-  pauseButton.className = "touch-pause";
-  pauseButton.setAttribute("aria-label", TEXT.touchPause);
+  pauseButton.className = "gear";
+  pauseButton.setAttribute("aria-label", TEXT.openMenu);
+  pauseButton.innerHTML = GEAR;
   layer.append(ring, jumpButton, pauseButton);
-  const showTouch = () => layer.classList.toggle("touch-on", state.touch && active);
+  const showTouch = () => {
+    layer.classList.toggle("playing", active);
+    layer.classList.toggle("touch-on", state.touch && active);
+  };
 
   const fingers = new Map<number, { left: boolean; x: number; y: number; startX: number; startY: number }>();
   canvas.addEventListener("pointerdown", event => {
     if (!active) return;
     canvas.focus({ preventScroll: true });
     const isTouch = event.pointerType === "touch";
-    if (!isTouch && document.pointerLockElement !== canvas) lock();
+    if (!isTouch) lock();
     if (isTouch && !state.touch) { state.touch = true; showTouch(); }
     if (isTouch) canvas.setPointerCapture(event.pointerId);
     const left = isTouch && event.clientX < innerWidth / 2 && ![...fingers.values()].some(finger => finger.left);
@@ -104,17 +147,16 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
   });
   canvas.addEventListener("pointermove", event => {
     const finger = fingers.get(event.pointerId);
-    if (!finger || document.pointerLockElement === canvas) return;
+    if (!finger || isLocked()) return;
     if (finger.left) {
       const dx = event.clientX - finger.startX, dy = event.clientY - finger.startY;
-      const far = Math.max(1, Math.hypot(dx, dy) / TOUCH.stickRadius);
-      stick.x = dx / far / TOUCH.stickRadius;
-      stick.y = -dy / far / TOUCH.stickRadius;
+      const radius = TOUCH.stickRadius * settings.value.controls.buttonSize, far = Math.max(1, Math.hypot(dx, dy) / radius);
+      stick.x = dx / far / radius;
+      stick.y = -dy / far / radius;
       knob.style.transform = `translate(${dx / far}px, ${dy / far}px)`;
     } else {
-      const speed = event.pointerType === "touch" ? LOOK.touch : LOOK.drag;
-      look.x += (event.clientX - finger.x) * speed;
-      look.y += (event.clientY - finger.y) * speed;
+      const { mouseX, mouseY, touchSpeed } = settings.value.controls, touch = event.pointerType === "touch";
+      turn((event.clientX - finger.x) * (touch ? LOOK.touch * touchSpeed : LOOK.drag * mouseX), (event.clientY - finger.y) * (touch ? LOOK.touch * touchSpeed : LOOK.drag * mouseY));
     }
     finger.x = event.clientX;
     finger.y = event.clientY;
@@ -144,6 +186,7 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
     get x() { return state.x; },
     get y() { return state.y; },
     get touch() { return state.touch; },
+    get locked() { return isLocked(); },
     get jumpHeld() { return down.has("jump") || padJump; },
     takeJumpPress() {
       const had = jumpPresses > 0;
@@ -155,8 +198,7 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
       const padDown = Boolean(pad?.buttons[0]?.pressed);
       if (padDown && !padJump) jumpPresses += 1;
       padJump = padDown;
-      look.x += axis(pad?.axes[2]) * LOOK.padX * dt;
-      look.y += axis(pad?.axes[3]) * LOOK.padY * dt;
+      turn(axis(pad?.axes[2]) * LOOK.padX * dt, axis(pad?.axes[3]) * LOOK.padY * dt);
       const x = (down.has("right") ? 1 : 0) - (down.has("left") ? 1 : 0) + stick.x + axis(pad?.axes[0]);
       const y = (down.has("up") ? 1 : 0) - (down.has("down") ? 1 : 0) + stick.y - axis(pad?.axes[1]);
       // Đi chéo không được nhanh hơn đi thẳng.
@@ -171,6 +213,7 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
     },
     setActive(value) {
       active = value;
+      clearTimeout(retry);
       releaseAll();
       look.x = look.y = 0;
       fingers.clear();
@@ -180,7 +223,7 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
       if (value) {
         canvas.focus({ preventScroll: true });
         if (!state.touch) lock();
-      } else if (document.pointerLockElement === canvas) {
+      } else if (isLocked()) {
         document.exitPointerLock();
       }
     },

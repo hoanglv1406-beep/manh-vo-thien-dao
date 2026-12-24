@@ -8,7 +8,7 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 | Lệnh | Việc |
 | --- | --- |
 | `npm run dev` | Chạy bản phát triển |
-| `npm test` | Test di chuyển, camera, bản đồ (Vitest, không cần trình duyệt, khoảng 7 giây). Chạy một file: `npm test -- stamina` |
+| `npm test` | Test di chuyển, camera, bản đồ, cài đặt (Vitest, không cần trình duyệt, khoảng 7 giây). Chạy một file: `npm test -- stamina` |
 | `npm run typecheck` | Kiểm kiểu |
 | `npm run build`, `npm run preview` | Đóng gói vào `dist/` và chạy thử bản đóng gói |
 
@@ -17,6 +17,10 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 ```
 src/main.ts               ghép hệ thống, thứ tự cập nhật
 src/data/                 MỌI chỉ số: player, camera, world (bản đồ, màu, ánh sáng), look (viền, mờ dần, cỏ, sỏi), controls, strings
+src/settings/
+  settings.ts             MỌI cài đặt của người chơi: kiểu, mặc định, khoảng cho phép, ba mức hình ảnh, kiểm dữ liệu, tự lưu
+  keys.ts                 tên phím, gán phím, báo trùng, đổi chỗ
+src/audio/mixer.ts        kênh nhạc, hiệu ứng → âm lượng tổng. Chưa có nguồn âm nào nối vào
 src/core/                 stage (renderer, vòng lặp), input, models (GLB → instanced), random
 src/player/
   PlayerController.ts     trạng thái ground / air / climb / glide, hồi sinh. Không đụng DOM hay hình ảnh
@@ -36,11 +40,11 @@ src/world/
   Trees.ts, Vegetation.ts ba dáng cây tán lá; chọn chỗ trồng, tre
   Signs.ts                biển gỗ. Chữ cần canvas nên main.ts gọi riêng, test không dựng
   Island, Cliff, StiltHouse, Bridge, Lanterns, WindColumn, Kites, Sky, Place
-src/ui/                   Hud (thanh thể lực, màn mờ), StartCard, style.css
+src/ui/                   Hud (thanh thể lực, màn mờ, FPS, lời nhắc khóa chuột), StartCard (bắt đầu, tạm dừng), SettingsMenu (bảng Cài đặt), style.css
 tests/                    helpers = khu thử bằng khối, villageHelpers = bản đồ thật, run.mjs = cách `npm test` gọi Vitest
 ```
 
-`combat`, `enemies`, `audio` sẽ tạo khi tới bước cần chúng.
+`combat`, `enemies` sẽ tạo khi tới bước cần chúng.
 
 ## Thứ tự mỗi khung hình
 
@@ -53,6 +57,10 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Đơn vị mét, giây, radian. x đông, z nam, y lên. Góc 0 nhìn về +z; model nhìn về +z.
 - Luật chơi chỉ nằm trong `onStep`. Hình ảnh đọc `renderPosition(alpha)`, không đọc `position`, nếu không màn hình 144 Hz sẽ giật.
 - Chỉ số cân bằng và bố cục bản đồ nằm trong `src/data`. Tỷ lệ trang trí nhỏ (nan cửa, cúc áo) để tại chỗ dựng.
+- Cài đặt của người chơi chỉ nằm trong `settings`: đọc `settings.value` mỗi khung, hoặc `settings.watch` khi cần làm gì đó lúc đổi. Không chép ra chỗ khác, không tự gọi localStorage. Thêm mục mới: kiểu + mặc định + `RANGES` trong `settings.ts`, một dòng trong `SettingsMenu.ts`, chữ trong `SETTINGS_TEXT`.
+- Chỉnh trong lúc tạm dừng phải thấy ngay, nên camera và hình ảnh vẫn chạy khi dừng; chỉ `onStep` ngừng. Giá trị cần cho shader đi qua uniform trong `viewInfo`, không ghi cứng vào GLSL.
+- Chuyển động chuột và vuốt là quãng đường, không nhân với `dt`. Chỉ cần gạt tay cầm và phần đuổi theo của độ mượt mới nhân.
+- Phím đọc qua `settings.value.controls.keys`; `DEFAULT_KEYS` chỉ là mặc định. Thêm hành động mới thì thêm vào `ACTIONS`, `DEFAULT_KEYS`, `SETTINGS_TEXT.actions`.
 - Khối va chạm phải kín, có bề dày, mặt trước quay ra ngoài. Không dùng mặt phẳng mỏng làm sàn.
 - Vật mảnh (cột, thân cây, lan can) thêm với `camera: false` để camera không nhảy khi lướt qua.
 - Chỉ vách đá có `climbable: true`.
@@ -60,11 +68,11 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - `toonSteps` phải bắt đầu bằng hai số 0, nếu không mặt khuất nắng lộ sọc bóng.
 - Sửa shader của vật liệu có sẵn thì dùng `patch()`, không gán thẳng `onBeforeCompile`, nếu không đoạn sửa trước bị mất.
 - Vật có thể che Lam phải dùng vật liệu `fadeable`; tán cây, đèn đăng ký thêm vào `Fader`. Mờ bằng lưới chấm nên vật vẫn là vật đục.
-- Công thức có cả bản TypeScript và GLSL phải sửa cùng lúc: `edgeWobble` (Ground.ts), mật độ cỏ (Grass.ts).
+- Công thức có cả bản TypeScript và GLSL phải sửa cùng lúc: `edgeWobble` (Ground.ts), mật độ cỏ (Grass.ts, gồm cả hai số `grass` và `view` từ Cài đặt).
 - Biển nằm trong `SIGNS`; đinh và trang trí không để gần chữ, dễ nhầm thành dấu tiếng Việt.
 - Model ngoài: chỉ CC0, ghi vào `CREDITS.md` và `public/models/models.json`.
 - Phím dành cho bước sau (Shift, Q, R, E, Tab, 1-2-3, M) đang để trống, không gán việc khác.
-- Bản dev có `window.game` (`stage`, `player`, `camera`, `village`, `THREE`) để thử nghiệm; bản build không có.
+- Bản dev có `window.game` (`stage`, `player`, `camera`, `village`, `settings`, `input`, `mixer`, `THREE`) để thử nghiệm; bản build không có.
 
 ## Bẫy đã gặp
 
@@ -78,6 +86,10 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Vật liệu hai mặt lật pháp tuyến ở mặt sau, lá và cỏ lốm đốm đen. Dùng `evenLeaves`.
 - Viền phải tan trước vật (`lineEarly`), nếu không mặt trong sẫm của nó lọt qua lưới mờ.
 - Trên màn hình 144 Hz, so FPS hai bản phải cùng trạng thái (đều đang chạy, đều không tạm dừng) và chờ 5 giây sau khi tải. Thời gian GPU đo bằng `EXT_disjoint_timer_query_webgl2` đáng tin hơn FPS.
+- Khi chuột đang khóa, trình duyệt nuốt phím Esc: menu phải mở theo `pointerlockchange`. Ngay sau Esc, Chrome từ chối khóa lại khoảng 1,3 giây nên `lock()` thử lại tới 2 giây, rồi mới hiện lời nhắc.
+- Bỏ chuyển động chuột trong 60 ms đầu sau khi khóa, nếu không camera giật khi bấm Tiếp tục.
+- Trình duyệt do công cụ mở có cửa sổ thì không khóa được chuột (`WrongDocumentError`); Chrome ngầm (`headless`) thì được. Phím Esc giả lập không làm nhả chuột, phải gọi `document.exitPointerLock()`.
+- Đổi cỡ tranh bóng phải `dispose` tranh cũ và đặt `shadow.map = null`, đồng thời tính lại bước làm tròn trong `focus`.
 - Cửa sổ trình duyệt tự động bị che hoặc thu nhỏ chỉ chạy 1 khung/giây: số FPS đo lúc đó vô nghĩa.
 
 ## Tiến độ
@@ -85,6 +97,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 | Bước | Trạng thái |
 | --- | --- |
 | 1. Làng diều: chạy, nhảy, leo, lượn, thể lực, camera | Xong (2026-12-24): test tự động đạt, đã thử hết tiêu chí trong Chrome thật bằng phím giả lập. Đã nâng hình ảnh, ảnh trước và sau ở [docs](docs/so-sanh-hinh-anh-buoc-1.jpg). Chờ người dùng cảm nhận độ mượt |
+| Menu Cài đặt (ngoài lộ trình) | Xong (2026-12-24): Điều khiển, Hình ảnh, Âm thanh; tự lưu; đã thử từng mục, tải lại trang, khung điện thoại đứng và ngang |
 | 2. Chiến đấu, Nhiên và Mộc, đổi nhân vật, Nổ Hơi, 2 loại địch | Chưa làm |
 | 3. Trùm, rương, câu đố, lưu game | Chưa làm |
 | 4. Nhân vật, phản ứng, vùng còn lại | Chưa làm |
@@ -93,5 +106,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 Còn nợ từ bước 1:
 - Bơi (game.md mục Thế giới) chưa có vì làng chưa có nước.
 - Cảm ứng mới thử bằng giả lập, chưa thử trên điện thoại thật.
-- Khóa con trỏ chưa xác nhận được trong Chrome do công cụ điều khiển (bị từ chối `WrongDocumentError`, khi đó kéo chuột vẫn xoay được). Cần thử bằng chuột thật.
+- Khóa chuột đã thử trong Chrome ngầm, chưa thử bằng tay với phím Esc thật.
+- Trạm đèn lồng mới có một chỗ (`LANTERN_STATION`), chưa có vật dựng riêng, chưa lưu game: để bước 3.
+- Kéo Tầm nhìn xa và FOV lên cao nhất có thể vượt trần tam giác; đó là lựa chọn của người chơi, mức Cao vẫn trong trần.
 - Khung hình trên Intel UHD, 1920×889, màn hình 144 Hz: trung bình 70–78 FPS ở 4 góc đo (bản trước khi nâng hình: 82–87), GPU 6,7–8,3 ms. Còn 11–23% khung chậm hơn 60 FPS (bản trước: 6–11%). Phần tốn nhất: vẽ bóng, cỏ, cây. Để bước 5.

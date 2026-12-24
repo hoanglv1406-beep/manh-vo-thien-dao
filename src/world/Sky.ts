@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { seeded } from "../core/random";
 import { CLOUDS, COLORS, FAR_ISLETS, LOOK_OF_WORLD as LOOK } from "../data/world";
+import { settings } from "../settings/settings";
 import { paint } from "./Batch";
 import { groundHeight, insideRim, islandGeometry } from "./Island";
 import { paintedMaterial, toon } from "./toon";
@@ -54,8 +55,10 @@ export function createSky() {
   clouds.frustumCulled = false;
   group.add(clouds);
 
-  const far: THREE.BufferGeometry[] = [];
-  for (const spec of FAR_ISLETS) {
+  // Xếp từ gần ra xa: tầm nhìn ngắn thì chỉ vẽ phần đầu, khỏi vẽ đảo đã chìm hẳn trong sương.
+  const far: THREE.BufferGeometry[] = [], ends: { away: number; vertices: number }[] = [];
+  const distance = (spec: { x: number; z: number; radius: number }) => Math.hypot(spec.x, spec.z) - spec.radius;
+  for (const spec of [...FAR_ISLETS].sort((a, b) => distance(a) - distance(b))) {
     const { top, under } = islandGeometry(spec);
     far.push(paint(top, COLORS.grass[1]), under);
     for (let i = 0; i < 9; i += 1) {
@@ -64,9 +67,15 @@ export function createSky() {
       const tall = 4 + random() * 4;
       far.push(paint(new THREE.IcosahedronGeometry(tall * 0.45, 1).translate(x, groundHeight(spec, x, z) + tall * 0.55, z), COLORS.leaves[i % 3]));
     }
+    ends.push({ away: distance(spec), vertices: far.reduce((sum, part) => sum + part.getAttribute("position").count, 0) });
   }
   const islets = new THREE.Mesh(mergeGeometries(far), paintedMaterial);
   islets.name = "đảo xa";
+  settings.watch(({ graphics }) => {
+    // Lam đi xa tâm bản đồ được chừng 80 m, nên cộng thêm để không đảo nào biến mất khi còn thấy được.
+    const seen = ends.filter(({ away }) => away < LOOK.fogFar * graphics.view + 80);
+    islets.geometry.setDrawRange(0, seen.at(-1)?.vertices ?? 0);
+  });
   group.add(islets);
 
   return {

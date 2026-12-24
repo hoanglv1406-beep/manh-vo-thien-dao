@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { CAMERA } from "../data/camera";
+import { SHADOW_SIZES } from "../data/look";
 import { LOOK_OF_WORLD as LOOK } from "../data/world";
+import { settings } from "../settings/settings";
 
 export const STEP = 1 / 60;
 
@@ -31,7 +33,7 @@ export function createStage(parent: HTMLElement): Stage {
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(LOOK.fogColor, LOOK.fogNear, LOOK.fogFar);
+  const fog = scene.fog = new THREE.Fog(LOOK.fogColor, LOOK.fogNear, LOOK.fogFar);
   scene.add(new THREE.HemisphereLight(LOOK.skyLight, LOOK.groundLight, LOOK.ambientPower));
 
   const sun = new THREE.DirectionalLight(LOOK.sunColor, LOOK.sunPower);
@@ -46,7 +48,7 @@ export function createStage(parent: HTMLElement): Stage {
   const toSun = new THREE.Vector3(...LOOK.sunFrom).normalize();
   const across = new THREE.Vector3(0, 1, 0).cross(toSun).normalize();
   const along = toSun.clone().cross(across);
-  const pixel = (reach * 2) / LOOK.shadowMap;
+  let pixel = (reach * 2) / LOOK.shadowMap;
   // Dời theo từng điểm ảnh bóng trọn vẹn, nếu không mép bóng sẽ bò khi nhân vật chạy.
   const whole = (value: number) => Math.round(value / pixel) * pixel;
   function focus(point: THREE.Vector3) {
@@ -60,15 +62,36 @@ export function createStage(parent: HTMLElement): Stage {
 
   const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, CAMERA.near, CAMERA.far);
 
-  // Máy yếu thì giảm độ nét thay vì giảm tốc độ khung hình.
+  // Độ nét = độ phân giải người chơi chọn × phần tự giảm. Máy yếu thì giảm độ nét thay vì giảm tốc độ khung hình.
   const finest = Math.min(window.devicePixelRatio || 1, matchMedia("(pointer: coarse)").matches ? 1.5 : 2);
-  let detail = finest;
+  let resolution = 0, relief = 1;
   let stale = true;
+  let slow = 0;
+
+  settings.watch(({ graphics }) => {
+    fog.near = LOOK.fogNear * graphics.view;
+    fog.far = LOOK.fogFar * graphics.view;
+    if (graphics.resolution !== resolution) {
+      resolution = graphics.resolution;
+      relief = 1;
+      slow = 0;
+      stale = true;
+    }
+    sun.castShadow = graphics.shadows !== "off";
+    const size = graphics.shadows === "off" ? 0 : SHADOW_SIZES[graphics.shadows];
+    if (size && size !== sun.shadow.mapSize.x) {
+      sun.shadow.mapSize.set(size, size);
+      pixel = (reach * 2) / size;
+      // Bỏ tranh cũ, Three.js tự tạo lại đúng cỡ ở khung hình sau.
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+  });
   function resize() {
     stale = false;
     const { clientWidth: width, clientHeight: height } = parent;
     if (!width || !height) return;
-    renderer.setPixelRatio(detail);
+    renderer.setPixelRatio(finest * resolution * relief);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
@@ -77,7 +100,7 @@ export function createStage(parent: HTMLElement): Stage {
 
   const steps: ((dt: number) => void)[] = [];
   const frames: ((dt: number, alpha: number) => void)[] = [];
-  let last = 0, owed = 0, slow = 0, paused = false;
+  let last = 0, owed = 0, paused = false;
 
   function tick(now: number) {
     // Thẻ trình duyệt bị ẩn rồi mở lại không được làm game chạy bù cả phút.
@@ -97,8 +120,9 @@ export function createStage(parent: HTMLElement): Stage {
 
     // Quá nửa số khung chậm hơn 60 FPS thì mới giảm.
     slow = dt > 0.0185 ? slow + 1 : Math.max(0, slow - 1);
-    if (slow > 90 && detail > 0.8) {
-      detail = Math.max(0.8, detail * 0.9);
+    const chosen = finest * resolution;
+    if (slow > 90 && chosen * relief > 0.8) {
+      relief = Math.max(0.8 / chosen, relief * 0.9);
       slow = 0;
       stale = true;
     }

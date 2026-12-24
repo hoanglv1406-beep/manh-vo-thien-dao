@@ -1,6 +1,13 @@
 import * as THREE from "three";
 import { OUTLINE } from "../data/look";
+import { settings } from "../settings/settings";
 import { fadeable, patch, viewInfo } from "./toon";
+
+/** Tắt viền trong Cài đặt thì không gửi lớp viền lên GPU nữa. */
+export function hideWithoutOutline<T extends THREE.Material>(material: T): T {
+  settings.watch(({ graphics }) => { material.visible = graphics.outline > 0; });
+  return material;
+}
 
 /**
  * Hướng phồng ra của lớp viền. Khối nhiều cạnh có mỗi mặt một pháp tuyến, phồng theo đó thì viền rách ở góc,
@@ -30,10 +37,11 @@ export function addHull(geometry: THREE.BufferGeometry) {
 export function outlineMaterial({ each = false } = {}) {
   const f = (value: number) => value.toFixed(4);
   const material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
-  return fadeable(patch(material, "outline", shader => {
+  return fadeable(patch(hideWithoutOutline(material), "outline", shader => {
     shader.uniforms.pixelSize = viewInfo.pixel;
+    shader.uniforms.outlinePower = viewInfo.outline;
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec3 hull;\nuniform float pixelSize;")
+      .replace("#include <common>", "#include <common>\nattribute vec3 hull;\nuniform float pixelSize;\nuniform float outlinePower;")
       .replace("#include <project_vertex>", /* glsl */ `
         #include <project_vertex>
         {
@@ -44,7 +52,7 @@ export function outlineMaterial({ each = false } = {}) {
           outward = normalize(normalMatrix * outward);
           float away = -mvPosition.z;
           float wide = ${f(OUTLINE.pixels)} * (1.0 - smoothstep(${f(OUTLINE.from)}, ${f(OUTLINE.to)}, away));
-          mvPosition.xyz += outward * min(${f(OUTLINE.maxWorld)}, wide * away * pixelSize);
+          mvPosition.xyz += outward * min(${f(OUTLINE.maxWorld)}, wide * away * pixelSize) * outlinePower;
           gl_Position = projectionMatrix * mvPosition;
           // Quá xa thì bỏ hẳn, khỏi tốn công tô.
           if (wide < 0.12) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);

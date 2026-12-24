@@ -1,10 +1,14 @@
 import * as THREE from "three";
 import { PLAYER } from "../data/player";
+import { TEXT } from "../data/strings";
+import { settings } from "../settings/settings";
 import type { Stamina } from "../player/Stamina";
 
 const ARC = 100;
+/** Giây. */
+const HINT = { after: 2.3, until: 9 };
 
-/** Thanh thể lực cong bên cạnh Lam, và màn mờ khi rơi. */
+/** Thanh thể lực cong bên cạnh Lam, màn mờ khi rơi, số FPS và lời nhắc khóa chuột. */
 export function createHud(layer: HTMLElement) {
   const holder = document.createElement("div");
   holder.className = "stamina";
@@ -15,13 +19,31 @@ export function createHud(layer: HTMLElement) {
   const fill = holder.querySelector<SVGPathElement>(".stamina-fill")!;
   const veil = document.createElement("div");
   veil.className = "veil";
-  layer.append(holder, veil);
+  const fps = document.createElement("div"), hint = document.createElement("p");
+  fps.className = "fps";
+  hint.className = "lock-hint";
+  hint.textContent = TEXT.lockHint;
+  layer.append(holder, veil, fps, hint);
+  settings.watch(({ graphics }) => { fps.hidden = !graphics.showFps; });
+  // dt của khung hình bị chặn trên ở 0,1 giây, nên FPS đếm bằng đồng hồ thật.
+  let frames = 0, since = performance.now(), loose = 0;
 
   const point = new THREE.Vector3();
   // Vào game thể lực đang đầy nên thanh ẩn sẵn, không nháy lên lúc tải.
   let full = Infinity, veilNow = 0;
   return {
-    update(dt: number, camera: THREE.PerspectiveCamera, feet: THREE.Vector3, stamina: Stamina, dark: number) {
+    /** needsLock: đang chơi bằng chuột mà chuột chưa bị khóa. */
+    update(dt: number, camera: THREE.PerspectiveCamera, feet: THREE.Vector3, stamina: Stamina, dark: number, needsLock: boolean) {
+      frames += 1;
+      const now = performance.now();
+      if (now - since >= 500) {
+        fps.textContent = `${Math.round((frames * 1000) / (now - since))} FPS`;
+        frames = 0;
+        since = now;
+      }
+      // Trình duyệt có thể mất hai giây mới cho khóa lại, nên chờ rồi mới nhắc.
+      loose = needsLock ? loose + dt : 0;
+      hint.classList.toggle("on", loose > HINT.after && loose < HINT.until);
       full = stamina.ratio >= 1 ? full + dt : 0;
       holder.classList.toggle("on", full < 0.5);
       holder.classList.toggle("low", stamina.exhausted || stamina.ratio < PLAYER.stamina.lowRatio);

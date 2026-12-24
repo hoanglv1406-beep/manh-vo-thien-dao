@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { PLAYER } from "../data/player";
 import {
-  CLIFF, COLORS, FALL, HOUSE, HOUSES, KITE_ISLAND, KITE_TOWER, PATHS, PATH_WIDTH, PLAZA, SPAWN, VILLAGE_ISLAND, WINDS,
+  CLIFF, COLORS, FALL, HOUSE, HOUSES, KITE_ISLAND, KITE_TOWER, LANTERN_STATION, PATHS, PATH_WIDTH, PLAZA, SPAWN, VILLAGE_ISLAND, WINDS,
 } from "../data/world";
 import { GRASS } from "../data/look";
 import { Batch } from "./Batch";
@@ -167,6 +167,7 @@ export function buildVillage() {
   return {
     group, world, trees, updrafts: WINDS, killY: FALL.killY, facing: SPAWN.facing,
     spawn: new THREE.Vector3(SPAWN.x, village(SPAWN.x, SPAWN.z) + 0.05, SPAWN.z),
+    station: { point: new THREE.Vector3(LANTERN_STATION.x, village(LANTERN_STATION.x, LANTERN_STATION.z) + 0.05, LANTERN_STATION.z), facing: LANTERN_STATION.facing },
     fader,
     /** eye là camera, lam là ngực Lam. */
     update(time: number, dt: number, eye: THREE.Vector3, lam: THREE.Vector3) {

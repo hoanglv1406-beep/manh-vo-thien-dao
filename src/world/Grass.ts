@@ -5,7 +5,7 @@ import { GRASS, PEBBLES } from "../data/look";
 import { COLORS, VEGETATION } from "../data/world";
 import { paint } from "./Batch";
 import { placeAll, type Place } from "./Place";
-import { evenLeaves, patch, sway, toon } from "./toon";
+import { evenLeaves, patch, sway, toon, viewInfo } from "./toon";
 
 const { smoothstep, lerp } = THREE.MathUtils;
 type Random = () => number;
@@ -20,7 +20,7 @@ export interface GrassField {
   color: (x: number, z: number) => number[];
 }
 
-/** Tỷ lệ khóm được vẽ ở cách camera away mét. Bản GLSL trong grassMaterial phải giống hệt. */
+/** Tỷ lệ khóm được vẽ ở cách camera away mét, chưa nhân mật độ trong Cài đặt. Tầm nhìn xa hơn thì chia away nhỏ lại. Bản GLSL trong grassMaterial phải giống hệt. */
 const density = (away: number) => lerp(1, GRASS.thinShare, smoothstep(away, GRASS.thinFrom, GRASS.thinTo)) * (1 - smoothstep(away, GRASS.fadeFrom, GRASS.end));
 /** Khóm thấp dần trong khoảng này trước khi biến mất, nên không thấy cỏ bật lên. */
 const GROW = 0.1;
@@ -47,13 +47,15 @@ function grassMaterial() {
   const f = (value: number) => value.toFixed(3);
   // Thứ tự quan trọng: lay theo gió trước, rồi mới thu nhỏ.
   return patch(evenLeaves(sway(toon({ vertexColors: true, side: THREE.DoubleSide }), 0.2)), "grass", shader => {
+    shader.uniforms.grassAmount = viewInfo.grass;
+    shader.uniforms.viewReach = viewInfo.view;
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float rank;")
+      .replace("#include <common>", "#include <common>\nattribute float rank;\nuniform float grassAmount;\nuniform float viewReach;")
       .replace("#include <project_vertex>", /* glsl */ `
         {
           vec3 root = instanceMatrix[3].xyz;
-          float away = distance(cameraPosition.xz, root.xz);
-          float share = mix(1.0, ${f(GRASS.thinShare)}, smoothstep(${f(GRASS.thinFrom)}, ${f(GRASS.thinTo)}, away)) * (1.0 - smoothstep(${f(GRASS.fadeFrom)}, ${f(GRASS.end)}, away));
+          float away = distance(cameraPosition.xz, root.xz) / viewReach;
+          float share = grassAmount * mix(1.0, ${f(GRASS.thinShare)}, smoothstep(${f(GRASS.thinFrom)}, ${f(GRASS.thinTo)}, away)) * (1.0 - smoothstep(${f(GRASS.fadeFrom)}, ${f(GRASS.end)}, away));
           float grow = clamp((share + ${f(GROW)} - rank) / ${f(GROW)}, 0.0, 1.0) * smoothstep(0.35, 1.3, distance(cameraPosition, root));
           // Xa thì thưa hơn nhưng khóm bè ra, nên bãi cỏ vẫn trông dày.
           transformed *= vec3(grow * mix(1.0, 1.7, smoothstep(${f(GRASS.thinFrom)}, ${f(GRASS.thinTo)}, away)), grow, grow * mix(1.0, 1.7, smoothstep(${f(GRASS.thinFrom)}, ${f(GRASS.thinTo)}, away)));
@@ -99,8 +101,8 @@ export function createGrass(fields: GrassField[]) {
     /** Chọn số khóm cần vẽ cho từng ô theo khoảng cách gần nhất từ ô tới camera. */
     update(eye: THREE.Vector3) {
       for (const { mesh, full, center, radius } of patches) {
-        const away = Math.max(0, Math.hypot(center.x - eye.x, center.z - eye.z) - radius);
-        mesh.count = away >= GRASS.end ? 0 : Math.ceil(full * Math.min(1, density(away) + GROW));
+        const away = Math.max(0, Math.hypot(center.x - eye.x, center.z - eye.z) - radius) / viewInfo.view.value, amount = viewInfo.grass.value;
+        mesh.count = away >= GRASS.end || amount === 0 ? 0 : Math.ceil(full * Math.min(1, amount * density(away) + GROW));
         mesh.visible = mesh.count > 0;
       }
     },

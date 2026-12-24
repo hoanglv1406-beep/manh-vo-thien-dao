@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { FADE } from "../data/look";
 import { LOOK_OF_WORLD } from "../data/world";
+import { settings } from "../settings/settings";
 
 const steps = new Uint8Array(LOOK_OF_WORLD.toonSteps);
 const ramp = new THREE.DataTexture(steps, steps.length, 1, THREE.RedFormat);
@@ -16,6 +17,10 @@ export const viewInfo = {
   lam: { value: new THREE.Vector3(0, 0, -1000) },
   /** Một điểm ảnh rộng bao nhiêu mét ở cách camera 1 mét. */
   pixel: { value: 0.0011 },
+  /** Độ đậm viền, mật độ cỏ, tầm nhìn: chép từ Cài đặt sang shader. 1 là 100%. */
+  outline: { value: 1 },
+  grass: { value: 1 },
+  view: { value: 1 },
 };
 
 export function updateViewInfo(camera: THREE.PerspectiveCamera, lam: THREE.Vector3, pixelsHigh: number) {
@@ -23,6 +28,12 @@ export function updateViewInfo(camera: THREE.PerspectiveCamera, lam: THREE.Vecto
   viewInfo.lam.value.copy(lam).applyMatrix4(camera.matrixWorldInverse);
   viewInfo.pixel.value = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / Math.max(1, pixelsHigh);
 }
+
+settings.watch(({ graphics }) => {
+  viewInfo.outline.value = graphics.outline;
+  viewInfo.grass.value = graphics.grass;
+  viewInfo.view.value = graphics.view;
+});
 
 type Shader = Parameters<THREE.Material["onBeforeCompile"]>[0];
 

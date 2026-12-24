@@ -1,0 +1,90 @@
+import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { paintedMaterial } from "./toon";
+import type { CollisionWorld, SolidOptions } from "./Collision";
+
+export interface PartOptions { rx?: number; ry?: number; rz?: number; solid?: SolidOptions | false }
+
+const tint = new THREE.Color();
+
+/** Tô một màu cho cả khối và bỏ những thuộc tính không dùng, để gộp được với nhau. */
+export function paint(geometry: THREE.BufferGeometry, color: THREE.ColorRepresentation): THREE.BufferGeometry {
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  tint.set(color);
+  const count = flat.getAttribute("position").count;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i += 1) tint.toArray(colors, i * 3);
+  flat.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  for (const name of Object.keys(flat.attributes)) if (!["position", "normal", "color"].includes(name)) flat.deleteAttribute(name);
+  return flat;
+}
+
+/**
+ * Gom mọi khối tĩnh thành một mesh duy nhất. Khối nào có solid thì hình dạng của chính nó
+ * cũng là khối va chạm, nên cái nhìn thấy và cái chạm vào luôn khớp nhau.
+ */
+export class Batch {
+  private readonly parts: THREE.BufferGeometry[] = [];
+  private frame = new THREE.Matrix4();
+
+  constructor(private readonly world: CollisionWorld) {}
+
+  /** Mọi thứ thêm trong build được đặt theo gốc (x, y, z), xoay turn quanh trục đứng. */
+  at(x: number, y: number, z: number, turn: number, build: () => void) {
+    const outer = this.frame;
+    this.frame = outer.clone().multiply(new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z));
+    build();
+    this.frame = outer;
+  }
+
+  /** Điểm trong khung hiện tại, tính ra tọa độ thế giới. */
+  point(x: number, y: number, z: number) { return new THREE.Vector3(x, y, z).applyMatrix4(this.frame); }
+
+  put(geometry: THREE.BufferGeometry, color: THREE.ColorRepresentation, solid: SolidOptions | false = false) {
+    const part = paint(geometry, color).applyMatrix4(this.frame);
+    this.parts.push(part);
+    if (solid) this.world.add(part, solid);
+  }
+
+  /** Khối đã có màu theo đỉnh, giữ nguyên màu. */
+  putPainted(geometry: THREE.BufferGeometry) { this.parts.push(geometry.applyMatrix4(this.frame)); }
+
+  /** Khối chỉ để va chạm, không hiện hình. */
+  ghost(geometry: THREE.BufferGeometry, options: SolidOptions = {}) {
+    this.world.add(geometry.applyMatrix4(this.frame), options);
+  }
+
+  /** Hộp có tâm ở (x, y, z). */
+  box(width: number, height: number, depth: number, x: number, y: number, z: number, color: THREE.ColorRepresentation, options: PartOptions = {}) {
+    this.put(boxGeometry(width, height, depth, x, y, z, options), color, options.solid ?? false);
+  }
+  ghostBox(width: number, height: number, depth: number, x: number, y: number, z: number, options: PartOptions & SolidOptions = {}) {
+    this.ghost(boxGeometry(width, height, depth, x, y, z, options), options);
+  }
+
+  /** Cột tròn, đáy ở (x, y, z). */
+  post(radius: number, height: number, x: number, y: number, z: number, color: THREE.ColorRepresentation, { top = radius, sides = 7, solid = false as SolidOptions | false } = {}) {
+    this.put(new THREE.CylinderGeometry(top, radius, height, sides).translate(x, y + height / 2, z), color, solid);
+  }
+
+  /** Thanh nối hai điểm. */
+  beam(from: THREE.Vector3, to: THREE.Vector3, thickness: number, color: THREE.ColorRepresentation, sides = 5) {
+    const along = new THREE.Vector3().subVectors(to, from);
+    const geometry = new THREE.CylinderGeometry(thickness, thickness, along.length(), sides);
+    geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.clone().normalize()));
+    geometry.translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
+    this.put(geometry, color);
+  }
+
+  mesh(name: string) {
+    const mesh = new THREE.Mesh(mergeGeometries(this.parts), paintedMaterial);
+    mesh.name = name;
+    mesh.castShadow = mesh.receiveShadow = true;
+    return mesh;
+  }
+}
+
+function boxGeometry(width: number, height: number, depth: number, x: number, y: number, z: number, { rx = 0, ry = 0, rz = 0 }: PartOptions) {
+  return new THREE.BoxGeometry(width, height, depth).applyMatrix4(
+    new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z));
+}

@@ -1,0 +1,58 @@
+# MẢNH VỠ THIÊN ĐẢO
+
+Game 3D phiêu lưu hành động thế giới mở, góc nhìn thứ ba, chạy trên trình duyệt.
+
+## Nguyên tắc
+- Game gốc: không dùng tên, nhân vật, trang phục, biểu tượng, bản đồ, giao diện hay nhạc của game có sẵn.
+- Không quay thưởng, không nạp tiền.
+- Giao diện tiếng Việt có dấu.
+
+## Kỹ thuật
+- Three.js + Vite + TypeScript.
+- Chia thư mục: player, camera, combat, enemies, world, ui, audio, data.
+- Mọi chỉ số nằm trong data, không viết cứng trong code.
+- Model ngoài chỉ dùng loại CC0, ghi nguồn vào CREDITS.md.
+- Mục tiêu 60 FPS trên máy tính, 30 FPS trên điện thoại.
+
+## Cốt truyện
+Quần đảo bay đang rơi dần vì Lõi Gió vỡ thành 5 mảnh. Lam, cô thợ sửa diều, cùng bạn bè tìm lại các mảnh trước Vua Tro.
+
+## Thế giới
+- 4 vùng: làng diều, ruộng bậc thang, rừng tre sương, tàn tích tro.
+- Cảm hứng: nhà sàn, đèn lồng, làng nghề Việt Nam.
+- Chạy, nhảy, bơi, leo vách, lượn bằng diều gỗ, có thanh thể lực.
+- Ngày đêm, mưa, gió. Trạm đèn lồng để lưu và dịch chuyển.
+- Rương ẩn, câu đố, trại địch, nhiệm vụ của dân làng.
+
+## Nhân vật (đội 3 người, đổi tức thì)
+1. Lam - Âm Thanh, song kiếm: combo nhanh
+2. Thạch - Đất Nung, búa: đỡ đòn, dựng tường
+3. Vy - Ánh Sáng, cung: bắn xa, đánh dấu điểm yếu
+4. Nhiên - Than Hồng, quạt sắt: đốt diện rộng
+5. Dạ - Mực, dao găm: dịch chuyển, làm mù
+6. Mộc - Sương, trượng: hồi máu, làm chậm
+
+## Phản ứng nguyên tố
+- Than Hồng + Sương = Nổ Hơi: hất văng diện rộng
+- Âm Thanh + Đất Nung = Rạn Vỡ: phá giáp
+- Ánh Sáng + Mực = Nhật Thực: choáng 2 giây
+- Sương + Ánh Sáng = Cầu Vồng: hồi máu cả đội
+- Mực + Than Hồng = Cháy Loang: lửa lan
+- Âm Thanh + Sương = Cộng Hưởng: kéo địch lại gần
+
+## Chiến đấu
+Combo 4 đòn, đòn nặng, né có khung bất tử, kỹ năng, chiêu cuối, khóa mục tiêu. Địch luôn báo hiệu trước khi đánh.
+
+## Điều khiển
+- Máy tính: WASD đi, chuột xoay camera, Space nhảy (giữ trên không để lượn), Shift né, chuột trái đánh, Q kỹ năng, R chiêu cuối, E tương tác, Tab khóa mục tiêu, 1-2-3 đổi nhân vật, M bản đồ.
+- Điện thoại: cần ảo trái, nút phải, vuốt để xoay camera.
+
+## Hình ảnh và âm thanh
+Cel-shading, viền mảnh, màu tươi, cỏ lay theo gió, mây trôi. Nhạc gốc bằng Web Audio, gợi tiếng đàn tranh và sáo trúc.
+
+## Lộ trình
+1. Làng diều nhỏ: Lam chạy, nhảy, leo, lượn, camera
+2. Chiến đấu: thêm Nhiên và Mộc, đổi nhân vật, Nổ Hơi, 2 loại địch
+3. 1 trùm, rương, câu đố, lưu game
+4. Các nhân vật, phản ứng, vùng còn lại
+5. Âm thanh, hiệu ứng, cân bằng, tối ưu

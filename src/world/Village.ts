@@ -1,0 +1,190 @@
+import * as THREE from "three";
+import { PLAYER } from "../data/player";
+import {
+  CLIFF, COLORS, FALL, HOUSE, HOUSES, KITE_ISLAND, KITE_TOWER, PATHS, PATH_WIDTH, PLAZA, SPAWN, VEGETATION, VILLAGE_ISLAND, WINDS,
+} from "../data/world";
+import { Batch } from "./Batch";
+import { addBridge, bridgeEnds } from "./Bridge";
+import { cliffGeometry, insideCliff, onCliffTop } from "./Cliff";
+import { CollisionWorld } from "./Collision";
+import { groundHeight, groundTexture, insideRim, islandGeometry } from "./Island";
+import { createFlyingKites, kiteGeometry } from "./Kites";
+import { addLanternPoles, lanternMesh } from "./Lanterns";
+import { addRail, addStairs, addStiltHouse, STAIR_FOOT } from "./StiltHouse";
+import { paintedMaterial, toon } from "./toon";
+import { bambooMesh, grassMeshes, planTrees } from "./Vegetation";
+import { windColumnGroup } from "./WindColumn";
+
+const village = (x: number, z: number) => groundHeight(VILLAGE_ISLAND, x, z);
+const kiteIsle = (x: number, z: number) => groundHeight(KITE_ISLAND, x, z);
+const ground = (x: number, z: number) => (insideRim(KITE_ISLAND, x, z) > -3 ? kiteIsle(x, z) : village(x, z));
+
+const houses = HOUSES.map(plan => {
+  const turn = Math.atan2(PLAZA.x - plan.x, PLAZA.z - plan.z), sin = Math.sin(turn), cos = Math.cos(turn);
+  const foot: [number, number] = [plan.x + STAIR_FOOT.x * cos + STAIR_FOOT.z * sin, plan.z - STAIR_FOOT.x * sin + STAIR_FOOT.z * cos];
+  return { ...plan, turn, sin, cos, foot };
+});
+
+/** Khoảng cách tới mép đường đất, âm là đang ở trên đường. */
+const paths: [number, number][][] = [
+  ...PATHS,
+  ...houses.map(house => [house.foot, [house.foot[0] * 0.35 + PLAZA.x * 0.65, house.foot[1] * 0.35 + PLAZA.z * 0.65]] as [number, number][]),
+  [[KITE_ISLAND.x - 13, 2], [KITE_ISLAND.x - 4, 2], [KITE_TOWER.x, KITE_TOWER.z + 6]],
+];
+function dirtDistance(x: number, z: number) {
+  let near = Math.hypot(x - PLAZA.x, z - PLAZA.z) - PLAZA.radius;
+  for (const path of paths) {
+    for (let i = 0; i < path.length - 1; i += 1) {
+      const [ax, az] = path[i], [bx, bz] = path[i + 1], dx = bx - ax, dz = bz - az;
+      const t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+      near = Math.min(near, Math.hypot(x - ax - dx * t, z - az - dz * t) - PATH_WIDTH);
+    }
+  }
+  return near;
+}
+
+function nearHouse(x: number, z: number, margin: number) {
+  return houses.some(house => {
+    const dx = x - house.x, dz = z - house.z;
+    const lx = dx * house.cos - dz * house.sin, lz = dx * house.sin + dz * house.cos;
+    return Math.abs(lx) < HOUSE.width / 2 + margin && lz > -HOUSE.depth / 2 - margin && lz < HOUSE.depth / 2 + HOUSE.veranda + margin * 0.6;
+  });
+}
+
+function open(x: number, z: number, margin: number) {
+  if (dirtDistance(x, z) < margin * 0.6 || nearHouse(x, z, margin) || insideCliff(x, z, margin)) return false;
+  if (Math.abs(x - KITE_TOWER.x) < KITE_TOWER.size / 2 + margin && Math.abs(z - KITE_TOWER.z - 1.5) < KITE_TOWER.size / 2 + 2 + margin) return false;
+  if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < margin * 1.5) return false;
+  return WINDS.every(wind => Math.hypot(x - wind.x, z - wind.z) > wind.radius * 0.6 + margin);
+}
+
+export type Village = ReturnType<typeof buildVillage>;
+
+/**
+ * Toàn bộ làng: hình ảnh và khối va chạm. Không cần trình duyệt, nên test chạy trên đúng bản đồ thật.
+ * Cây CC0 được nạp riêng theo trees, nhưng thân cây đã có va chạm từ đây.
+ */
+export function buildVillage() {
+  const world = new CollisionWorld(PLAYER.move.walkableNormalY);
+  const group = new THREE.Group();
+  group.name = "làng diều";
+
+  // Đảo
+  for (const [spec, pixels] of [[VILLAGE_ISLAND, 768], [KITE_ISLAND, 320]] as const) {
+    const { top, under } = islandGeometry(spec);
+    const surface = new THREE.Mesh(top, toon({ map: groundTexture(spec, dirtDistance, pixels) }));
+    const rock = new THREE.Mesh(under, paintedMaterial);
+    surface.name = "mặt đảo";
+    rock.name = "đá dưới đảo";
+    surface.receiveShadow = true;
+    group.add(surface, rock);
+    world.add(top);
+    world.add(under);
+  }
+
+  // Vách đá
+  const cliffShape = cliffGeometry();
+  const cliff = new THREE.Mesh(cliffShape, paintedMaterial);
+  cliff.name = "vách đá";
+  cliff.castShadow = cliff.receiveShadow = true;
+  group.add(cliff);
+  world.add(cliffShape, { climbable: true });
+
+  // Nhà, cầu, tháp, đồ đạc
+  const batch = new Batch(world), hooks: THREE.Vector3[] = [];
+  for (const house of houses) {
+    batch.at(house.x, village(house.x, house.z), house.z, house.turn, () => { hooks.push(...addStiltHouse(batch, house.roof, COLORS.cloth[house.cloth])); });
+  }
+  addBridge(batch);
+  addKiteTower(batch);
+  addProps(batch);
+  const lanterns = lanternMesh(addLanternPoles(batch, ground, hooks));
+  group.add(batch.mesh("nhà, cầu, đồ gỗ"), lanterns);
+
+  // Cây cỏ
+  const trees = planTrees(open, world);
+  world.build();
+  const disc = (cx: number, cz: number, radius: number) => (random: () => number) => {
+    const angle = random() * Math.PI * 2, far = Math.sqrt(random()) * radius;
+    return { x: cx + Math.cos(angle) * far, z: cz + Math.sin(angle) * far };
+  };
+  const from = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
+  group.add(bambooMesh(trees.bamboo), ...grassMeshes([
+    { count: VEGETATION.grass.village, pick: disc(VILLAGE_ISLAND.x, VILLAGE_ISLAND.z, 39), height: village, open: (x, z) => insideRim(VILLAGE_ISLAND, x, z) > 0.5 && dirtDistance(x, z) > 0.25 && !nearHouse(x, z, -0.2) && !insideCliff(x, z, 0.2) },
+    { count: VEGETATION.grass.kite, pick: disc(KITE_ISLAND.x, KITE_ISLAND.z, 15), height: kiteIsle, open: (x, z) => insideRim(KITE_ISLAND, x, z) > 0.5 && dirtDistance(x, z) > 0.25 },
+    {
+      count: VEGETATION.grass.cliff, pick: disc(CLIFF.x, CLIFF.z, CLIFF.radiusX), open: onCliffTop,
+      height: (x, z) => 20 - Math.max(0, world.solidRay(from.set(x, 20, z), down, 20)),
+    },
+  ]), windColumnGroup(WINDS));
+
+  const kites = createFlyingKites((x, z, kind) => (kind === "tower" ? kiteIsle(x, z) + KITE_TOWER.floor + KITE_TOWER.pole : ground(x, z)) + (kind === "tower" ? 0 : 0.4));
+  group.add(kites.group);
+
+  return {
+    group, world, trees, updrafts: WINDS, killY: FALL.killY, facing: SPAWN.facing,
+    spawn: new THREE.Vector3(SPAWN.x, village(SPAWN.x, SPAWN.z) + 0.05, SPAWN.z),
+    sign: { x: 2.6, y: village(2.6, 11.6) - 0.05, z: 11.6, turn: 0.35, scale: 1 },
+    update(time: number) { kites.update(time); },
+  };
+}
+
+function addKiteTower(batch: Batch) {
+  const { x, z, size, floor, pole } = KITE_TOWER, half = size / 2;
+  batch.at(x, kiteIsle(x, z), z, 0, () => {
+    for (const px of [-half + 0.2, half - 0.2]) for (const pz of [-half + 0.2, half - 0.2]) {
+      batch.post(0.17, floor + 0.8, px, -0.8, pz, COLORS.woodDark, { solid: { camera: false } });
+    }
+    batch.box(size, 0.26, size, 0, floor - 0.13, 0, COLORS.wood, { solid: {} });
+    for (let i = 0; i < 9; i += 1) batch.box(size / 9 - 0.05, 0.03, size, -half + (size * (i + 0.5)) / 9, floor + 0.005, 0, COLORS.plank[i % 3]);
+    const edge = half - 0.07, gate = 0.8;
+    addRail(batch, -edge, -edge, edge, -edge, floor);
+    addRail(batch, -edge, -edge, -edge, edge, floor);
+    addRail(batch, edge, -edge, edge, edge, floor);
+    addRail(batch, -edge, edge, -gate, edge, floor);
+    addRail(batch, gate, edge, edge, edge, floor);
+    addStairs(batch, 0, half + 0.05, floor, 3.9, 1.5, 11);
+    batch.post(0.14, pole, 0, floor, -0.9, COLORS.bamboo, { top: 0.08, solid: { camera: false } });
+    for (let i = 1; i < 6; i += 1) batch.box(0.7, 0.42, 0.03, 0.42, floor + 2.6 + i * 1.05, -0.9, COLORS.cloth[i % 5]);
+  });
+}
+
+/** Đồ làng nghề: giàn phơi diều, bàn vót tre, cờ gió trên đỉnh vách, đá ven đường. */
+function addProps(batch: Batch) {
+  const rack = (x: number, z: number, turn: number, first: number) => batch.at(x, village(x, z), z, turn, () => {
+    for (const side of [-1.7, 1.7]) batch.post(0.07, 2.7, side, -0.4, 0, COLORS.wood, { solid: { camera: false } });
+    batch.beam(new THREE.Vector3(-1.95, 2.15, 0), new THREE.Vector3(1.95, 2.15, 0), 0.05, COLORS.bamboo);
+    for (let i = 0; i < 3; i += 1) {
+      const kite = kiteGeometry(i % 2 ? "moon" : "leaf", 0.5, [(first + i) % 5, (first + i + 2) % 5], false);
+      batch.putPainted(kite.translate(-1.1 + i * 1.1, 1.58, 0.06));
+    }
+  });
+  rack(-8.8, 5.4, 1.2, 0);
+  rack(9.2, 9.6, -2.1, 2);
+  rack(-6, 13.6, 2.5, 1);
+
+  batch.at(-5.2, village(-5.2, 0.6), 0.6, 0.6, () => {
+    batch.box(1.9, 0.09, 0.85, 0, 0.78, 0, COLORS.woodLight, { solid: { camera: false } });
+    for (const x of [-0.8, 0.8]) for (const z of [-0.3, 0.3]) batch.box(0.09, 0.8, 0.09, x, 0.38, z, COLORS.woodDark);
+    batch.box(0.62, 0.02, 0.5, -0.45, 0.835, 0, COLORS.cloth[0], { ry: 0.3 });
+    for (let i = 0; i < 5; i += 1) batch.beam(new THREE.Vector3(0.1, 0.85, -0.25 + i * 0.09), new THREE.Vector3(0.85, 0.85, -0.2 + i * 0.09), 0.017, COLORS.bamboo, 4);
+    batch.post(0.22, 0.46, -1.5, 0, 0.2, COLORS.woodLight, { sides: 9, solid: { camera: false } });
+  });
+
+  // Đánh dấu bãi lượn trên đỉnh vách
+  for (const [x, z, color] of [[-3.4, -20.6, 0], [3.4, -20.6, 1]] as const) {
+    batch.post(0.07, 4.2, x, CLIFF.height - 0.5, z, COLORS.bamboo, { solid: { camera: false } });
+    batch.box(1.15, 0.62, 0.03, x + 0.62, CLIFF.height + 3.25, z, COLORS.cloth[color]);
+    batch.box(0.75, 0.42, 0.03, x + 0.42, CLIFF.height + 2.65, z, COLORS.cloth[3]);
+  }
+
+  // Đá: khối nhìn thấy cũng là khối va chạm
+  const { west, east } = bridgeEnds();
+  for (const [x, z, size, tone] of [
+    [-10.5, -13.2, 1, 0], [9.5, -14.6, 1.3, 1], [16.6, -17.4, 0.8, 2], [22.4, -18.6, 0.7, 0], [-30, -8, 1.4, 2], [28, 12, 1.1, 1], [-26, 18, 1.2, 0], [6, 31, 1, 2],
+    [west.x - 1, 4.6, 0.7, 0], [west.x - 0.6, -0.8, 0.6, 2], [east.x + 1.2, 4.4, 0.7, 1], [64, 8, 1, 0], [78, 5, 1.2, 2],
+  ] as const) {
+    const rock = new THREE.DodecahedronGeometry(size, 0).scale(1.15, 0.72, 0.95).rotateY(size * 5 + x).translate(x, ground(x, z) + size * 0.22, z);
+    batch.put(rock, COLORS.rock[tone], { camera: size > 0.9 });
+  }
+}

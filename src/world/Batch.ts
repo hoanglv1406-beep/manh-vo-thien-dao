@@ -1,11 +1,15 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { paintedMaterial } from "./toon";
+import { OUTLINE } from "../data/look";
+import { addHull, buildingOutline, hideWhenFar } from "./Outline";
+import { buildingMaterial } from "./toon";
 import type { CollisionWorld, SolidOptions } from "./Collision";
 
 export interface PartOptions { rx?: number; ry?: number; rz?: number; solid?: SolidOptions | false }
 
 const tint = new THREE.Color();
+/** Cạnh ô chia mesh, mét. Chia nhỏ để phần sau lưng camera không phải vẽ. */
+const CELL = 38;
 
 /** Tô một màu cho cả khối và bỏ những thuộc tính không dùng, để gộp được với nhau. */
 export function paint(geometry: THREE.BufferGeometry, color: THREE.ColorRepresentation): THREE.BufferGeometry {
@@ -20,11 +24,11 @@ export function paint(geometry: THREE.BufferGeometry, color: THREE.ColorRepresen
 }
 
 /**
- * Gom mọi khối tĩnh thành một mesh duy nhất. Khối nào có solid thì hình dạng của chính nó
+ * Gom mọi khối tĩnh thành vài mesh theo ô bản đồ, kèm lớp viền. Khối nào có solid thì hình dạng của chính nó
  * cũng là khối va chạm, nên cái nhìn thấy và cái chạm vào luôn khớp nhau.
  */
 export class Batch {
-  private readonly parts: THREE.BufferGeometry[] = [];
+  private readonly parts: { geometry: THREE.BufferGeometry; line: boolean }[] = [];
   private frame = new THREE.Matrix4();
 
   constructor(private readonly world: CollisionWorld) {}
@@ -40,14 +44,14 @@ export class Batch {
   /** Điểm trong khung hiện tại, tính ra tọa độ thế giới. */
   point(x: number, y: number, z: number) { return new THREE.Vector3(x, y, z).applyMatrix4(this.frame); }
 
-  put(geometry: THREE.BufferGeometry, color: THREE.ColorRepresentation, solid: SolidOptions | false = false) {
+  put(geometry: THREE.BufferGeometry, color: THREE.ColorRepresentation, solid: SolidOptions | false = false, line = true) {
     const part = paint(geometry, color).applyMatrix4(this.frame);
-    this.parts.push(part);
+    this.parts.push({ geometry: part, line });
     if (solid) this.world.add(part, solid);
   }
 
   /** Khối đã có màu theo đỉnh, giữ nguyên màu. */
-  putPainted(geometry: THREE.BufferGeometry) { this.parts.push(geometry.applyMatrix4(this.frame)); }
+  putPainted(geometry: THREE.BufferGeometry) { this.parts.push({ geometry: geometry.applyMatrix4(this.frame), line: true }); }
 
   /** Khối chỉ để va chạm, không hiện hình. */
   ghost(geometry: THREE.BufferGeometry, options: SolidOptions = {}) {
@@ -56,7 +60,9 @@ export class Batch {
 
   /** Hộp có tâm ở (x, y, z). */
   box(width: number, height: number, depth: number, x: number, y: number, z: number, color: THREE.ColorRepresentation, options: PartOptions = {}) {
-    this.put(boxGeometry(width, height, depth, x, y, z, options), color, options.solid ?? false);
+    // Khối mảnh cả hai chiều thì không viền.
+    const middle = [width, height, depth].sort((a, b) => a - b)[1];
+    this.put(boxGeometry(width, height, depth, x, y, z, options), color, options.solid ?? false, middle >= OUTLINE.minPart);
   }
   ghostBox(width: number, height: number, depth: number, x: number, y: number, z: number, options: PartOptions & SolidOptions = {}) {
     this.ghost(boxGeometry(width, height, depth, x, y, z, options), options);
@@ -64,7 +70,7 @@ export class Batch {
 
   /** Cột tròn, đáy ở (x, y, z). */
   post(radius: number, height: number, x: number, y: number, z: number, color: THREE.ColorRepresentation, { top = radius, sides = 7, solid = false as SolidOptions | false } = {}) {
-    this.put(new THREE.CylinderGeometry(top, radius, height, sides).translate(x, y + height / 2, z), color, solid);
+    this.put(new THREE.CylinderGeometry(top, radius, height, sides).translate(x, y + height / 2, z), color, solid, radius * 2 >= OUTLINE.minPart);
   }
 
   /** Thanh nối hai điểm. */
@@ -73,14 +79,29 @@ export class Batch {
     const geometry = new THREE.CylinderGeometry(thickness, thickness, along.length(), sides);
     geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.clone().normalize()));
     geometry.translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
-    this.put(geometry, color);
+    this.put(geometry, color, false, thickness * 2 >= OUTLINE.minPart);
   }
 
-  mesh(name: string) {
-    const mesh = new THREE.Mesh(mergeGeometries(this.parts), paintedMaterial);
-    mesh.name = name;
-    mesh.castShadow = mesh.receiveShadow = true;
-    return mesh;
+  group(name: string) {
+    const cells = new Map<string, typeof this.parts>(), center = new THREE.Vector3(), group = new THREE.Group();
+    for (const part of this.parts) {
+      part.geometry.computeBoundingBox();
+      part.geometry.boundingBox!.getCenter(center);
+      const key = `${Math.floor(center.x / CELL)},${Math.floor(center.z / CELL)}`, list = cells.get(key);
+      if (list) list.push(part); else cells.set(key, [part]);
+    }
+    for (const parts of cells.values()) {
+      const mesh = new THREE.Mesh(mergeGeometries(parts.map(part => part.geometry)), buildingMaterial);
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+      const lined = parts.filter(part => part.line).map(part => addHull(part.geometry));
+      if (!lined.length) continue;
+      const outline = new THREE.Mesh(mergeGeometries(lined).deleteAttribute("normal"), buildingOutline);
+      hideWhenFar(outline);
+      group.add(outline);
+    }
+    group.name = name;
+    return group;
   }
 }
 

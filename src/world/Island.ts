@@ -102,32 +102,3 @@ export function facets(loops: THREE.Vector3[][], color: (normal: THREE.Vector3, 
   geometry.computeVertexNormals();
   return geometry;
 }
-
-/** Tranh mặt đất: cỏ loang màu, đường đất, viền mép. */
-export function groundTexture(spec: IslandSpec, dirt: (x: number, z: number) => number, pixels: number) {
-  const data = new Uint8Array(pixels * pixels * 4), size = spec.radius * 2.4;
-  const bytes = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
-  const [grass, light, dark] = COLORS.grass.map(bytes), [road, roadDark] = COLORS.dirt.map(bytes), rim = bytes(COLORS.rim);
-  const random = seeded(77);
-  for (let row = 0; row < pixels; row += 1) {
-    for (let column = 0; column < pixels; column += 1) {
-      const x = spec.x + ((column + 0.5) / pixels - 0.5) * size, z = spec.z + ((row + 0.5) / pixels - 0.5) * size;
-      const patch = Math.sin(x * 0.33 + 1.3 * Math.sin(z * 0.21)) + Math.sin(z * 0.41 + 1.1 * Math.sin(x * 0.27));
-      let color = patch > 0.75 ? light : patch < -0.8 ? dark : grass;
-      const wobble = 0.22 * Math.sin(x * 1.9 + z * 0.7) + 0.16 * Math.sin(z * 2.7 - x * 1.1);
-      if (insideRim(spec, x, z) < 1.1 + wobble * 2) color = rim;
-      if (dirt(x, z) + wobble < 0) color = Math.sin(x * 2.3) * Math.sin(z * 2.1) > 0.55 ? roadDark : road;
-      const grain = (random() - 0.5) * 7, at = (row * pixels + column) * 4;
-      for (let i = 0; i < 3; i += 1) data[at + i] = Math.max(0, Math.min(255, color[i] + grain));
-      data[at + 3] = 255;
-    }
-  }
-  const texture = new THREE.DataTexture(data, pixels, pixels);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.anisotropy = 4;
-  texture.needsUpdate = true;
-  return texture;
-}

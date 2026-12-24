@@ -52,7 +52,6 @@ export function createFlyingKites(anchorHeight: (x: number, z: number, ground: s
   strings.frustumCulled = false;
   const kites = FLYING_KITES.map((plan, index) => {
     const mesh = new THREE.Mesh(kiteGeometry(plan.shape, plan.size, plan.colors), material);
-    mesh.castShadow = true;
     const anchor = new THREE.Vector3(plan.x, anchorHeight(plan.x, plan.z, plan.ground), plan.z);
     anchor.toArray(line, index * 6);
     group.add(mesh);

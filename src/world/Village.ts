@@ -1,23 +1,29 @@
 import * as THREE from "three";
 import { PLAYER } from "../data/player";
 import {
-  CLIFF, COLORS, FALL, HOUSE, HOUSES, KITE_ISLAND, KITE_TOWER, PATHS, PATH_WIDTH, PLAZA, SPAWN, VEGETATION, VILLAGE_ISLAND, WINDS,
+  CLIFF, COLORS, FALL, HOUSE, HOUSES, KITE_ISLAND, KITE_TOWER, PATHS, PATH_WIDTH, PLAZA, SPAWN, VILLAGE_ISLAND, WINDS,
 } from "../data/world";
+import { GRASS } from "../data/look";
 import { Batch } from "./Batch";
 import { addBridge, bridgeEnds } from "./Bridge";
 import { cliffGeometry, insideCliff, onCliffTop } from "./Cliff";
 import { CollisionWorld } from "./Collision";
-import { groundHeight, groundTexture, insideRim, islandGeometry } from "./Island";
+import { Fader } from "./Fade";
+import { createGrass, pebbleMesh, type GrassField } from "./Grass";
+import { edgeWobble, grassBytes, groundMaterial } from "./Ground";
+import { groundHeight, insideRim, islandGeometry } from "./Island";
 import { createFlyingKites, kiteGeometry } from "./Kites";
-import { addLanternPoles, lanternMesh } from "./Lanterns";
+import { addLanternPoles, lanternMeshes, type Hook } from "./Lanterns";
+import { addSigns } from "./Signs";
 import { addRail, addStairs, addStiltHouse, STAIR_FOOT } from "./StiltHouse";
-import { paintedMaterial, toon } from "./toon";
-import { bambooMesh, grassMeshes, planTrees } from "./Vegetation";
+import { paintedMaterial } from "./toon";
+import { treeMeshes } from "./Trees";
+import { bambooMeshes, planTrees } from "./Vegetation";
 import { windColumnGroup } from "./WindColumn";
 
 const village = (x: number, z: number) => groundHeight(VILLAGE_ISLAND, x, z);
 const kiteIsle = (x: number, z: number) => groundHeight(KITE_ISLAND, x, z);
-const ground = (x: number, z: number) => (insideRim(KITE_ISLAND, x, z) > -3 ? kiteIsle(x, z) : village(x, z));
+export const ground = (x: number, z: number) => (insideRim(KITE_ISLAND, x, z) > -3 ? kiteIsle(x, z) : village(x, z));
 
 const houses = HOUSES.map(plan => {
   const turn = Math.atan2(PLAZA.x - plan.x, PLAZA.z - plan.z), sin = Math.sin(turn), cos = Math.cos(turn);
@@ -31,16 +37,40 @@ const paths: [number, number][][] = [
   ...houses.map(house => [house.foot, [house.foot[0] * 0.35 + PLAZA.x * 0.65, house.foot[1] * 0.35 + PLAZA.z * 0.65]] as [number, number][]),
   [[KITE_ISLAND.x - 13, 2], [KITE_ISLAND.x - 4, 2], [KITE_TOWER.x, KITE_TOWER.z + 6]],
 ];
+const roadParts = paths.flatMap(path => path.slice(1).map(([bx, bz], i) => {
+  const [ax, az] = path[i], dx = bx - ax, dz = bz - az;
+  return { ax, az, dx, dz, long: Math.hypot(dx, dz) };
+}));
+const roadLength = roadParts.reduce((sum, part) => sum + part.long, 0);
+
 function dirtDistance(x: number, z: number) {
   let near = Math.hypot(x - PLAZA.x, z - PLAZA.z) - PLAZA.radius;
-  for (const path of paths) {
-    for (let i = 0; i < path.length - 1; i += 1) {
-      const [ax, az] = path[i], [bx, bz] = path[i + 1], dx = bx - ax, dz = bz - az;
-      const t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
-      near = Math.min(near, Math.hypot(x - ax - dx * t, z - az - dz * t) - PATH_WIDTH);
-    }
+  for (const { ax, az, dx, dz, long } of roadParts) {
+    const t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (long * long), 0, 1);
+    near = Math.min(near, Math.hypot(x - ax - dx * t, z - az - dz * t) - PATH_WIDTH);
   }
   return near;
+}
+
+/** Khoảng cách tới mép đường nhìn thấy, đã tính chỗ lồi lõm. */
+const roadEdge = (x: number, z: number) => dirtDistance(x, z) + edgeWobble(x, z);
+
+/** Một điểm ngẫu nhiên quanh mép đường, lệch vào trong hay ra ngoài tối đa reach mét. */
+function nearRoad(random: () => number, reach: number) {
+  const off = (random() * 2 - 1) * reach;
+  if (random() < 0.16) {
+    const angle = random() * Math.PI * 2, far = PLAZA.radius + off;
+    return { x: PLAZA.x + Math.cos(angle) * far, z: PLAZA.z + Math.sin(angle) * far };
+  }
+  // Chọn đoạn theo chiều dài, nên đường dài không bị thưa.
+  let left = random() * roadLength;
+  for (const { ax, az, dx, dz, long } of roadParts) {
+    left -= long;
+    if (left > 0) continue;
+    const t = random(), side = (random() < 0.5 ? -1 : 1) * (PATH_WIDTH + off);
+    return { x: ax + dx * t - (dz / long) * side, z: az + dz * t + (dx / long) * side };
+  }
+  return { x: PLAZA.x, z: PLAZA.z };
 }
 
 function nearHouse(x: number, z: number, margin: number) {
@@ -68,15 +98,18 @@ export function buildVillage() {
   const world = new CollisionWorld(PLAYER.move.walkableNormalY);
   const group = new THREE.Group();
   group.name = "làng diều";
+  const fader = new Fader();
 
   // Đảo
-  for (const [spec, pixels] of [[VILLAGE_ISLAND, 768], [KITE_ISLAND, 320]] as const) {
+  for (const [spec, pixels] of [[VILLAGE_ISLAND, 640], [KITE_ISLAND, 256]] as const) {
     const { top, under } = islandGeometry(spec);
-    const surface = new THREE.Mesh(top, toon({ map: groundTexture(spec, dirtDistance, pixels) }));
+    const surface = new THREE.Mesh(top, groundMaterial(spec, dirtDistance, pixels));
     const rock = new THREE.Mesh(under, paintedMaterial);
     surface.name = "mặt đảo";
     rock.name = "đá dưới đảo";
     surface.receiveShadow = true;
+    // Vẽ sau nhà, cây, cỏ: chỗ đất bị che khỏi phải tính màu.
+    surface.renderOrder = 1;
     group.add(surface, rock);
     world.add(top);
     world.add(under);
@@ -91,15 +124,16 @@ export function buildVillage() {
   world.add(cliffShape, { climbable: true });
 
   // Nhà, cầu, tháp, đồ đạc
-  const batch = new Batch(world), hooks: THREE.Vector3[] = [];
+  const batch = new Batch(world), hooks: Hook[] = [];
   for (const house of houses) {
     batch.at(house.x, village(house.x, house.z), house.z, house.turn, () => { hooks.push(...addStiltHouse(batch, house.roof, COLORS.cloth[house.cloth])); });
   }
   addBridge(batch);
   addKiteTower(batch);
   addProps(batch);
-  const lanterns = lanternMesh(addLanternPoles(batch, ground, hooks));
-  group.add(batch.mesh("nhà, cầu, đồ gỗ"), lanterns);
+  addSigns(batch, ground);
+  const lanterns = lanternMeshes(addLanternPoles(batch, ground, hooks), fader);
+  group.add(batch.group("nhà, cầu, đồ gỗ"), ...lanterns);
 
   // Cây cỏ
   const trees = planTrees(open, world);
@@ -109,14 +143,23 @@ export function buildVillage() {
     return { x: cx + Math.cos(angle) * far, z: cz + Math.sin(angle) * far };
   };
   const from = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
-  group.add(bambooMesh(trees.bamboo), ...grassMeshes([
-    { count: VEGETATION.grass.village, pick: disc(VILLAGE_ISLAND.x, VILLAGE_ISLAND.z, 39), height: village, open: (x, z) => insideRim(VILLAGE_ISLAND, x, z) > 0.5 && dirtDistance(x, z) > 0.25 && !nearHouse(x, z, -0.2) && !insideCliff(x, z, 0.2) },
-    { count: VEGETATION.grass.kite, pick: disc(KITE_ISLAND.x, KITE_ISLAND.z, 15), height: kiteIsle, open: (x, z) => insideRim(KITE_ISLAND, x, z) > 0.5 && dirtDistance(x, z) > 0.25 },
+  const onVillage = (x: number, z: number) => insideRim(VILLAGE_ISLAND, x, z) > 0.4 && !nearHouse(x, z, -0.2) && !insideCliff(x, z, 0.15);
+  const onKiteIsle = (x: number, z: number) => insideRim(KITE_ISLAND, x, z) > 0.4;
+  const onLand = (x: number, z: number) => onVillage(x, z) || onKiteIsle(x, z);
+  const landColor = (x: number, z: number) => grassBytes(onKiteIsle(x, z) ? KITE_ISLAND : VILLAGE_ISLAND, x, z), cliffColor = [1, 3, 5].map(i => parseInt(COLORS.grass[0].slice(i, i + 2), 16));
+  const fields: GrassField[] = [
+    { count: GRASS.village, pick: disc(VILLAGE_ISLAND.x, VILLAGE_ISLAND.z, 40), height: village, color: landColor, open: (x, z) => onVillage(x, z) && roadEdge(x, z) > 0.04 },
+    { count: GRASS.kite, pick: disc(KITE_ISLAND.x, KITE_ISLAND.z, 15), height: kiteIsle, color: landColor, open: (x, z) => onKiteIsle(x, z) && roadEdge(x, z) > 0.04 },
     {
-      count: VEGETATION.grass.cliff, pick: disc(CLIFF.x, CLIFF.z, CLIFF.radiusX), open: onCliffTop,
+      count: GRASS.cliff, pick: disc(CLIFF.x, CLIFF.z, CLIFF.radiusX), open: onCliffTop, color: () => cliffColor,
       height: (x, z) => 20 - Math.max(0, world.solidRay(from.set(x, 20, z), down, 20)),
     },
-  ]), windColumnGroup(WINDS));
+    // Cỏ lấn qua mép đường
+    { count: GRASS.edge, pick: random => nearRoad(random, 0.5), height: ground, color: landColor, open: (x, z) => onLand(x, z) && roadEdge(x, z) > -0.13 && roadEdge(x, z) < 0.3 },
+  ];
+  const grass = createGrass(fields);
+  group.add(grass.group, grass.flowers, pebbleMesh(random => nearRoad(random, 0.75), (x, z) => onLand(x, z) && roadEdge(x, z) < 0.12, ground));
+  group.add(...bambooMeshes(trees.bamboo), ...treeMeshes(trees.oaks, fader), windColumnGroup(WINDS));
 
   const kites = createFlyingKites((x, z, kind) => (kind === "tower" ? kiteIsle(x, z) + KITE_TOWER.floor + KITE_TOWER.pole : ground(x, z)) + (kind === "tower" ? 0 : 0.4));
   group.add(kites.group);
@@ -124,8 +167,13 @@ export function buildVillage() {
   return {
     group, world, trees, updrafts: WINDS, killY: FALL.killY, facing: SPAWN.facing,
     spawn: new THREE.Vector3(SPAWN.x, village(SPAWN.x, SPAWN.z) + 0.05, SPAWN.z),
-    sign: { x: 2.6, y: village(2.6, 11.6) - 0.05, z: 11.6, turn: 0.35, scale: 1 },
-    update(time: number) { kites.update(time); },
+    fader,
+    /** eye là camera, lam là ngực Lam. */
+    update(time: number, dt: number, eye: THREE.Vector3, lam: THREE.Vector3) {
+      kites.update(time);
+      grass.update(eye);
+      fader.update(dt, eye, lam);
+    },
   };
 }
 

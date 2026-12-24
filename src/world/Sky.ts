@@ -32,7 +32,8 @@ export function createSky() {
         #include <colorspace_fragment>
       }`,
   }));
-  dome.renderOrder = -1;
+  // Vẽ sau cùng: phần trời bị nhà và cây che thì khỏi tô.
+  dome.renderOrder = 2;
   dome.frustumCulled = false;
   group.add(dome);
 

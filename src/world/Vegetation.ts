@@ -5,9 +5,10 @@ import { COLORS, KITE_ISLAND, VEGETATION as PLAN, VILLAGE_ISLAND, type IslandSpe
 import { paint } from "./Batch";
 import type { CollisionWorld } from "./Collision";
 import { groundHeight, insideRim } from "./Island";
-import { sway, toon } from "./toon";
+import { addHull, outlineMaterial } from "./Outline";
+import { placeAll, type Place } from "./Place";
+import { fadeable, sway, toon } from "./toon";
 
-export interface Place { x: number; y: number; z: number; turn: number; scale: number }
 export interface TreePlan { oaks: Place[]; palms: Place[]; bamboo: Place[] }
 
 /** Chỗ trống: khoảng cách tới đường, nhà, vách... đều lớn hơn margin. */
@@ -52,17 +53,9 @@ export function planTrees(open: OpenGround, world: CollisionWorld): TreePlan {
 
 const up = new THREE.Vector3(0, 1, 0);
 
-export function placeAll(mesh: THREE.InstancedMesh, places: readonly Place[]) {
-  const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), at = new THREE.Vector3(), size = new THREE.Vector3();
-  places.forEach((place, index) => {
-    mesh.setMatrixAt(index, matrix.compose(at.set(place.x, place.y, place.z), turn.setFromAxisAngle(up, place.turn), size.setScalar(place.scale)));
-  });
-  mesh.computeBoundingSphere();
-}
-
 /** Bụi tre: vài thân nghiêng ra ngoài, có đốt và chùm lá. */
-export function bambooMesh(places: readonly Place[]) {
-  const random = seeded(9), parts: THREE.BufferGeometry[] = [];
+export function bambooMeshes(places: readonly Place[]) {
+  const random = seeded(9), parts: THREE.BufferGeometry[] = [], stems: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 8; i += 1) {
     const angle = (i / 8) * Math.PI * 2 + random() * 0.6, foot = 0.12 + random() * 0.38, lean = 0.04 + random() * 0.13, tall = 4.6 + random() * 2.8, joints = 6;
     const at = (share: number) => new THREE.Vector3(
@@ -72,7 +65,7 @@ export function bambooMesh(places: readonly Place[]) {
       const stem = new THREE.CylinderGeometry(0.05, 0.062, along.length(), 5, 1, true)
         .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, along.clone().normalize()))
         .translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
-      parts.push(paint(stem, j % 2 ? COLORS.bamboo : "#a3c85a"));
+      stems.push(paint(stem, j % 2 ? COLORS.bamboo : "#a3c85a"));
       if (j < 2) continue;
       for (let leaf = 0; leaf < 5; leaf += 1) {
         const side = random() * Math.PI * 2, long = 0.6 + random() * 0.5;
@@ -85,54 +78,10 @@ export function bambooMesh(places: readonly Place[]) {
       }
     }
   }
-  const mesh = new THREE.InstancedMesh(mergeGeometries(parts), sway(toon({ vertexColors: true, side: THREE.DoubleSide }), 0.018), places.length);
+  const culms = mergeGeometries(stems), mesh = new THREE.InstancedMesh(mergeGeometries([culms, ...parts]), fadeable(sway(toon({ vertexColors: true, side: THREE.DoubleSide }), 0.018)), places.length);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.name = "tre";
-  placeAll(mesh, places);
-  return mesh;
-}
-
-export interface GrassField { count: number; pick: (random: () => number) => { x: number; z: number }; height: (x: number, z: number) => number; open: (x: number, z: number) => boolean }
-
-/** Cỏ và hoa: mỗi khóm vài lá, lay theo gió trong shader. */
-export function grassMeshes(fields: GrassField[]) {
-  const random = seeded(41), spots: { x: number; y: number; z: number }[] = [];
-  for (const field of fields) {
-    for (let made = 0, tries = 0; made < field.count && tries < field.count * 6; tries += 1) {
-      const { x, z } = field.pick(random);
-      if (!field.open(x, z)) continue;
-      spots.push({ x, y: field.height(x, z) - 0.03, z });
-      made += 1;
-    }
-  }
-  const points: number[] = [], normals: number[] = [], colors: number[] = [], low = new THREE.Color(COLORS.grass[2]), tip = new THREE.Color(COLORS.grassTip), h = PLAN.grass.height;
-  for (let blade = 0; blade < 5; blade += 1) {
-    const angle = (blade / 5) * Math.PI * 2 + 0.4, x = Math.cos(angle) * 0.09, z = Math.sin(angle) * 0.09, tall = h * (0.7 + 0.3 * ((blade * 3) % 5) / 4);
-    const wx = -Math.sin(angle) * 0.035, wz = Math.cos(angle) * 0.035;
-    points.push(x - wx, 0, z - wz, x + wx, 0, z + wz, x * 2.1, tall, z * 2.1);
-    // Pháp tuyến hướng lên, để cỏ bắt sáng giống mặt đất và không có nửa tối nửa sáng.
-    normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
-    for (const color of [low, low, tip]) colors.push(color.r, color.g, color.b);
-  }
-  const tuft = new THREE.BufferGeometry();
-  tuft.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
-  tuft.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-  tuft.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  const grass = new THREE.InstancedMesh(tuft, sway(toon({ vertexColors: true, side: THREE.DoubleSide }), 0.16), spots.length);
-  const place = (spot: { x: number; y: number; z: number }): Place => ({ ...spot, turn: random() * Math.PI * 2, scale: 0.7 + random() * 0.7 });
-  placeAll(grass, spots.map(place));
-  grass.receiveShadow = true;
-  grass.name = "cỏ";
-
-  const head = mergeGeometries([
-    paint(new THREE.CylinderGeometry(0.012, 0.012, 0.36, 3).translate(0, 0.18, 0), "#6aa344"),
-    paint(new THREE.IcosahedronGeometry(0.075, 0).scale(1, 0.6, 1).translate(0, 0.38, 0), "#ffffff"),
-  ]);
-  const chosen = spots.filter((_, index) => index % Math.floor(spots.length / PLAN.flowers) === 0).slice(0, PLAN.flowers);
-  const flowers = new THREE.InstancedMesh(head, sway(toon({ vertexColors: true }), 0.16), chosen.length);
-  const color = new THREE.Color();
-  placeAll(flowers, chosen.map(spot => place({ ...spot, x: spot.x + 0.1 })));
-  chosen.forEach((_, index) => flowers.setColorAt(index, color.set(COLORS.flowers[index % COLORS.flowers.length])));
-  flowers.name = "hoa";
-  return [grass, flowers];
+  const line = new THREE.InstancedMesh(addHull(culms), sway(outlineMaterial(), 0.018), places.length);
+  for (const copy of [mesh, line]) placeAll(copy, places);
+  return [mesh, line];
 }

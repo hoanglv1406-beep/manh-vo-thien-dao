@@ -19,11 +19,14 @@ export class LamAnimator {
   private squash = 0;
   private wasAir = false;
   private lastFall = 0;
+  private blinkAt = 2;
+  private hairLag = 0;
+  private hairLift = 0;
 
   constructor(private readonly lam: Lam) {}
 
   update(dt: number, player: PlayerController, facing: number) {
-    const { joints, glider, pack, group } = this.lam;
+    const { joints, glider, pack, group, eyes } = this.lam;
     this.time += dt;
     const pace = Math.hypot(player.velocity.x, player.velocity.z), t = this.time;
     const { state } = player;
@@ -64,19 +67,36 @@ export class LamAnimator {
       const run = Math.min(1, pace / PLAYER.move.runSpeed);
       // Nhịp chân theo quãng đường, nên bàn chân không trượt.
       this.stride += pace * dt * 2.15;
-      const s = Math.sin(this.stride), c = Math.cos(this.stride), idle = 1 - run, breath = Math.sin(t * 1.9);
-      bob = Math.abs(c) * 0.055 * run - run * 0.03;
+      const s = Math.sin(this.stride), c = Math.cos(this.stride), idle = 1 - run, breath = Math.sin(t * 1.9), shift = Math.sin(t * 0.42) * idle;
+      bob = Math.abs(c) * 0.055 * run - run * 0.03 + (breath * 0.004 - 0.006) * idle;
       pose = {
-        hips: [0, s * 0.12 * run, 0], torso: [0.2 * run + breath * 0.012 * idle, -s * 0.22 * run, 0], head: [-0.13 * run + breath * 0.015 * idle, s * 0.1 * run + Math.sin(t * 0.55) * 0.22 * idle, 0],
-        armL: [s * 0.95 * run, 0, 0.13 + breath * 0.02 * idle], foreL: [-0.18 - 1.05 * run, 0, 0], armR: [-s * 0.95 * run, 0, -0.13 - breath * 0.02 * idle], foreR: [-0.18 - 1.05 * run, 0, 0],
-        legL: [-s * 0.92 * run - 0.08 * run, 0, 0.03], shinL: [(0.32 + Math.max(0, -c) * 1.25) * run, 0, 0], legR: [s * 0.92 * run - 0.08 * run, 0, -0.03], shinR: [(0.32 + Math.max(0, c) * 1.25) * run, 0, 0],
+        hips: [0, s * 0.12 * run, shift * 0.035], torso: [0.2 * run + (breath * 0.022 - 0.01) * idle, -s * 0.22 * run + shift * 0.05, -shift * 0.05], head: [-0.13 * run - breath * 0.02 * idle, s * 0.1 * run + Math.sin(t * 0.55) * 0.22 * idle, 0],
+        // Đứng yên: khuỷu tay hơi cong, vai nhấc nhẹ theo hơi thở.
+        armL: [s * 0.95 * run + 0.1 * idle, 0, 0.13 + (0.1 + breath * 0.03) * idle], foreL: [-0.18 - 1.05 * run - (0.34 + breath * 0.05) * idle, 0, -0.16 * idle],
+        armR: [-s * 0.95 * run + 0.04 * idle, 0, -0.13 - (0.1 + breath * 0.03) * idle], foreR: [-0.18 - 1.05 * run - (0.42 + breath * 0.05) * idle, 0, 0.16 * idle],
+        legL: [-s * 0.92 * run - 0.08 * run, 0, 0.03 + (0.03 - shift * 0.035) * idle], shinL: [(0.32 + Math.max(0, -c) * 1.25) * run, 0, 0], legR: [s * 0.92 * run - 0.08 * run, 0, -0.03 - (0.03 + shift * 0.035) * idle], shinR: [(0.32 + Math.max(0, c) * 1.25) * run, 0, 0],
       };
       rate = 22;
     }
 
     const wind = Math.min(1, pace / 7 + (state === "air" ? 0.4 : 0)), flap = Math.sin(t * 9) * 0.14 * wind;
-    pose.scarfA = [0.12 + wind * 0.95 + flap, 0, Math.sin(t * 2) * 0.06];
+    pose.scarfA = [0.14 + wind * 0.95 + flap + Math.sin(t * 1.4) * 0.07 * (1 - wind), 0, Math.sin(t * 2) * 0.09];
     pose.scarfB = [0.05 + wind * 0.22 - flap * 1.6, 0, 0];
+
+    // Tóc trễ hơn người một nhịp: ngả về sau khi chạy, bay lên khi rơi, đung đưa nhẹ khi đứng.
+    this.hairLag += (wind - this.hairLag) * smooth(5, dt);
+    this.hairLift += (THREE.MathUtils.clamp(-player.velocity.y / 14, -0.25, 0.8) * (airborne ? 1 : 0) - this.hairLift) * smooth(6, dt);
+    const breeze = Math.sin(t * 1.5) * 0.06 + Math.sin(t * 3.7 + 1) * 0.025, flutter = Math.sin(t * 11) * 0.09 * this.hairLag;
+    const back = this.hairLag * 0.55 + this.hairLift * 0.5 + breeze + flutter;
+    pose.hairL = [back, 0, 0.05 + this.hairLift * 0.35 + breeze * 0.7];
+    pose.hairR = [back - flutter * 0.6, 0, -0.05 - this.hairLift * 0.35 + breeze * 0.7];
+    pose.nape = [this.hairLag * 0.35 + this.hairLift * 0.8 + breeze * 0.8 + flutter * 0.5, 0, breeze * 0.5];
+    pose.ribbon = [0.24 + this.hairLag * 0.9 + this.hairLift + breeze * 1.6 + flutter * 1.8, 0, Math.sin(t * 1.1) * 0.12];
+
+    // Chớp mắt: nhắm mở trong 0,17 giây, thỉnh thoảng chớp hai cái liền.
+    if (t > this.blinkAt + 0.17) this.blinkAt = t + (Math.random() < 0.2 ? 0.12 : 1.8 + Math.random() * 3.2);
+    const blink = t > this.blinkAt ? Math.sin(((t - this.blinkAt) / 0.17) * Math.PI) : 0;
+    eyes.scale.y = 1 - 0.9 * THREE.MathUtils.clamp(blink * 1.4, 0, 1);
 
     const share = smooth(rate, dt);
     for (const name of Object.keys(joints) as JointName[]) {

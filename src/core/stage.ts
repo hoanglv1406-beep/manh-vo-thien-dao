@@ -95,9 +95,10 @@ export function createStage(parent: HTMLElement): Stage {
     for (const frame of frames) frame(dt, owed / STEP);
     renderer.render(scene, camera);
 
-    slow = dt > 0.024 ? slow + 1 : Math.max(0, slow - 1);
+    // Quá nửa số khung chậm hơn 60 FPS thì mới giảm.
+    slow = dt > 0.0185 ? slow + 1 : Math.max(0, slow - 1);
     if (slow > 90 && detail > 0.8) {
-      detail = Math.max(0.8, detail * 0.8);
+      detail = Math.max(0.8, detail * 0.9);
       slow = 0;
       stale = true;
     }

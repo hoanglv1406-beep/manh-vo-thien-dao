@@ -16,7 +16,7 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 
 ```
 src/main.ts               ghép hệ thống, thứ tự cập nhật
-src/data/                 MỌI chỉ số: player, camera, world (bản đồ, màu, ánh sáng), controls, strings
+src/data/                 MỌI chỉ số: player, camera, world (bản đồ, màu, ánh sáng), look (viền, mờ dần, cỏ, sỏi), controls, strings
 src/core/                 stage (renderer, vòng lặp), input, models (GLB → instanced), random
 src/player/
   PlayerController.ts     trạng thái ground / air / climb / glide, hồi sinh. Không đụng DOM hay hình ảnh
@@ -28,8 +28,14 @@ src/world/
   Village.ts              dựng cả làng: hình ảnh + va chạm + điểm xuất phát. Chạy được trong Node
   Collision.ts            ba Octree: solid (chặn người), climb (leo được), sight (che camera)
   capsuleHit.ts           viên nang với tam giác theo điểm gần nhất
-  Batch.ts                gom khối tĩnh thành một mesh, kèm va chạm cùng hình dạng
-  Island, Cliff, StiltHouse, Bridge, Lanterns, WindColumn, Kites, Vegetation, Sky, toon
+  Batch.ts                gom khối tĩnh thành vài mesh theo ô, kèm viền và va chạm cùng hình dạng
+  toon.ts                 vật liệu tô bóng, patch() để cộng dồn đoạn sửa shader, mờ dần, lay theo gió
+  Outline.ts, Fade.ts     viền bằng lớp vỏ lật mặt; độ mờ từng tán cây, từng đèn
+  Ground.ts               màu đất, mép đường vẽ trong shader từ trường khoảng cách
+  Grass.ts                cỏ theo ô (InstancedMesh, thưa dần theo khoảng cách), hoa, sỏi
+  Trees.ts, Vegetation.ts ba dáng cây tán lá; chọn chỗ trồng, tre
+  Signs.ts                biển gỗ. Chữ cần canvas nên main.ts gọi riêng, test không dựng
+  Island, Cliff, StiltHouse, Bridge, Lanterns, WindColumn, Kites, Sky, Place
 src/ui/                   Hud (thanh thể lực, màn mờ), StartCard, style.css
 tests/                    helpers = khu thử bằng khối, villageHelpers = bản đồ thật, run.mjs = cách `npm test` gọi Vitest
 ```
@@ -39,7 +45,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 ## Thứ tự mỗi khung hình
 
 1. `onStep`, đúng 1/60 giây, có thể 0 hoặc nhiều lần: `input.update` → `player.step(dt, input, camera.angle)`.
-2. `onFrame`, một lần: vị trí Lam nội suy theo `alpha` → animator → camera → độ mờ của Lam → làng, trời → vùng bóng → HUD.
+2. `onFrame`, một lần: vị trí Lam nội suy theo `alpha` → animator → camera → độ mờ của Lam → `updateViewInfo` (Lam trong khung nhìn, cỡ điểm ảnh) → làng, trời → vùng bóng → HUD.
 3. Vẽ.
 
 ## Quy ước
@@ -50,8 +56,12 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Khối va chạm phải kín, có bề dày, mặt trước quay ra ngoài. Không dùng mặt phẳng mỏng làm sàn.
 - Vật mảnh (cột, thân cây, lan can) thêm với `camera: false` để camera không nhảy khi lướt qua.
 - Chỉ vách đá có `climbable: true`.
-- Khối tĩnh có màu đi qua `Batch`; vật lặp lại dùng `InstancedMesh`. Trần: 150 lệnh vẽ, 300.000 tam giác.
+- Khối tĩnh có màu đi qua `Batch`; vật lặp lại dùng `InstancedMesh`. Trần: 100 lệnh vẽ, 450.000 tam giác, 9 ms GPU trên Intel UHD ở 1920×889 (đang ở 82, 447.000 và 8,3).
 - `toonSteps` phải bắt đầu bằng hai số 0, nếu không mặt khuất nắng lộ sọc bóng.
+- Sửa shader của vật liệu có sẵn thì dùng `patch()`, không gán thẳng `onBeforeCompile`, nếu không đoạn sửa trước bị mất.
+- Vật có thể che Lam phải dùng vật liệu `fadeable`; tán cây, đèn đăng ký thêm vào `Fader`. Mờ bằng lưới chấm nên vật vẫn là vật đục.
+- Công thức có cả bản TypeScript và GLSL phải sửa cùng lúc: `edgeWobble` (Ground.ts), mật độ cỏ (Grass.ts).
+- Biển nằm trong `SIGNS`; đinh và trang trí không để gần chữ, dễ nhầm thành dấu tiếng Việt.
 - Model ngoài: chỉ CC0, ghi vào `CREDITS.md` và `public/models/models.json`.
 - Phím dành cho bước sau (Shift, Q, R, E, Tab, 1-2-3, M) đang để trống, không gán việc khác.
 - Bản dev có `window.game` (`stage`, `player`, `camera`, `village`, `THREE`) để thử nghiệm; bản build không có.
@@ -64,13 +74,17 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Hồi sinh phải quay mặt vào trong đảo, nếu không người chơi còn giữ phím sẽ rơi lặp lại.
 - Gọi thẳng `npx vitest` khi thư mục mở bằng `c:\` chữ thường thì mọi test hỏng với lỗi `reading 'config'`. Dùng `npm test`.
 - Cây trồng theo điểm đất thấp nhất quanh gốc trừ `sink` (`VEGETATION`). Đáy model dừa vát 0,3 m, chôn nông là trông như đặt trên cỏ.
+- Khối nhiều cạnh có pháp tuyến tách ở góc nên viền phồng theo pháp tuyến sẽ rách. Dùng hướng `hull` do `addHull` tính.
+- Vật liệu hai mặt lật pháp tuyến ở mặt sau, lá và cỏ lốm đốm đen. Dùng `evenLeaves`.
+- Viền phải tan trước vật (`lineEarly`), nếu không mặt trong sẫm của nó lọt qua lưới mờ.
+- Trên màn hình 144 Hz, so FPS hai bản phải cùng trạng thái (đều đang chạy, đều không tạm dừng) và chờ 5 giây sau khi tải. Thời gian GPU đo bằng `EXT_disjoint_timer_query_webgl2` đáng tin hơn FPS.
 - Cửa sổ trình duyệt tự động bị che hoặc thu nhỏ chỉ chạy 1 khung/giây: số FPS đo lúc đó vô nghĩa.
 
 ## Tiến độ
 
 | Bước | Trạng thái |
 | --- | --- |
-| 1. Làng diều: chạy, nhảy, leo, lượn, thể lực, camera | Xong (2026-12-24): test tự động đạt, đã thử hết tiêu chí trong Chrome thật bằng phím giả lập. Chờ người dùng cảm nhận độ mượt |
+| 1. Làng diều: chạy, nhảy, leo, lượn, thể lực, camera | Xong (2026-12-24): test tự động đạt, đã thử hết tiêu chí trong Chrome thật bằng phím giả lập. Đã nâng hình ảnh, ảnh trước và sau ở [docs](docs/so-sanh-hinh-anh-buoc-1.jpg). Chờ người dùng cảm nhận độ mượt |
 | 2. Chiến đấu, Nhiên và Mộc, đổi nhân vật, Nổ Hơi, 2 loại địch | Chưa làm |
 | 3. Trùm, rương, câu đố, lưu game | Chưa làm |
 | 4. Nhân vật, phản ứng, vùng còn lại | Chưa làm |
@@ -78,7 +92,6 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 
 Còn nợ từ bước 1:
 - Bơi (game.md mục Thế giới) chưa có vì làng chưa có nước.
-- Viền mảnh mới có ở Lam, chưa có ở nhà và cây.
 - Cảm ứng mới thử bằng giả lập, chưa thử trên điện thoại thật.
 - Khóa con trỏ chưa xác nhận được trong Chrome do công cụ điều khiển (bị từ chối `WrongDocumentError`, khi đó kéo chuột vẫn xoay được). Cần thử bằng chuột thật.
-- Khung hình trên Intel UHD, 1920×945: trung bình 64–70 FPS, nhưng 5% khung chậm nhất chỉ khoảng 48 FPS. Tắt riêng bóng, cỏ, hoa, tre hay giảm nửa độ nét đều không đổi mức 5% đó. Để bước 5.
+- Khung hình trên Intel UHD, 1920×889, màn hình 144 Hz: trung bình 70–78 FPS ở 4 góc đo (bản trước khi nâng hình: 82–87), GPU 6,7–8,3 ms. Còn 11–23% khung chậm hơn 60 FPS (bản trước: 6–11%). Phần tốn nhất: vẽ bóng, cỏ, cây. Để bước 5.

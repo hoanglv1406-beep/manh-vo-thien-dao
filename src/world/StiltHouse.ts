@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import { COLORS, HOUSE } from "../data/world";
+import { COLORS, HOUSE, LANTERN } from "../data/world";
 import type { Batch } from "./Batch";
+import type { Hook } from "./Lanterns";
 
 const THIN = { camera: false } as const;
 
@@ -45,8 +46,8 @@ export function addRail(batch: Batch, x1: number, z1: number, x2: number, z2: nu
   batch.ghostBox(length, height, 0.14, (x1 + x2) / 2, floor + height / 2, (z1 + z2) / 2, { ry: -Math.atan2(z2 - z1, x2 - x1), ...THIN });
 }
 
-/** Nhà sàn quay mặt về +z, gốc ở mặt đất giữa nhà. Trả về chỗ treo đèn, tọa độ thế giới. */
-export function addStiltHouse(batch: Batch, roofTone: number, cloth: string): THREE.Vector3[] {
+/** Nhà sàn quay mặt về +z, gốc ở mặt đất giữa nhà. Trả về chỗ treo đèn dưới mái hiên, tọa độ thế giới. */
+export function addStiltHouse(batch: Batch, roofTone: number, cloth: string): Hook[] {
   const { width, depth, floor, wall, veranda, ridge, eave } = HOUSE;
   const half = width / 2, back = -depth / 2, front = depth / 2, edge = front + veranda;
   const stairX = half - HOUSE.stairWidth / 2 - 0.15;
@@ -125,7 +126,7 @@ export function addStiltHouse(batch: Batch, roofTone: number, cloth: string): TH
   for (let i = 0; i < 6; i += 1) batch.beam(new THREE.Vector3(0.6 + i * 0.13, 0.1 + (i % 2) * 0.12, back + 0.5), new THREE.Vector3(0.6 + i * 0.13, 0.1 + (i % 2) * 0.12, front - 0.6), 0.07, COLORS.bamboo);
 
   const hang = low - 0.06;
-  return [batch.point(-half + 0.5, hang, edge + 0.12), batch.point(0, hang, edge + 0.12)];
+  return [-half + 0.5, 0].map(x => ({ at: batch.point(x, hang, edge + 0.12), cord: LANTERN.houseCord }));
 }
 
 /** Chân cầu thang trong tọa độ của nhà, để nối đường đất tới. */

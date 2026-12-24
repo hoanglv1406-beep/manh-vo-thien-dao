@@ -4,10 +4,10 @@ import type { Updraft } from "../player/PlayerController";
 
 export const LOOK_OF_WORLD = {
   skyTop: "#3f9fe0", skyHorizon: "#d4f0ee", skyBelow: "#eaf6ee",
-  fogColor: "#cfeceb", fogNear: 90, fogFar: 360,
+  fogColor: "#cfeceb", fogNear: 38, fogFar: 330,
   sunColor: "#fff1cf", sunPower: 2.5, sunFrom: [0.55, 0.95, 0.5] as [number, number, number],
   skyLight: "#d8efff", groundLight: "#93a86a", ambientPower: 2.1,
-  shadowRadius: 34, shadowMap: 2048,
+  shadowRadius: 30, shadowMap: 1536,
   /**
    * Độ sáng từng nấc của tô bóng kiểu hoạt hình, từ khuất nắng tới hướng nắng.
    * Hai nấc đầu phải bằng 0: mặt khuất nắng khi đó giống hệt mặt nằm trong bóng, nên không lộ sọc bóng đổ.
@@ -17,14 +17,18 @@ export const LOOK_OF_WORLD = {
 
 export const COLORS = {
   grass: ["#7cc04f", "#8fcf58", "#69b04a"], grassTip: "#c4e86c",
-  dirt: ["#d9b67c", "#cfa76c"], rim: "#b9c86a",
+  dirt: ["#dcb981", "#cba268"], pathSoil: "#a97c4c", rim: "#b9c86a",
   rock: ["#9d8f83", "#8c8078", "#b0a08e", "#7f7672"], soil: ["#9a6a45", "#87593a"],
   wood: "#8d5a36", woodDark: "#5f3b26", woodLight: "#b98350", plank: ["#b07a48", "#a26e40", "#bd8854"],
   bambooWall: "#dcb878", bambooWallDark: "#c19a5c", thatch: ["#c79a4c", "#b8893f", "#d4a95a"],
   rope: "#d8c79c", door: "#4c3323", windowGlow: "#ffd982", clay: "#bf6a43", cloth: ["#e4573d", "#f2b134", "#2f9c95", "#f4efe0", "#d8527a"],
-  leaves: ["#5cab4b", "#79bd4f", "#4d9c55"], palmLeaves: ["#5fb04c", "#74bb48"], bark: "#8a5b3d",
+  // Mỗi bộ lá: màu chính, màu đỉnh tán, màu đáy tán.
+  leaves: ["#62b04c", "#93d158", "#48984e"], tieredLeaves: ["#51a866", "#7fc96a", "#3d8f62"], flameLeaves: ["#7ab84d", "#abd05a", "#5a9c4c"], blossom: "#f0563a",
+  palmLeaf: "#6ab84c", palmTints: ["#ffffff", "#e9f4d8", "#f4ffe4"], bark: "#8a5b3d", barkDark: "#85593d",
+  pebbles: ["#b7aa98", "#9c9187", "#cdbfa8", "#a38d78"],
   bamboo: "#8fb84a", bambooLeaf: "#6aa344",
   lanterns: ["#ff6a3c", "#ffb53a", "#ff8f4a", "#ffd76a"],
+  sign: "#d9a866", signInk: "#4a2a18",
   flowers: ["#ffffff", "#ffd54a", "#ff8fab", "#ff7043"],
   wind: "#eafff8", cloud: "#ffffff",
 };
@@ -39,6 +43,13 @@ export const FAR_ISLETS: IslandSpec[] = [
   { x: 175, z: -60, y: -6, radius: 18, depth: 24, seed: 7.9, bumps: 1.5, rings: 4, sides: 18 },
   { x: -70, z: 160, y: -10, radius: 20, depth: 26, seed: 9.4, bumps: 1.5, rings: 4, sides: 18 },
   { x: 130, z: 130, y: 20, radius: 13, depth: 18, seed: 3.6, bumps: 1.2, rings: 4, sides: 16 },
+  // Phía chân trời: xa nên chỉ còn bóng nhạt trong sương.
+  { x: -170, z: -215, y: 34, radius: 30, depth: 40, seed: 1.2, bumps: 2.4, rings: 4, sides: 20 },
+  { x: -95, z: -265, y: 62, radius: 20, depth: 34, seed: 6.4, bumps: 2, rings: 4, sides: 18 },
+  { x: 150, z: -225, y: 52, radius: 25, depth: 36, seed: 8.1, bumps: 2.2, rings: 4, sides: 20 },
+  { x: 255, z: -120, y: 24, radius: 28, depth: 36, seed: 2.9, bumps: 2, rings: 4, sides: 20 },
+  { x: -265, z: 30, y: 18, radius: 30, depth: 38, seed: 4.7, bumps: 2.2, rings: 4, sides: 20 },
+  { x: 40, z: 270, y: 30, radius: 26, depth: 36, seed: 7.1, bumps: 2, rings: 4, sides: 20 },
 ];
 
 export const SPAWN = { x: 0, z: 25, facing: Math.PI };
@@ -83,7 +94,15 @@ export const LANTERN_POLES: { x: number; z: number }[] = [
 ];
 /** Dây đèn nối giữa các cột, theo thứ tự trong LANTERN_POLES. */
 export const LANTERN_STRINGS: [number, number][] = [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [9, 10]];
-export const LANTERN = { poleHeight: 3.9, sag: 0.8, perString: 6, size: 0.3 };
+/** cord: dây treo dưới dây chăng, armCord: dưới xà ngang của cột, houseCord: dưới mái hiên. Mét. */
+export const LANTERN = { poleHeight: 5.3, sag: 0.75, perString: 6, size: 0.3, cord: 0.34, armCord: 0.5, houseCord: 0.26, rope: 0.022 };
+
+/** Biển gỗ. Chữ quay về phía góc turn; mũi tên -1 chỉ sang trái người đọc, 1 sang phải. */
+export const SIGNS: { x: number; z: number; turn: number; boards: { text: string; arrow: -1 | 1 }[] }[] = [
+  { x: 2.35, z: 20.2, turn: -0.22, boards: [{ text: "Làng Diều", arrow: -1 }, { text: "Vách Gió", arrow: -1 }] },
+  { x: 1.9, z: -7.6, turn: -0.4, boards: [{ text: "Vách Gió", arrow: -1 }] },
+];
+export const SIGN = { height: 2.1, width: 1.5, board: 0.42 };
 
 export const WINDS: Updraft[] = [
   // Giữa hai đảo: bắt gió để sang Đảo Diều.
@@ -94,13 +113,13 @@ export const WINDS: Updraft[] = [
 
 export const VEGETATION = {
   seed: 23,
+  // oaks là mọi cây tán lá, chia cho ba dáng trong Trees.ts.
   // trunk: bán kính va chạm. foot: bán kính gốc nhìn thấy. sink: chôn sâu bao nhiêu dưới điểm đất thấp nhất quanh gốc.
-  oaks: { count: 15, height: 6.4, gap: 4.5, trunk: 0.42, foot: 0.8, sink: 0.08 },
+  oaks: { count: 15, gap: 4.5, trunk: 0.42, foot: 0.8, sink: 0.08 },
   // Đáy model dừa vát vào trong khoảng 0,3 m, phải chôn hết phần vát.
   palms: { count: 12, height: 7, gap: 4, trunk: 0.32, foot: 0.7, sink: 0.36 },
   bamboo: { count: 20, gap: 2.4, trunk: 0.55, foot: 0.5, sink: 0.05 },
-  grass: { village: 6500, kite: 1100, cliff: 420, height: 0.42 },
-  flowers: 420,
+  flowers: 380,
 };
 
 export const FLYING_KITES: { x: number; z: number; ground: "village" | "kite" | "tower"; height: number; lean: number; size: number; colors: [number, number]; shape: "leaf" | "moon" }[] = [

@@ -1,0 +1,48 @@
+import * as THREE from "three";
+import { QUEST_FLAGS, type Progress } from "../adventure/Progress";
+import type { Combat } from "../combat/Combat";
+import { COMBAT } from "../data/combat";
+import type { CollisionWorld } from "../world/Collision";
+import { SAVE_VERSION, type SaveData } from "./save";
+
+const DOWN = new THREE.Vector3(0, -1, 0);
+
+/** Chụp hành trình hiện tại thành bản lưu. */
+export function captureGame(combat: Combat, progress: Progress, savedAt = Date.now()): SaveData {
+  const { player, party } = combat, { point, facing } = player.restingPlace, round = (value: number) => Math.round(value * 1000) / 1000;
+  return {
+    version: SAVE_VERSION, savedAt, station: combat.station.id ?? "", active: party.active.spec.id,
+    place: { x: round(point.x), y: round(point.y), z: round(point.z), facing: round(facing) },
+    members: Object.fromEntries(party.members.map(({ spec, hp, energy }) => [spec.id, { hp: round(hp), energy: round(energy) }])),
+    chests: [...progress.chests], puzzles: [...progress.puzzles],
+    quest: Object.fromEntries(QUEST_FLAGS.map(flag => [flag, progress.flags.has(flag)])) as SaveData["quest"],
+  };
+}
+
+/** Việc đã làm. Tách riêng vì cầu, cổng và phần thưởng phải dựng lại từ đây trước khi đặt người chơi vào chỗ. */
+export function restoreProgress(save: SaveData, progress: Progress) {
+  for (const id of save.chests) progress.chests.add(id);
+  for (const id of save.puzzles) progress.puzzles.add(id);
+  for (const flag of QUEST_FLAGS) if (save.quest[flag]) progress.flags.add(flag);
+}
+
+/** Máu, người ra sân và chỗ đứng. Chỗ đã lưu không còn đất (bản đồ đổi, cầu đã tan) thì về trạm. */
+export function restoreParty(save: SaveData, combat: Combat, world: CollisionWorld) {
+  const { party, player } = combat;
+  combat.station = combat.stations.find(({ id }) => id === save.station) ?? combat.stations[0];
+  for (const member of party.members) {
+    const saved = save.members[member.spec.id];
+    if (!saved) continue;
+    member.hp = Math.min(member.maxHp, saved.hp);
+    member.energy = Math.min(COMBAT.energyMax, saved.energy);
+  }
+  if (party.wiped) party.restore();
+  const wanted = party.members.findIndex(({ spec }) => spec.id === save.active);
+  party.index = wanted >= 0 && party.members[wanted].hp > 0 ? wanted : party.members.findIndex(({ hp }) => hp > 0);
+  combat.fighter.reset(party.active.spec);
+
+  const { place } = save, { station } = combat;
+  if (place && world.solidRay(new THREE.Vector3(place.x, place.y + 0.6, place.z), DOWN, 3) >= 0) player.teleport(new THREE.Vector3(place.x, place.y + 0.03, place.z), place.facing);
+  else player.teleport(station.point, station.facing);
+  player.stamina.refill();
+}

@@ -40,13 +40,20 @@ export type CombatEvent =
   | { type: "swap" }
   | { type: "down"; name: string }
   | { type: "wipe" }
+  /** Vừa bước vào vùng của một trạm. */
+  | { type: "station"; station: Station }
   | { type: "shake"; power: number };
+
+/** Trạm đèn lồng: đứng gần thì hồi máu, gục thì về đây. */
+export interface Station { id?: string; point: THREE.Vector3; facing: number }
 
 export interface CombatOptions {
   world: CollisionWorld;
   player: PlayerController;
   ground: (x: number, z: number) => number;
-  station: { point: THREE.Vector3; facing: number };
+  station: Station;
+  /** Mọi trạm trên bản đồ. Trống thì chỉ có station. */
+  stations?: readonly Station[];
   camps?: readonly CampSpec[];
   /** Gục cả đội rồi hồi sinh xong ở trạm. */
   onRevive?: () => void;
@@ -62,6 +69,9 @@ export class Combat {
   readonly party = new Party();
   readonly fighter = new Fighter(this.party.active.spec);
   readonly targeting = new Targeting();
+  readonly stations: readonly Station[];
+  /** Trạm ghé gần nhất: gục cả đội thì về đây. */
+  station: Station;
   readonly camps: Camp[];
   readonly foes: Enemy[];
   readonly zones: LiveZone[] = [];
@@ -79,6 +89,7 @@ export class Combat {
   private facing = 0;
   private stepBack = false;
   private wipeTime = 0;
+  private visiting: Station | null = null;
   private hold = 0;
   private wantSwap = -1;
   private wantSwapLeft = 0;
@@ -90,6 +101,8 @@ export class Combat {
     this.camps = (options.camps ?? CAMPS).map((spec, index) => new Camp(spec, options.world, options.ground, 7 + index));
     this.foes = this.camps.flatMap(camp => camp.foes);
     this.falls = options.player.respawns;
+    this.stations = options.stations ?? [options.station];
+    this.station = options.station;
   }
 
   get player() { return this.options.player; }
@@ -336,7 +349,7 @@ export class Combat {
     for (const camp of this.camps) camp.step(dt, foeView);
     for (const shot of this.shots) shot.live = false;
     if (this.wipeTime < COMBAT.wipe.wait + COMBAT.wipe.dark) return;
-    player.teleport(options.station.point, options.station.facing);
+    player.teleport(this.station.point, this.station.facing);
     player.stamina.refill();
     this.rest();
     this.hold = PLAYER.respawn.holdTime;
@@ -344,9 +357,11 @@ export class Combat {
   }
 
   private stepStation(dt: number) {
-    const { point } = this.options.station, { position } = this.player, { members } = this.party;
-    const close = Math.hypot(position.x - point.x, position.z - point.z) < COMBAT.station.radius && Math.abs(position.y - point.y) < 2;
-    this.resting = close && members.some(member => member.hp < member.spec.hp);
+    const { position } = this.player, { members } = this.party;
+    const here = this.stations.find(({ point }) => Math.hypot(position.x - point.x, position.z - point.z) < COMBAT.station.radius && Math.abs(position.y - point.y) < 2) ?? null;
+    if (here && here !== this.visiting) { this.station = here; this.events.push({ type: "station", station: here }); }
+    this.visiting = here;
+    this.resting = here !== null && members.some(member => member.hp < member.maxHp);
     if (this.resting) this.party.heal(COMBAT.station.heal * dt, true);
   }
 

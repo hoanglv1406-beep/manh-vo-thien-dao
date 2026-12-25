@@ -138,7 +138,7 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
     },
 
     update(dt: number, camera: THREE.PerspectiveCamera) {
-      const { active, index } = party, share = active.hp / active.spec.hp;
+      const { active, index } = party, share = active.hp / active.maxHp;
       if (shown !== index) {
         shown = index;
         ghostHp = share;
@@ -153,11 +153,11 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
       ghostHp = share > ghostHp ? share : Math.max(share, ghostHp - dt * 0.45);
       setFill(scale(share));
       setGhost(scale(ghostHp));
-      setText(`${Math.ceil(active.hp)} / ${active.spec.hp}`);
+      setText(`${Math.ceil(active.hp)} / ${active.maxHp}`);
       vital.classList.toggle("low", share < 0.3);
       party.members.forEach((member, i) => {
         const mate = mates[i];
-        mate.hp(scale(member.hp / member.spec.hp));
+        mate.hp(scale(member.hp / member.maxHp));
         mate.energy(scale(member.energy / COMBAT.energyMax));
         mate.wait(member.hp > 0 && member.cooldown > 0 && i !== index ? String(Math.ceil(member.cooldown)) : "");
         mate.card.classList.toggle("fallen", member.hp <= 0);

@@ -113,6 +113,11 @@ export class PlayerController {
     return this.beforeFacing + angleDelta(this.beforeFacing, this.facing) * alpha;
   }
 
+  /** Chỗ đứng được gần nhất, để lưu game: đang đứng trên đất thì là chỗ này, đang bay hay leo thì là chỗ an toàn vừa qua. */
+  get restingPlace() {
+    return this.state === "ground" ? { point: this.position.clone(), facing: this.facing } : { point: this.safe.clone(), facing: this.safeFacing };
+  }
+
   /** Đứng hình: bỏ đoạn nội suy đang dở, nếu không khung hình sẽ chạy tới chạy lui giữa hai bước luật. */
   settle() {
     this.before.copy(this.position);

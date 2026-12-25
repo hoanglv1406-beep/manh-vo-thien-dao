@@ -1,11 +1,12 @@
 import { HEROES, type HeroSpec } from "../data/characters";
 import { COMBAT } from "../data/combat";
 
-export interface Member { spec: HeroSpec; hp: number; cooldown: number; energy: number }
+/** maxHp: máu tối đa đã cộng phần thưởng. */
+export interface Member { spec: HeroSpec; hp: number; maxHp: number; cooldown: number; energy: number }
 
 /** Đội ba người: máu, hồi chiêu, năng lượng của từng người, và ai đang ra sân. */
 export class Party {
-  readonly members: Member[] = HEROES.map(spec => ({ spec, hp: spec.hp, cooldown: 0, energy: 0 }));
+  readonly members: Member[] = HEROES.map(spec => ({ spec, hp: spec.hp, maxHp: spec.hp, cooldown: 0, energy: 0 }));
   index = 0;
   private wait = 0;
 
@@ -43,7 +44,7 @@ export class Party {
   /** Hồi theo phần máu tối đa. Người đã gục chỉ tỉnh lại khi revive. */
   heal(share: number, revive = false) {
     for (const member of this.members) {
-      if (member.hp > 0 || revive) member.hp = Math.min(member.spec.hp, member.hp + member.spec.hp * share);
+      if (member.hp > 0 || revive) member.hp = Math.min(member.maxHp, member.hp + member.maxHp * share);
     }
   }
 
@@ -67,6 +68,6 @@ export class Party {
 
   /** Đầy máu, hết hồi chiêu. Năng lượng giữ nguyên. */
   restore() {
-    for (const member of this.members) { member.hp = member.spec.hp; member.cooldown = 0; }
+    for (const member of this.members) { member.hp = member.maxHp; member.cooldown = 0; }
   }
 }

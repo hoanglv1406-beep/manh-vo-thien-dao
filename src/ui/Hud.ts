@@ -23,15 +23,23 @@ export function createHud(layer: HTMLElement) {
   fps.className = "fps";
   hint.className = "lock-hint";
   hint.textContent = TEXT.lockHint;
-  layer.append(holder, veil, fps, hint);
+  const saved = document.createElement("p");
+  saved.className = "saved";
+  saved.setAttribute("role", "status");
+  layer.append(holder, veil, fps, hint, saved);
   settings.watch(({ graphics }) => { fps.hidden = !graphics.showFps; });
   // dt của khung hình bị chặn trên ở 0,1 giây, nên FPS đếm bằng đồng hồ thật.
-  let frames = 0, since = performance.now(), loose = 0;
+  let frames = 0, since = performance.now(), loose = 0, savedLeft = 0;
 
   const point = new THREE.Vector3();
   // Vào game thể lực đang đầy nên thanh ẩn sẵn, không nháy lên lúc tải.
   let full = Infinity, veilNow = 0;
   return {
+    /** Báo vừa lưu xong, hoặc lưu không được. */
+    saved(done: boolean) {
+      saved.textContent = done ? TEXT.saved : TEXT.saveFailed;
+      savedLeft = done ? 1.8 : 5;
+    },
     /** needsLock: đang chơi bằng chuột mà chuột chưa bị khóa. */
     update(dt: number, camera: THREE.PerspectiveCamera, feet: THREE.Vector3, stamina: Stamina, dark: number, needsLock: boolean) {
       frames += 1;
@@ -44,6 +52,8 @@ export function createHud(layer: HTMLElement) {
       // Trình duyệt có thể mất hai giây mới cho khóa lại, nên chờ rồi mới nhắc.
       loose = needsLock ? loose + dt : 0;
       hint.classList.toggle("on", loose > HINT.after && loose < HINT.until);
+      savedLeft -= dt;
+      saved.classList.toggle("on", savedLeft > 0);
       full = stamina.ratio >= 1 ? full + dt : 0;
       holder.classList.toggle("on", full < 0.5);
       holder.classList.toggle("low", stamina.exhausted || stamina.ratio < PLAYER.stamina.lowRatio);

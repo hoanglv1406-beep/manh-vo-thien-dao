@@ -3,9 +3,17 @@ import { TEXT } from "../data/strings";
 import { keyName } from "../settings/keys";
 import { settings } from "../settings/settings";
 
-export interface CardActions { play(): void; settings(): void; station(): void }
+export interface CardActions { resume(): void; continueGame(): void; newGame(): void; settings(): void; station(): void }
 
-/** Thẻ bắt đầu, tạm dừng và báo lỗi. */
+/** Bản lưu tìm thấy lúc mở game, để hiện ở menu chính. */
+export interface SaveSummary {
+  /** Dòng tả hành trình đang có. null: chưa có. */
+  journey: string | null;
+  /** Có bản lưu nhưng không dùng được. */
+  problem: "broken" | "newer" | null;
+}
+
+/** Menu chính (Chơi tiếp, Chơi mới), thẻ tạm dừng và thẻ báo lỗi. */
 export function createStartCard(layer: HTMLElement, actions: CardActions) {
   const card = document.createElement("section");
   card.className = "card";
@@ -24,21 +32,44 @@ export function createStartCard(layer: HTMLElement, actions: CardActions) {
     <p class="card-note">${TEXT.intro}</p>
     <dl class="keys keys-desktop"></dl>
     <dl class="keys keys-touch"></dl>
-    <button type="button" class="play" disabled>${TEXT.loading}</button>
-    <div class="card-more">
-      <button type="button" class="quiet to-settings">${TEXT.settings}</button>
-      <button type="button" class="quiet to-station" hidden>${TEXT.toStation}</button>
+    <div class="card-choices">
+      <p class="card-save" hidden></p>
+      <button type="button" class="play" disabled>${TEXT.loading}</button>
+      <div class="card-more">
+        <button type="button" class="quiet to-new" hidden>${TEXT.newGame}</button>
+        <button type="button" class="quiet to-settings">${TEXT.settings}</button>
+        <button type="button" class="quiet to-station" hidden>${TEXT.toStation}</button>
+      </div>
+    </div>
+    <div class="card-confirm" role="alertdialog" aria-labelledby="card-ask" aria-describedby="card-ask-note" hidden>
+      <h2 id="card-ask">${TEXT.eraseAsk}</h2>
+      <p id="card-ask-note"></p>
+      <button type="button" class="play keep">${TEXT.eraseNo}</button>
+      <button type="button" class="quiet erase">${TEXT.eraseYes}</button>
     </div>`;
   layer.append(card);
   const find = <T extends HTMLElement>(selector: string) => card.querySelector<T>(selector)!;
-  const title = find("h1"), note = find(".card-note"), button = find<HTMLButtonElement>(".play"), toSettings = find(".to-settings"), toStation = find(".to-station");
+  const title = find("h1"), note = find(".card-note"), saveNote = find(".card-save"), button = find<HTMLButtonElement>(".card-choices .play");
+  const toNew = find(".to-new"), toSettings = find(".to-settings"), toStation = find(".to-station"), choices = find(".card-choices"), confirm = find(".card-confirm"), keep = find(".keep");
   find(".keys-touch").append(...rows(TEXT.controlsTouch));
   settings.watch(({ controls }) => {
     const names = Object.fromEntries(ACTIONS.map(action => [action, keyName(controls.keys[action][0])])) as Record<Action, string>;
     find(".keys-desktop").replaceChildren(...rows(TEXT.controlsDesktop(names)));
   });
-  let failed = false;
-  button.addEventListener("click", () => { if (failed) location.reload(); else actions.play(); });
+
+  /** Nút chính đang làm việc gì. */
+  let main: () => void = () => {};
+  const ask = (value: boolean) => {
+    confirm.hidden = !value;
+    choices.hidden = value;
+    // Giấu bảng phím để câu hỏi luôn nằm trong khung, kể cả trên điện thoại.
+    card.classList.toggle("asking", value);
+    (value ? keep : toNew).focus({ preventScroll: true });
+  };
+  button.addEventListener("click", () => main());
+  toNew.addEventListener("click", () => ask(true));
+  keep.addEventListener("click", () => ask(false));
+  find(".erase").addEventListener("click", () => actions.newGame());
   toSettings.addEventListener("click", () => actions.settings());
   toStation.addEventListener("click", () => actions.station());
 
@@ -48,16 +79,23 @@ export function createStartCard(layer: HTMLElement, actions: CardActions) {
     focus.focus({ preventScroll: true });
   };
   return {
-    ready() {
+    ready({ journey, problem }: SaveSummary) {
       button.disabled = false;
-      button.textContent = TEXT.start;
+      const again = journey !== null;
+      // Bản lưu của game mới hơn vẫn quý, nên bấm Chơi mới cũng phải hỏi.
+      button.textContent = again ? TEXT.continueGame : TEXT.newGame;
+      main = again ? actions.continueGame : problem === "newer" ? () => ask(true) : actions.newGame;
+      toNew.hidden = !again;
+      find("#card-ask-note").textContent = problem === "newer" ? TEXT.eraseNewer : TEXT.eraseNote;
+      saveNote.textContent = journey ?? (problem ? TEXT.saveProblem[problem] : "");
+      saveNote.hidden = !saveNote.textContent;
       if (!card.inert) button.focus({ preventScroll: true });
     },
     fail() {
-      failed = true;
       note.textContent = TEXT.loadError;
       button.disabled = false;
       button.textContent = TEXT.reload;
+      main = () => location.reload();
     },
     hide() {
       card.classList.add("gone");
@@ -67,7 +105,10 @@ export function createStartCard(layer: HTMLElement, actions: CardActions) {
       title.textContent = TEXT.paused;
       note.textContent = TEXT.pausedNote;
       button.textContent = TEXT.resume;
-      toStation.hidden = false;
+      main = actions.resume;
+      saveNote.hidden = toNew.hidden = confirm.hidden = true;
+      choices.hidden = toStation.hidden = false;
+      card.classList.remove("asking");
       show(button);
     },
     /** Hiện lại thẻ sau khi đóng Cài đặt. */

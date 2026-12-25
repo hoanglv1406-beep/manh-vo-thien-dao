@@ -8,7 +8,7 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 | Lệnh | Việc |
 | --- | --- |
 | `npm run dev` | Chạy bản phát triển |
-| `npm test` | 97 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu (Vitest, không cần trình duyệt, 5–20 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
+| `npm test` | 105 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu, lưu game (Vitest, không cần trình duyệt, 5–20 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
 | `npm run typecheck` | Kiểm kiểu |
 | `npm run build`, `npm run preview` | Đóng gói vào `dist/` và chạy thử bản đóng gói |
 
@@ -21,6 +21,10 @@ src/data/                 MỌI chỉ số: player, camera, world (bản đồ, 
 src/settings/
   settings.ts             MỌI cài đặt của người chơi: kiểu, mặc định, khoảng cho phép, ba mức hình ảnh, kiểm dữ liệu, tự lưu
   keys.ts                 tên phím, gán phím, báo trùng, đổi chỗ
+src/save/
+  save.ts                 định dạng bản lưu, phiên bản, chuyển đổi, làm sạch, ô lưu trong trình duyệt
+  session.ts              chụp hành trình thành bản lưu và áp ngược lại
+src/adventure/Progress.ts  những việc đã làm: rương, câu đố, cờ nhiệm vụ. Mọi thứ khác suy ra từ đây
 src/audio/mixer.ts        kênh nhạc, hiệu ứng → âm lượng tổng. Chưa có nguồn âm nào nối vào
 src/core/                 stage (renderer, vòng lặp), input, models (GLB → instanced), random
 src/player/
@@ -68,6 +72,9 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Luật chơi chỉ nằm trong `onStep`. Hình ảnh đọc `renderPosition(alpha)`, không đọc `position`, nếu không màn hình 144 Hz sẽ giật.
 - Chỉ số cân bằng và bố cục bản đồ nằm trong `src/data`. Tỷ lệ trang trí nhỏ (nan cửa, cúc áo) để tại chỗ dựng.
 - Cài đặt của người chơi chỉ nằm trong `settings`: đọc `settings.value` mỗi khung, hoặc `settings.watch` khi cần làm gì đó lúc đổi. Không chép ra chỗ khác, không tự gọi localStorage. Thêm mục mới: kiểu + mặc định + `RANGES` trong `settings.ts`, một dòng trong `SettingsMenu.ts`, chữ trong `SETTINGS_TEXT`.
+- Bản lưu: đổi cấu trúc thì tăng `SAVE_VERSION`, thêm một hàm vào `MIGRATIONS`, thêm file mẫu mới vào `tests/saves`. Không sửa hàm cũ và file mẫu cũ. Ghi bằng id chữ; id đã phát hành thì không đổi.
+- Lưu chỉ gọi từ `main.ts` khi có sự kiện (ghé trạm, mở rương...). Luật chơi không tự ghi localStorage.
+- Bản lưu chỉ áp vào thế giới khi bấm Chơi tiếp, nên Chơi mới không phải dọn gì.
 - Chỉnh trong lúc tạm dừng phải thấy ngay, nên camera và hình ảnh vẫn chạy khi dừng; chỉ `onStep` ngừng. Giá trị cần cho shader đi qua uniform trong `viewInfo`, không ghi cứng vào GLSL.
 - Chuyển động chuột và vuốt là quãng đường, không nhân với `dt`. Chỉ cần gạt tay cầm và phần đuổi theo của độ mượt mới nhân.
 - Phím đọc qua `settings.value.controls.keys`; `DEFAULT_KEYS` chỉ là mặc định. Thêm hành động mới thì thêm vào `ACTIONS`, `DEFAULT_KEYS`, `SETTINGS_TEXT.actions`.
@@ -119,7 +126,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 | 1. Làng diều: chạy, nhảy, leo, lượn, thể lực, camera | Xong (2026-12-24): test tự động đạt, đã thử hết tiêu chí trong Chrome thật bằng phím giả lập. Đã nâng hình ảnh, ảnh trước và sau ở [docs](docs/so-sanh-hinh-anh-buoc-1.jpg). Chờ người dùng cảm nhận độ mượt |
 | Menu Cài đặt (ngoài lộ trình) | Xong (2026-12-24): Điều khiển, Hình ảnh, Âm thanh; tự lưu; đã thử từng mục, tải lại trang, khung điện thoại đứng và ngang |
 | 2. Chiến đấu, Nhiên và Mộc, đổi nhân vật, Nổ Hơi, 2 loại địch | Xong (2026-12-25): test đạt, đã thử hết tiêu chí trong Chrome bằng phím, chuột và cảm ứng giả lập, cả bản đóng gói. Chờ người dùng thử lực đòn, độ khó, độ dễ đọc của báo hiệu |
-| 3. Trùm, rương, câu đố, lưu game | Chưa làm |
+| 3. Trùm, rương, câu đố, lưu game | Đang làm, chia 4 phần. Xong 3.1 lưu game (2026-12-25). Còn 3.2 khám phá, 3.3 nhiệm vụ, 3.4 trùm |
 | 4. Nhân vật, phản ứng, vùng còn lại | Chưa làm |
 | 5. Âm thanh, hiệu ứng, cân bằng, tối ưu | Chưa làm |
 

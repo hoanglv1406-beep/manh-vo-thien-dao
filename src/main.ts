@@ -19,6 +19,9 @@ import { createMoc } from "./player/MocModel";
 import { createNhien } from "./player/NhienModel";
 import { PlayerController } from "./player/PlayerController";
 import { settings } from "./settings/settings";
+import { Progress } from "./adventure/Progress";
+import { browserSlot, type SaveData } from "./save/save";
+import { captureGame, restoreParty, restoreProgress } from "./save/session";
 import { createCombatHud } from "./ui/CombatHud";
 import { createHud } from "./ui/Hud";
 import { createPicture, drawPortraits } from "./ui/portraits";
@@ -30,7 +33,7 @@ import { updateViewInfo, windTime } from "./world/toon";
 import { buildVillage, ground } from "./world/Village";
 
 const layer = document.querySelector<HTMLElement>("#layer")!;
-const card = createStartCard(layer, { play, settings: openSettings, station: () => { toStation?.(); play(); } });
+const card = createStartCard(layer, { resume: play, continueGame: () => begin(true), newGame: () => begin(false), settings: openSettings, station: () => { toStation?.(); play(); } });
 const menu = createSettingsMenu(layer, () => card.back());
 /** Cầm vũ khí trên tay thêm chừng này giây sau khi hết đánh. */
 const COMBAT_READY = 3.5;
@@ -40,6 +43,17 @@ stage.setPaused(true);
 const input = createInput(stage.canvas, layer, pause);
 let started = false, pausedAt = 0;
 let toStation: (() => void) | undefined;
+const slot = browserSlot();
+/** Áp bản lưu vào thế giới, hoặc bắt đầu bản lưu mới. Có sau khi dựng xong làng. */
+let enter: ((saved: SaveData | null) => void) | undefined;
+
+/** Từ menu chính vào game. Thế giới lúc này còn nguyên như mới dựng, nên Chơi mới không phải dọn gì. */
+function begin(again: boolean) {
+  const { found } = slot;
+  if (!again) slot.startOver();
+  enter?.(again && found.status === "ready" ? found.data : null);
+  play();
+}
 
 function play() {
   if (!started) view?.behind(player!.facing);
@@ -97,7 +111,7 @@ async function build() {
   camera.behind(hero.facing);
   toStation = () => {
     combat.rest();
-    hero.teleport(village.station.point, village.station.facing);
+    hero.teleport(combat.station.point, combat.station.facing);
     hero.stamina.refill();
     camera.behind(hero.facing);
   };
@@ -108,6 +122,14 @@ async function build() {
     shake = graphics.shake;
   });
   const combat = new Combat({ world: village.world, player: hero, ground, station: village.station, onRevive: () => camera.behind(hero.facing) });
+  const progress = new Progress();
+  const save = () => hud.saved(slot.write(captureGame(combat, progress)));
+  enter = saved => {
+    if (saved) {
+      restoreProgress(saved, progress);
+      restoreParty(saved, combat, village.world);
+    } else save();
+  };
   const vfx = new CombatVfx(combat, ground), camps = combat.camps.map(camp => new CampView(camp));
   stage.scene.add(vfx.group, ...camps.map(camp => camp.group));
   // Cho nhân vật đứng hẳn xuống đất trước khung hình đầu tiên.
@@ -138,6 +160,7 @@ async function build() {
     for (const event of combat.drain()) {
       vfx.handle(event, feet);
       combatHud.handle(event);
+      if (event.type === "station") save();
       if (event.type === "shake") camera.shake(event.power);
       if (event.type === "beat" || event.type === "hit" || event.type === "hurt") armed = COMBAT_READY;
     }
@@ -184,10 +207,14 @@ async function build() {
   stage.renderer.render(stage.scene, stage.camera);
   for (const object of hidden) object.visible = false;
   stage.start();
-  card.ready();
+  const { found } = slot;
+  card.ready({
+    journey: found.status === "ready" ? TEXT.savedAt(new Date(found.data.savedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })) : null,
+    problem: found.status === "broken" || found.status === "newer" ? found.status : null,
+  });
 
   // Cửa hậu cho kiểm thử tự động. Bản build không có.
-  if (import.meta.env.DEV) Object.assign(window, { game: { stage, player: hero, camera, village, settings, input, mixer, combat, vfx, cast, camps, THREE } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { stage, player: hero, camera, village, settings, input, mixer, combat, progress, save, slot, vfx, cast, camps, THREE } });
 }
 
 build().catch(error => {

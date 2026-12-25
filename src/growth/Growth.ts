@@ -39,6 +39,7 @@ export class Growth {
     const add = ({ xp, copper }: Loot) => { sum.xp += xp; sum.copper += copper; };
     for (const { id, kind } of CHESTS) if (chests.has(id)) add(LOOT.chests[kind]);
     for (const id of PUZZLES) if (puzzles.has(id)) add(LOOT.puzzle);
+    if (flags.has("gateOpen")) add(LOOT.gate);
     if (flags.has("bossDown")) add(LOOT.boss);
     return sum;
   }

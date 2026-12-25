@@ -23,6 +23,7 @@ import { HeroAnimator, type ActView } from "./player/HeroAnimator";
 import { createDa } from "./player/DaModel";
 import { createLam } from "./player/LamModel";
 import { createMoc } from "./player/MocModel";
+import { createFlask } from "./player/flask";
 import { createNhien } from "./player/NhienModel";
 import { PlayerController } from "./player/PlayerController";
 import { createThach } from "./player/ThachModel";
@@ -179,6 +180,10 @@ async function build() {
   // Cho nhân vật đứng hẳn xuống đất trước khung hình đầu tiên.
   const idle = { x: 0, y: 0, jumpHeld: false, takeJumpPress: () => false };
   for (let i = 0; i < 30; i += 1) hero.step(STEP, idle, camera.angle);
+  const flask = createFlask();
+  // Gắn sẵn để được biên dịch cùng mọi thứ đang ẩn.
+  flask.show(heroes.lam, true);
+  flask.show(heroes.lam, false);
   const cast = combat.party.roster.map(({ spec }) => ({ spec, model: heroes[spec.id], animator: new HeroAnimator(heroes[spec.id], spec.id) }));
   for (const { model, animator } of cast) { animator.update(1, hero, 0); model.group.visible = false; }
   const faces = new Faces(cast.map(({ spec, model }) => ({ id: spec.id, hero: model, back: ELEMENT_COLORS[spec.element], picture: createPicture() })));
@@ -204,7 +209,7 @@ async function build() {
     if (what === "wake") { wavesSeen = 0; giant.ring(7); camera.shake(0.7); say(text.wake, 2.4); }
     if (what === "windup" && boss.move === "wave" && wavesSeen++ < 2) say(text.jumpWave, 1.8);
     if (what === "strike") giant.ring(boss.move === "wave" ? 12 : 5);
-    if (what === "crack") say(text.crack(boss.cracks, BOSS.cracks), 1.8);
+    if (what === "crack") say(text.crack(Math.floor(boss.cracks), BOSS.cracks), 1.8);
     if (what === "stun") say(text.stun, 2.6);
     if (what === "mend" || (what === "strike" && wavesSeen === 1 && !boss.cracks && !boss.second && boss.move === "wave")) say(text.armorHint, 3.6);
     if (what === "second") { giant.ring(12); camera.shake(1); say(text.second, 2.6); }
@@ -250,6 +255,8 @@ async function build() {
       combatHud.handle(event);
       bench?.handle(event);
       if (event.type === "station") save();
+      // Đang đánh trùm thì chưa lưu: mở lại game là trận đặt lại từ đầu, đội và bình cũng như lúc trước trận.
+      if (event.type === "flask" && (event.what === "drunk" || event.what === "filled") && !duel.active) save();
       if (event.type === "duel") duelNews(event.what);
       if (event.type === "shake") camera.shake(event.power);
       if (event.type === "blink") camera.slide(event.from, event.to);
@@ -277,7 +284,8 @@ async function build() {
       model.group.visible = id === party.active.spec.id;
       if (!model.group.visible) return;
       model.group.position.copy(feet);
-      animator.update(moving, hero, facing, fighter.action ? act : null, armed > 0);
+      animator.update(moving, hero, facing, fighter.action ? act : null, armed > 0 && fighter.action !== "drink");
+      flask.show(model, fighter.action === "drink");
       model.setOpacity(camera.bodyOpacity);
     });
 

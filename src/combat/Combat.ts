@@ -54,6 +54,8 @@ export type CombatEvent =
   | { type: "dodged"; at: THREE.Vector3 }
   | { type: "zone"; zone: LiveZone }
   | { type: "heal"; at: THREE.Vector3; amount: number }
+  /** Bình máu: vừa uống xong, vừa được cấp đầy, hết bình, hoặc cả đội còn đầy máu nên không uống. */
+  | { type: "flask"; what: "drunk" | "filled" | "empty" | "full" }
   | { type: "swap" }
   | { type: "down"; name: string }
   | { type: "wipe" }
@@ -117,10 +119,14 @@ export class Combat {
   freeze = 0;
   /** Đứng ở trạm và đang được hồi máu. */
   resting = false;
+  /** Số bình máu đang mang. */
+  flasks: number = COMBAT.flask.most;
 
   private events: CombatEvent[] = [];
   private freezeRest = 0;
   private near: Target[] = [];
+  /** Lần vung đòn nặng đã làm nứt giáp rồi. */
+  private cracked = -1;
   private readonly drive: Drive = { x: 0, z: 0, facing: null, holdJump: false };
   private way = { x: 0, z: 1 };
   private facing = 0;
@@ -193,7 +199,7 @@ export class Combat {
   /** Vẩy chuột sang phải (1) hoặc trái (-1) khi đang khóa. Có tác dụng ở bước luật kế tiếp. */
   flick(side: number) { this.side = side; }
 
-  /** Về trạm nghỉ: đầy máu, trại địch đặt lại, bỏ mọi thứ đang dở. */
+  /** Về trạm nghỉ: đầy máu, đầy bình, trại địch đặt lại, bỏ mọi thứ đang dở. */
   rest() {
     this.party.restore();
     for (const camp of this.camps) camp.reset();
@@ -207,6 +213,7 @@ export class Combat {
     this.fighter.reset(this.party.active.spec);
     this.player.drive = null;
     this.freeze = this.wipeTime = 0;
+    this.flasks = COMBAT.flask.most;
   }
 
   step(dt: number, input: CombatInput, view: number) {
@@ -237,11 +244,12 @@ export class Combat {
     const serial = fighter.serial;
     const landed = fighter.step(dt, {
       attack: input.takePress("attack"), attackHeld: input.held("attack"), dodge: input.takePress("dodge"),
-      skill: input.takePress("skill"), ultimate: input.takePress("ultimate"),
+      skill: input.takePress("skill"), ultimate: input.takePress("ultimate"), drink: input.takePress("flask"),
     }, {
       grounded: player.state === "ground" && !held, moving,
       hold: () => { if (player.stamina.exhausted) return false; player.stamina.drain(GUARD.drain * dt); return true; },
-      pay: what => (what === "dodge" ? player.stamina.spend(DODGE.stamina) : party.pay(what)),
+      pay: what => (what === "dodge" ? player.stamina.spend(DODGE.stamina) : what === "drink" ? this.canDrink() : party.pay(what)),
+      drunk: () => { this.flasks -= 1; this.mend(COMBAT.flask.share); this.events.push({ type: "flask", what: "drunk" }); },
     });
     const beatMove = fighter.move, beatName = fighter.action;
     if (fighter.serial !== serial) this.begin(moving, wx, wz);
@@ -271,6 +279,14 @@ export class Combat {
   }
 
   // --- Người chơi ---
+
+  /** Còn bình và có người cần hồi. Không uống được thì báo vì sao. */
+  private canDrink() {
+    const hurt = this.party.members.some(({ hp, maxHp }) => hp > 0 && hp < maxHp);
+    if (this.flasks > 0 && hurt) return true;
+    this.events.push({ type: "flask", what: this.flasks > 0 ? "full" : "empty" });
+    return false;
+  }
 
   private readSwap(dt: number, input: CombatInput) {
     HERO_ACTIONS.forEach((action, index) => { if (input.takePress(action)) { this.wantSwap = index; this.wantSwapLeft = COMBAT.swapWait + 0.1; } });
@@ -375,6 +391,7 @@ export class Combat {
       struck += 1;
       if (move.burn) this.ignite(foe, { ...move.burn, spread: 0, hops: 0 });
       this.wound(foe, move.damage, spec.element, dx / far, dz / far, move);
+      if (name === "heavy" && foe.crack && this.cracked !== this.fighter.serial) { this.cracked = this.fighter.serial; foe.crack(COMBAT.heavyCrack); }
     }
     if (struck) {
       this.landed(move);
@@ -464,9 +481,10 @@ export class Combat {
     }));
   }
 
-  private pierce({ move, element, power }: Arrow, foe: Target, x: number, z: number, first = true) {
+  private pierce({ move, name, element, power }: Arrow, foe: Target, x: number, z: number, first = true) {
     if (move.weaken) this.weaken(foe, move.weaken, element);
     this.wound(foe, move.damage * power, element, x, z, move);
+    if (name === "heavy" && power > 0.999) foe.crack?.(COMBAT.heavyCrack);
     if (first) this.landed(move);
   }
 
@@ -582,7 +600,8 @@ export class Combat {
     const here = this.stations.find(({ point }) => Math.hypot(position.x - point.x, position.z - point.z) < COMBAT.station.radius && Math.abs(position.y - point.y) < 2) ?? null;
     if (here && here !== this.visiting) { this.station = here; this.events.push({ type: "station", station: here }); }
     this.visiting = here;
-    // Đang đánh trùm thì trạm không chữa: chạy ra hồi máu rồi quay vào là mất hết ý nghĩa trận đánh.
+    if (here && !this.duel?.active && this.flasks < COMBAT.flask.most) { this.flasks = COMBAT.flask.most; this.events.push({ type: "flask", what: "filled" }); }
+    // Đang đánh trùm thì trạm không chữa, không cấp bình: chạy ra hồi máu rồi quay vào là mất hết ý nghĩa trận đánh.
     this.resting = here !== null && !this.duel?.active && roster.some(member => member.hp < member.maxHp);
     if (this.resting) this.party.heal(COMBAT.station.heal * dt, true);
   }

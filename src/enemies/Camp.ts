@@ -17,7 +17,7 @@ export class Camp {
     this.center = new THREE.Vector3(spec.x, ground(spec.x, spec.z), spec.z);
     const random = seeded(seed);
     this.foes = spec.foes.map(({ kind, x, z }) =>
-      new Enemy(kind, new THREE.Vector3(x, ground(x, z) + 0.05, z), random() * Math.PI * 2, world, random));
+      new Enemy(kind, new THREE.Vector3(x, ground(x, z) + 0.05, z), random() * Math.PI * 2, world, random, spec.level));
     if (onCall) this.reset();
   }
 

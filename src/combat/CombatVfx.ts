@@ -205,7 +205,8 @@ export class CombatVfx implements HeroKit {
         this.puffs.add(at.x + Math.sin(boss.facing) * 1.1, at.y + 2.6, at.z + Math.cos(boss.facing) * 1.1, 0, 0, 0, { size: 1.5, life: 0.18, kind: "spark", color: "#ffe9b0" });
         this.dust(at, 16, 1.3);
       }
-    } else if (what === "crack") { this.chips(at, 14, SHARDS, 5); this.ring(at, 2.6, 0.4, "#fff0b0"); }
+    } else if (what === "chip") { this.chips(at, 6, SHARDS, 3); this.ring(at, 1.9, 0.25, "#fff0b0"); }
+    else if (what === "crack") { this.chips(at, 14, SHARDS, 5); this.ring(at, 2.6, 0.4, "#fff0b0"); }
     else if (what === "stun") { this.chips(at, 26, SHARDS, 7); this.dust(at, 16, 1.4); this.ring(at, 4.5, 0.6, "#fff0b0"); }
     else if (what === "mend") this.ring(at, 2.4, 0.5, SHARDS[1]);
     else if (what === "break") this.ring(at, 3, 1, BELL);

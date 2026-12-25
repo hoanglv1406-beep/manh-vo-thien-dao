@@ -64,7 +64,7 @@ export function createTeamMenu(layer: HTMLElement, { combat, growth, faces, onCh
     row.append(card);
     return { action, card, picture, name, key, fill };
   });
-  const mix = make("p", "mix");
+  const mix = make("p", "mix"), healer = make("p", "page-note healer", T.noHealer);
   const list = make("div", "people"), people = HEROES.map(({ id, name, element }) => {
     const card = button("person", () => pick(id)), picture = face(), label = make("b", "", name), badge = make("i", "badge"), icon = make("span", "kind"), role = make("small", "", HERO_TEXT[id].role);
     picture.show(id);
@@ -78,7 +78,7 @@ export function createTeamMenu(layer: HTMLElement, { combat, growth, faces, onCh
     return { id, card, badge };
   });
   const about = make("dl", "about"), aboutTitle = make("h2");
-  pages.team.append(make("p", "page-note", T.note), row, mix, make("h2", "", T.everyone), list, aboutTitle, about);
+  pages.team.append(make("p", "page-note", T.note), row, mix, healer, make("h2", "", T.everyone), list, aboutTitle, about);
 
   /** Đưa một người vào chỗ đang chọn. Người đó đã ở chỗ khác thì hai người đổi chỗ. */
   function pick(id: HeroId) {
@@ -150,10 +150,11 @@ export function createTeamMenu(layer: HTMLElement, { combat, growth, faces, onCh
     });
     const elements = party.members.map(({ spec }) => spec.element), found = REACTIONS.filter(({ pair }) => pair.every(each => elements.includes(each)));
     mix.replaceChildren(...(found.length ? [make("b", "", `${T.reactions}:`), ...found.map(({ name, crack, element }) => {
-      const chip = make("span", "mix-one", crack ? `${name}, ${T.cracks}` : name);
+      const chip = make("span", "mix-one", `${name}, ${crack >= 1 ? T.cracks : T.chips}`);
       chip.style.setProperty("--tone", ELEMENT_COLORS[element]);
       return chip;
     })] : [make("span", "", T.noReactions)]));
+    healer.hidden = party.members.some(({ spec }) => [spec.skill, spec.ultimate].some(({ heal, zone }) => heal || zone?.heal));
     for (const { id, card, badge } of people) {
       const at = team.indexOf(id);
       badge.textContent = at < 0 ? "" : String(at + 1);

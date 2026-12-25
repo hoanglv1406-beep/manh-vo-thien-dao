@@ -36,11 +36,11 @@ test("dữ liệu hỏng, thiếu hoặc bị cấm lưu thì dùng mặc địn
 
 test("mục nào sai thì chỉ mục đó về mặc định, số ngoài khoảng bị kéo vào trong", () => {
   const { controls, graphics, audio } = cleanSettings({
-    controls: { mouseX: 99, mouseY: "nhanh", distance: 4, invertY: 1, lạ: 5, keys: { jump: ["KeyF", null], up: ["Escape", null], left: "KeyQ" } },
+    controls: { mouseX: 99, mouseY: "nhanh", distance: 4, invertY: 1, lạ: 5, keys: { jump: ["KeyG", null], up: ["Escape", null], left: "KeyQ" } },
     graphics: { shadows: "siêu nét", fov: 20, showFps: true },
     audio: { master: null },
   }, defaults);
-  expect(controls).toEqual({ ...defaults.controls, mouseX: 3, distance: 4, keys: { ...DEFAULT_KEYS, jump: ["KeyF", null] } });
+  expect(controls).toEqual({ ...defaults.controls, mouseX: 3, distance: 4, keys: { ...DEFAULT_KEYS, jump: ["KeyG", null] } });
   expect(graphics).toEqual({ ...defaults.graphics, fov: 50, showFps: true });
   expect(audio).toEqual(defaults.audio);
   // Hai hành động cùng một phím thì không biết tin bên nào, nên bỏ cả bảng phím.
@@ -70,7 +70,7 @@ test("mức Thấp, Vừa, Cao nhận ra được, chỉnh lệch một mục th
 
 test("đổi phím: báo trùng, đổi chỗ, không để hành động nào mất phím", () => {
   const spare = { action: "jump", slot: 1 } as const, main = { action: "jump", slot: 0 } as const;
-  expect(assignKey(DEFAULT_KEYS, spare, "KeyF")).toMatchObject({ result: "ok", keys: { jump: ["Space", "KeyF"] } });
+  expect(assignKey(DEFAULT_KEYS, spare, "KeyG")).toMatchObject({ result: "ok", keys: { jump: ["Space", "KeyG"] } });
   expect(assignKey(DEFAULT_KEYS, main, "Escape").result).toBe("forbidden");
   expect(assignKey(DEFAULT_KEYS, main, "KeyW")).toEqual({ result: "taken", by: { action: "up", slot: 0 }, canSwap: true });
   expect(assignKey(DEFAULT_KEYS, main, "KeyW", true)).toMatchObject({ result: "ok", keys: { jump: ["KeyW", null], up: ["Space", "ArrowUp"] } });

@@ -48,6 +48,11 @@ export const COMBAT = {
   energyShare: 0.6,
   energyMax: 100,
 
+  /** Bình máu: mang nhiều nhất most bình, uống mất drink giây thì hồi share phần máu cả đội. Bị cắt ngang thì bình còn nguyên. */
+  flask: { most: 1, share: 0.25, drink: 0.8 },
+  /** Số vết nứt mỗi đòn nặng để lại trên giáp trùm. Một lần vung chỉ tính một lần; cung phải kéo căng. */
+  heavyCrack: 0.25,
+
   /** Trạm đèn lồng: đứng trong bán kính này thì hồi máu cả đội, phần máu mỗi giây. */
   station: { radius: 3, heal: 0.35 },
   /** Gục cả đội: màn hình tối dần rồi hồi sinh. */
@@ -84,7 +89,7 @@ export interface ReactionSpec {
   /** Con vừa phản ứng phải chờ chừng này giây mới mang dấu lại được. */
   rest: number;
   energy: number;
-  /** Số vết nứt để lại trên giáp trùm. */
+  /** Số vết nứt để lại trên giáp trùm, tính theo phần tư vết. Đủ một vết trở lên thì mới là phản ứng phá giáp nhanh. */
   crack: number;
   /** Địch nhận thêm chừng này phần sát thương, trong bao lâu. */
   weaken?: { more: number; time: number };
@@ -102,8 +107,8 @@ export interface ReactionSpec {
 export const REACTIONS: readonly ReactionSpec[] = [
   { id: "steam", pair: ["ember", "mist"], name: "Nổ Hơi", element: "mist", radius: 4, damage: 260, push: 9.5, lift: 6.5, stun: 1.3, rest: 1, energy: 18, crack: 1 },
   { id: "shatter", pair: ["sound", "clay"], name: "Rạn Vỡ", element: "clay", radius: 3, damage: 150, push: 2, lift: 0, stun: 0, rest: 1, energy: 16, crack: 1, weaken: { more: 0.25, time: 8 } },
-  { id: "eclipse", pair: ["light", "ink"], name: "Nhật Thực", element: "ink", radius: 4, damage: 150, push: 0, lift: 0, stun: 2, rest: 2.5, energy: 16, crack: 0, daze: 2 },
-  { id: "rainbow", pair: ["mist", "light"], name: "Cầu Vồng", element: "light", radius: 3, damage: 110, push: 1.5, lift: 0, stun: 0, rest: 1.5, energy: 14, crack: 0, heal: { share: 0.1, every: 6 } },
-  { id: "wildfire", pair: ["ink", "ember"], name: "Cháy Loang", element: "ember", radius: 1.5, damage: 90, push: 0, lift: 0, stun: 0, rest: 1.5, energy: 14, crack: 0, burn: { damage: 60, time: 5, spread: 3, hops: 2 } },
-  { id: "resonance", pair: ["sound", "mist"], name: "Cộng Hưởng", element: "sound", radius: 8, damage: 90, push: 0, lift: 0, stun: 0, rest: 2, energy: 12, crack: 0, pull: true },
+  { id: "eclipse", pair: ["light", "ink"], name: "Nhật Thực", element: "ink", radius: 4, damage: 150, push: 0, lift: 0, stun: 2, rest: 2.5, energy: 16, crack: 0.25, daze: 2 },
+  { id: "rainbow", pair: ["mist", "light"], name: "Cầu Vồng", element: "light", radius: 3, damage: 110, push: 1.5, lift: 0, stun: 0, rest: 1.5, energy: 14, crack: 0.25, heal: { share: 0.1, every: 6 } },
+  { id: "wildfire", pair: ["ink", "ember"], name: "Cháy Loang", element: "ember", radius: 1.5, damage: 90, push: 0, lift: 0, stun: 0, rest: 1.5, energy: 14, crack: 0.25, burn: { damage: 60, time: 5, spread: 3, hops: 2 } },
+  { id: "resonance", pair: ["sound", "mist"], name: "Cộng Hưởng", element: "sound", radius: 8, damage: 90, push: 0, lift: 0, stun: 0, rest: 2, energy: 12, crack: 0.25, pull: true },
 ];

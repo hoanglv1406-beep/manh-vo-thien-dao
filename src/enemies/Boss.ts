@@ -6,7 +6,7 @@ import { angleDelta, smooth } from "../core/random";
 import { BOSS, DUEL, SLAM, SWEEP, WAVE, type BossMoveName } from "../data/boss";
 
 export type BossState = "asleep" | "rising" | "walk" | "windup" | "recover" | "stunned" | "breaking" | "dying" | "gone";
-export type BossNews = "wake" | "windup" | "strike" | "crack" | "stun" | "mend" | "break" | "second" | "down";
+export type BossNews = "wake" | "windup" | "strike" | /** Nứt thêm một phần, chưa đủ một vết. */ "chip" | "crack" | "stun" | "mend" | "break" | "second" | "down";
 
 export interface BossView {
   player: THREE.Vector3;
@@ -20,6 +20,7 @@ const { clamp } = THREE.MathUtils;
 /** Pho tượng: luật đi, chọn đòn, giáp và giai đoạn. Đi trên sân phẳng nên không cần va chạm. Không đụng tới hình ảnh. */
 export class Boss implements Target {
   readonly spec = BOSS;
+  readonly level = BOSS.level;
   readonly position = new THREE.Vector3();
   readonly marks = new Marks();
   readonly heavy = true;
@@ -37,8 +38,10 @@ export class Boss implements Target {
   dazed = 0;
   /** Đòn đang vung hoặc vừa đánh. */
   move: BossMoveName = "slam";
-  /** Số vết nứt trên giáp. */
+  /** Số vết nứt trên giáp, có thể lẻ tới phần tư vết. */
   cracks = 0;
+  /** Lần choáng này dài bao nhiêu giây. */
+  stunTime: number = BOSS.stun;
   /** Đã vỡ vỏ. */
   second = false;
   /** Đập tay: tâm vòng trúng cách chân tượng chừng này mét. */
@@ -118,10 +121,13 @@ export class Boss implements Target {
 
   crack(count: number) {
     if (this.armor === 0 || this.state === "stunned") return;
-    this.marks.clear(BOSS.markRest);
+    const whole = Math.floor(this.cracks);
+    // Phản ứng phá giáp nhanh thì trùm nghỉ mang dấu một lúc, để không bị choáng liên tục.
+    if (count >= 1) this.marks.clear(BOSS.markRest);
     this.cracks = Math.min(BOSS.cracks, this.cracks + count);
-    this.news.push("crack");
+    this.news.push(Math.floor(this.cracks) > whole ? "crack" : "chip");
     if (this.cracks < BOSS.cracks) return;
+    this.stunTime = count >= 1 ? BOSS.stun : BOSS.worn;
     this.enter("stunned");
     this.news.push("stun");
   }
@@ -166,7 +172,7 @@ export class Boss implements Target {
     } else if (state === "recover") {
       if (this.time >= BOSS.moves[this.move].recover * (this.second ? 0.8 : 1)) this.pause();
     } else if (state === "stunned") {
-      if (this.time >= BOSS.stun) { this.cracks = 0; this.pause(); view.news("mend"); }
+      if (this.time >= this.stunTime) { this.cracks = 0; this.pause(); view.news("mend"); }
     } else if (state === "breaking") {
       if (this.time >= BOSS.second.breaking) { this.pause(); view.news("second"); }
     } else if (state === "dying" && this.time >= BOSS.dying) this.enter("gone");

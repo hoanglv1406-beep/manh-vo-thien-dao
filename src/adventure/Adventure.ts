@@ -205,6 +205,7 @@ export class Adventure {
     if (!ready) { this.events.push({ type: "gateShut", missing: sealsLeft(progress) }); return; }
     progress.flags.add("gateOpen");
     this.gate.open();
+    this.applyRewards();
     this.events.push({ type: "gate" });
   }
 

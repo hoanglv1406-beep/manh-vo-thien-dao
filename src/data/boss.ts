@@ -30,21 +30,23 @@ export const WAVE = {
 
 export const BOSS = {
   name: "Hộ Vệ Chuông Vỡ",
-  hp: 18000, radius: 1.25, height: 4.5,
+  /** Cấp cố định, bằng cấp cao nhất của vùng. Mọi số dưới đây đã là số ở cấp này. */
+  level: 5,
+  hp: 22000, radius: 1.25, height: 4.5,
   speed: 1.9, turnRate: 2.4,
   /** Tới gần chừng này thì đứng lại đánh. */
   stopAt: 3.5,
   /** Thức dậy khi người chơi vào gần. rise: thời gian đứng lên, lúc này chưa mất máu. */
   sight: 10.5, rise: 1.9,
-  /** Giáp gốm: phần sát thương lọt qua, theo giai đoạn. Đủ cracks vụ Nổ Hơi thì mất giáp và choáng stun giây. */
-  armor: [0.6, 0.75], cracks: 3, stun: 5,
+  /** Giáp gốm: phần sát thương lọt qua, theo giai đoạn. Đủ cracks vết nứt thì mất giáp và choáng stun giây; vết cuối do nứt dần (dưới một vết mỗi lần) thì chỉ choáng worn giây. */
+  armor: [0.6, 0.75], cracks: 3, stun: 5, worn: 2.5,
   /** Sau một vụ Nổ Hơi, chừng này giây sau trùm mới mang dấu nguyên tố lại được, để không bị choáng liên tục. */
   markRest: 3,
   rest: [[1, 1.6], [0.55, 1]] as [number, number][],
   moves: {
-    slam: { windup: 1.1, lockAim: 0.6, recover: 1, damage: 230, from: 0, to: 6, weight: 5 },
-    sweep: { windup: 1, lockAim: 0.35, recover: 0.9, damage: 190, from: 0, to: 5.4, weight: 4 },
-    wave: { windup: 1.3, lockAim: 1.3, recover: 0.9, damage: 160, from: 0, to: 14, weight: 4 },
+    slam: { windup: 1.1, lockAim: 0.6, recover: 1, damage: 175, from: 0, to: 6, weight: 5 },
+    sweep: { windup: 1, lockAim: 0.35, recover: 0.9, damage: 145, from: 0, to: 5.4, weight: 4 },
+    wave: { windup: 1.3, lockAim: 1.3, recover: 0.9, damage: 120, from: 0, to: 14, weight: 4 },
   } as Record<BossMoveName, BossMove>,
   /** Dưới phần máu này thì vỏ gốm vỡ. Lúc vỏ đang vỡ thì không mất máu. */
   second: { at: 0.5, breaking: 2, /** Báo hiệu ngắn lại, nhưng không bao giờ dưới least giây. */ windup: 0.8, least: 0.8, speed: 1.35 },
@@ -69,7 +71,7 @@ export const DUEL = {
 
 /** Địch nhỏ trùm gọi ra ở giai đoạn 2. Không nằm trong CAMPS vì chúng chỉ có mặt trong trận. */
 export const GUARDS: CampSpec & { every: number; first: number } = {
-  name: "sân đền", x: DUEL.center.x, z: DUEL.center.z, leash: 40,
+  name: "sân đền", level: 5, x: DUEL.center.x, z: DUEL.center.z, leash: 40,
   foes: ([["scarecrow", -1], ["lantern", 1]] as [FoeKind, number][]).map(([kind, side]) => ({ kind, x: DUEL.center.x + side * 9, z: DUEL.center.z - 5 })),
   first: 1.5, every: 20,
 };

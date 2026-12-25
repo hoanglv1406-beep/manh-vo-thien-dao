@@ -3,17 +3,20 @@ import { describe, expect, test } from "vitest";
 import { Progress } from "../src/adventure/Progress";
 import { questStep } from "../src/adventure/Quest";
 import { BOSS, DUEL, GUARDS, SLAM, SWEEP, type BossMoveName } from "../src/data/boss";
-import { DEFAULT_TEAM, type HeroId } from "../src/data/characters";
+import { DEFAULT_TEAM, HEROES, type HeroId } from "../src/data/characters";
 import { COMBAT, REACTIONS } from "../src/data/combat";
 import { HERO_ACTIONS } from "../src/data/controls";
-import { NODE_IDS } from "../src/data/growth";
+import { FOE_LEVEL } from "../src/data/enemies";
+import { LEVEL, NODE_IDS } from "../src/data/growth";
 import { TEMPLE } from "../src/data/quest";
+import { BossView } from "../src/enemies/BossView";
 import type { DuelNews } from "../src/enemies/Duel";
 import { Growth } from "../src/growth/Growth";
 import { cleanSave } from "../src/save/save";
 import { captureGame, restoreParty, restoreProgress } from "../src/save/session";
 import { village } from "./villageHelpers";
 import { quest } from "./adventureHelpers";
+import { DT } from "./helpers";
 
 const { home, floor, center } = DUEL, MOVES = Object.keys(BOSS.moves) as BossMoveName[];
 const hop = (input: { press(): void; release(): void }) => { input.press(); input.release(); };
@@ -142,6 +145,54 @@ describe("giáp và giai đoạn", () => {
     expect(made.news().filter(what => what === "stun")).toHaveLength(1);
   });
 
+  test.each(HEROES.map(({ id }) => id))("đòn nặng của %s làm nứt giáp đúng một phần tư vết mỗi lần vung", id => {
+    const made = duel(2.6), { boss, combat, input, player } = made;
+    combat.party.choose([id, ...HEROES.map(hero => hero.id).filter(other => other !== id).slice(0, 2)]);
+    combat.party.index = 0;
+    combat.fighter.reset(combat.party.active.spec);
+    made.wake();
+    made.stand(boss.position.x, boss.position.z + 2.6);
+    player.facing = Math.PI;
+    Object.assign(boss, { state: "recover", time: -30 });
+    input.hold("attack");
+    made.play(1.8, () => { boss.marks.clear(); return !(combat.fighter.action === "aim" && combat.fighter.draw >= 1); });
+    input.letGo("attack");
+    made.play(1.4, () => { boss.marks.clear(); });
+    expect(made.events.filter(event => event.type === "action" && event.name === "heavy")).toHaveLength(1);
+    expect(boss.cracks).toBe(COMBAT.heavyCrack);
+    expect(made.news()).toEqual(["chip"]);
+  });
+
+  test("đòn thường không làm nứt; mười hai đòn nặng thì choáng ngắn; vết cuối là Nổ Hơi thì choáng đủ 5 giây", () => {
+    const made = duel(), { boss } = made;
+    made.wake();
+    boss.hit(100, 0, 1, 0);
+    expect(boss.cracks).toBe(0);
+    for (let i = 0; i < 11; i += 1) boss.crack(COMBAT.heavyCrack);
+    expect([boss.cracks, boss.state]).toEqual([2.75, "walk"]);
+    boss.crack(COMBAT.heavyCrack);
+    expect([boss.state, boss.stunTime, boss.armor]).toEqual(["stunned", BOSS.worn, 1]);
+    made.combat.freeze = 0;
+    made.play(BOSS.worn + 0.2);
+    expect([boss.state, boss.cracks]).not.toContain("stunned");
+    expect(made.news().filter(what => what === "chip")).toHaveLength(9);
+    expect(made.news().filter(what => what === "crack")).toHaveLength(3);
+    for (let i = 0; i < 9; i += 1) boss.crack(COMBAT.heavyCrack);
+    boom(made);
+    expect([boss.state, boss.stunTime]).toEqual(["stunned", BOSS.stun]);
+  });
+
+  test("vết nứt trên thân dài ra theo từng phần tư, vỡ hết khi đủ ba vết", () => {
+    const made = duel(), { boss, player } = made, view = new BossView(boss), bones = view["model"].cracks;
+    made.wake();
+    const shown = () => { view.update(1 / 60, 1, player.position); return bones.filter(({ scale }) => scale.x > 0.5).length; };
+    expect(bones).toHaveLength(BOSS.cracks * 4);
+    expect(shown()).toBe(0);
+    for (let i = 1; i <= 11; i += 1) { boss.crack(0.25); expect(shown()).toBe(i); }
+    boss.crack(1);
+    expect(shown()).toBe(12);
+  });
+
   test("lửa của Nhiên gặp sương của Mộc làm nứt giáp, như khi chơi thật", () => {
     const made = duel(3), { boss, input } = made;
     made.wake();
@@ -166,7 +217,7 @@ describe("giáp và giai đoạn", () => {
     const at = boss.position.clone();
     react("resonance");
     react("eclipse");
-    expect(boss.cracks).toBe(1);
+    expect(boss.cracks).toBe(1.5);
     Object.assign(boss, { rest: 0 });
     let time = 0;
     made.play(4, () => { if (!combat.frozen) time += 1 / 60; return boss.state === "walk"; });
@@ -335,72 +386,90 @@ describe("bắt đầu, thua, thắng", () => {
   });
 });
 
-/** Người chơi máy: phản xạ trễ, né đòn tay, nhảy sóng, đánh khi rảnh, phối Nhiên với Mộc. Đội khác thì cứ kỹ năng ai hồi xong là đổi sang người đó. miss: tỷ lệ không kịp phản ứng. */
-function bot(miss: number, seed: number, { team = DEFAULT_TEAM, xp = 0, weapon = 0 }: { team?: readonly HeroId[]; xp?: number; weapon?: number } = {}) {
-  const made = duel(5), { boss, combat, player, input, fight } = made, news: DuelNews[] = [], old = team === DEFAULT_TEAM;
-  if (!old) { combat.party.choose(team); combat.party.index = 0; combat.fighter.reset(combat.party.active.spec); }
-  if (xp || weapon) {
+/** Đòn thường thứ mấy thì nối sang đòn nặng; late: chờ vung xong cú đó rồi mới giữ nút (người có thế thủ, thế ngắm). */
+const PLAN: Record<HeroId, { after: number; late: boolean }> = { lam: { after: 4, late: false }, nhien: { after: 1, late: false }, moc: { after: 1, late: false }, thach: { after: 1, late: true }, vy: { after: 1, late: true }, da: { after: 1, late: false } };
+interface BotOptions { team?: readonly HeroId[]; /** Cấp đội, mặc định 1. */ level?: number; /** Bậc vũ khí cả đội. */ weapon?: number }
+
+/**
+ * Người chơi máy: phản xạ trễ, né đòn tay, nhảy sóng, ai hồi chiêu xong thì ra, nửa số lượt đánh nối sang đòn nặng,
+ * uống bình khi hai người dưới 40% máu. miss: tỷ lệ không kịp phản ứng.
+ */
+function bot(miss: number, seed: number, { team = DEFAULT_TEAM, level = 1, weapon = 0 }: BotOptions = {}) {
+  const made = duel(5), { boss, combat, player, input, fight } = made, { party, fighter } = combat, news: DuelNews[] = [];
+  party.choose(team);
+  party.index = 0;
+  if (level > 1 || weapon) {
     const growth = new Growth(new Progress());
-    growth.earned.xp = xp;
+    growth.earned.xp = Array.from({ length: level - 1 }, (_, i) => LEVEL.need(i + 1)).reduce((a, b) => a + b, 0);
     for (const id of team) { growth.of(id).weapon = weapon; for (const node of NODE_IDS) growth.openNode(id, node); }
-    for (const member of combat.party.roster) { member.spec = growth.specOf(member.spec.id); member.hp = member.maxHp = member.spec.hp; }
-    combat.party.power = growth.power;
-    combat.fighter.reset(combat.party.active.spec);
+    for (const member of party.roster) { member.spec = growth.specOf(member.spec.id); member.hp = member.maxHp = member.spec.hp; }
+    party.power = growth.power;
   }
-  let state = seed, planned = "", reacts = true, time = 0, taken = 0, booms = 0;
-  const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
+  fighter.reset(party.active.spec);
+  let state = seed, planned = "", reacts = true, time = 0, begun = 0, taken = 0, booms = 0, heavies = 0, drunk = 0, heavy = true, swing = 0, stunned = 0;
+  const random = () => (state = (state * 16807) % 2147483647) / 2147483647, stuns: number[] = [];
   made.play(420, now => {
     time = now;
     for (const event of made.events.splice(0)) {
-      if (event.type === "duel") news.push(event.what);
+      if (event.type === "duel") { news.push(event.what); if (event.what === "stun") stuns.push(boss.stunTime); }
       if (event.type === "hurt") taken += event.damage;
       if (event.type === "reaction") booms += 1;
+      if (event.type === "action" && event.name === "heavy") heavies += 1;
+      if (event.type === "flask" && event.what === "drunk") drunk += 1;
     }
-    if (boss.state === "gone" || combat.party.wiped) return false;
-    const { position } = player, dx = boss.position.x - position.x, dz = boss.position.z - position.z, far = Math.hypot(dx, dz) || 1;
-    const beat = `${news.length} ${boss.state}`;
+    if (boss.state === "gone" || boss.state === "dying" || party.wiped) return false;
+    if (!begun && boss.active) begun = now;
+    if (boss.state === "stunned") stunned += DT;
+    const { position } = player, dx = boss.position.x - position.x, dz = boss.position.z - position.z, far = Math.hypot(dx, dz) || 1, { id } = party.active.spec;
+    const beat = `${boss.state} ${boss.move} ${boss["repeats"]}`;
     if (beat !== planned) { planned = beat; reacts = random() > miss; }
     input.x = input.y = 0;
     const go = (x: number, z: number) => { input.x = x; input.y = -z; };
-    const wave = fight.waves.find(({ live, wait, spent }) => live && wait <= 0 && !spent), gap = wave ? Math.hypot(position.x - wave.at.x, position.z - wave.at.z) - wave.radius : -1;
-    if (gap > 0.6 && gap < 1.5) { if (reacts) hop(input); return; }
-    if (gap >= 1.5 && gap < 4) return;
-    if (boss.state === "windup" && boss.move !== "wave" && boss.reaches(position, 0.6)) {
-      if (reacts && boss.windup - boss.time < 0.17) input.tap("dodge");
-      if (boss.windup - boss.time < 0.5) { go(-dx / far, -dz / far); return; }
-    }
-    if (!old) {
-      const { party } = combat, ready = party.members.findIndex(member => member.hp > 0 && member.cooldown <= 0);
-      if (far > 3) go(dx / far, dz / far);
-      else if (party.active.energy >= COMBAT.energyMax) input.tap("ultimate");
-      else if (ready < 0) input.tap("attack");
-      else if (party.index !== ready) input.tap(HERO_ACTIONS[ready]);
-      else input.tap("skill");
-      return;
-    }
-    // Phối nguyên tố: Mộc phủ sương rồi Nhiên đốt, còn lại để Lam đánh
-    const { party } = combat, [, nhien, moc] = party.members, ready = nhien.cooldown <= 0 && nhien.hp > 0 && moc.cooldown <= 0 && moc.hp > 0;
-    if (far > 3) go(dx / far, dz / far);
-    else if (boss.marks.mark === "mist" && nhien.hp > 0 && nhien.cooldown <= 0) { if (party.index !== 1) input.tap("hero2"); else input.tap("skill"); }
-    else if (ready || (party.index === 2 && moc.cooldown <= 0)) { if (party.index !== 2) input.tap("hero3"); else input.tap("skill"); }
-    else if (party.active.energy >= COMBAT.energyMax) input.tap("ultimate");
-    else input.tap("attack");
+    /** Trả về true khi phải giữ nút Đánh. */
+    const act = (): boolean => {
+      if (fighter.action === "drink") return false;
+      const wave = fight.waves.find(({ live, wait, spent }) => live && wait <= 0 && !spent), gap = wave ? Math.hypot(position.x - wave.at.x, position.z - wave.at.z) - wave.radius : -1;
+      if (gap > 0.6 && gap < 1.5) { if (reacts) hop(input); return false; }
+      if (gap >= 1.5 && gap < 4) return false;
+      if (boss.state === "windup" && boss.move !== "wave" && boss.reaches(position, 0.6)) {
+        if (reacts && boss.windup - boss.time < 0.17) input.tap("dodge");
+        if (boss.windup - boss.time < 0.5) { go(-dx / far, -dz / far); return false; }
+      }
+      const standing = party.members.filter(({ hp }) => hp > 0), low = standing.filter(({ hp, maxHp }) => hp < maxHp * 0.4).length;
+      if (combat.flasks > 0 && low >= Math.min(2, standing.length) && boss.state !== "windup" && !fighter.busy && player.state === "ground") { input.tap("flask"); return false; }
+      if (far > 3) { go(dx / far, dz / far); return false; }
+      const { action, move } = fighter, ready = party.members.findIndex(member => member.hp > 0 && member.cooldown <= 0);
+      if (action === "aim") return fighter.draw < 1;
+      if (action === "guard") return false;
+      if (action === "hit1" && fighter.serial !== swing) { swing = fighter.serial; heavy = random() < 0.5; }
+      const hit = action?.startsWith("hit") ? Number(action[3]) : 0, { after, late } = PLAN[id];
+      if (party.active.energy >= COMBAT.energyMax) { input.tap("ultimate"); return false; }
+      if (ready >= 0) { input.tap(party.index === ready ? "skill" : HERO_ACTIONS[ready]); return false; }
+      if (heavy && hit === after && (!late || (fighter.beats >= move!.hits && fighter.time >= move!.windup + move!.active))) return true;
+      if (!fighter.busy) { input.tap("attack"); return heavy && after === 1 && !late; }
+      if (hit && (after > 1 || !heavy)) input.tap("attack");
+      return false;
+    };
+    if (act()) input.keep("attack"); else input.letGo("attack");
   });
-  const hp = combat.party.members.reduce((sum, member) => sum + member.hp / member.maxHp, 0) / 3;
   // Mọi trận dùng chung một bản đồ: tường gốm còn đứng lúc hết trận sẽ chắn đường các trận sau.
   combat.wall.clear();
-  return { won: boss.state === "gone", time, hp, left: boss.hp / BOSS.hp, news, taken, booms };
+  return {
+    won: boss.state === "gone" || boss.state === "dying", time: time - begun, left: boss.hp / BOSS.hp, news, taken, booms, heavies, drunk, stuns, stunned,
+    hp: party.members.reduce((sum, member) => sum + member.hp / member.maxHp, 0) / 3,
+  };
 }
 
 describe("độ khó", () => {
   test("người chơi khá thắng được trong vài phút, người đứng yên thì thua", () => {
     const good = [1, 2, 3].map(seed => bot(0.15, seed * 977)), poor = [1, 2].map(seed => bot(0.85, seed * 977));
-    if (process.env.BOT) for (const each of [...good, ...poor]) console.log(each.won, each.time.toFixed(0), "s, máu còn", each.hp.toFixed(2), "trùm còn", each.left.toFixed(2), "choáng", each.news.filter(what => what === "stun").length, "mất máu", each.taken, "Nổ Hơi", each.booms, "đòn", each.news.filter(what => what === "windup").length, "sóng", each.news.filter(what => what === "wave").length);
-    for (const { won, time, news } of good) {
+    if (process.env.BOT) for (const each of [...good, ...poor]) console.log(each.won, each.time.toFixed(0), "s, máu còn", each.hp.toFixed(2), "trùm còn", each.left.toFixed(2), "choáng", each.stuns.length, "mất máu", each.taken, "phản ứng", each.booms, "đòn nặng", each.heavies);
+    for (const { won, time, stuns, heavies } of good) {
       expect(won).toBe(true);
       expect(time).toBeGreaterThan(60);
       expect(time).toBeLessThan(300);
-      expect(news.filter(what => what === "stun").length).toBeGreaterThan(0);
+      expect(stuns.length).toBeGreaterThan(0);
+      expect(heavies).toBeGreaterThan(5);
     }
     const still = duel(3.5);
     still.play(90, () => !still.combat.party.wiped);
@@ -408,15 +477,21 @@ describe("độ khó", () => {
     expect(SLAM.reach).toBeGreaterThan(BOSS.radius);
   }, 60000);
 
-  /** Bảng cân bằng, chỉ chạy khi đặt BOT=1. SEEDS và TEAMS chọn phần cần đo. */
-  const teams: Record<string, Parameters<typeof bot>[2]> = {
-    "đội cũ": {}, "đội cũ cấp 7": { xp: 1200, weapon: 1 },
-    "Thạch Vy Dạ": { team: ["thach", "vy", "da"] }, "Thạch Vy Dạ cấp 7": { team: ["thach", "vy", "da"], xp: 1200, weapon: 1 },
-    "Lam Thạch Mộc": { team: ["lam", "thach", "moc"] }, "Vy Dạ Nhiên": { team: ["vy", "da", "nhien"] }, "Dạ Nhiên Mộc": { team: ["da", "nhien", "moc"] }, "Dạ Nhiên Thạch": { team: ["da", "nhien", "thach"] },
-    ...Object.fromEntries((["lam", "nhien", "moc", "thach", "vy", "da"] as const).map(id => [`có ${id}`, { team: [id, ...(["lam", "nhien", "moc"] as const).filter(other => other !== id).slice(0, 2)] as HeroId[] }])),
-  };
-  test.runIf(process.env.BOT).each(Object.entries(teams).filter(([name]) => name.includes(process.env.TEAMS ?? "")))("bảng cân bằng: %s", (name, options) => {
-    const runs = Array.from({ length: Number(process.env.SEEDS ?? 4) }, (_, i) => bot(0.15, (i + 1) * 977, options));
-    console.log(name, "|", runs.map(({ won, time, hp, taken, booms, news }) => `${won ? "" : "THUA "}${time.toFixed(0)}s máu ${hp.toFixed(2)} mất ${taken} pư ${booms} choáng ${news.filter(what => what === "stun").length}`).join(" | "));
-  }, 120000);
+  /** Bảng cân bằng 20 đội, chỉ chạy khi đặt BOT=1. SEEDS: số trận; TEAMS: phần tên đội, hoặc đúng đội theo thứ tự như vy+lam+nhien; PART=1/6: chia việc cho nhiều tiến trình; LEVEL, WEAPON: cấp và vũ khí; BOSS_AT: đưa trùm lên cấp này theo FOE_LEVEL, để thử độ khó của vùng sau. */
+  const { BOSS_AT, BOT, TEAMS = "", SEEDS = "4", PART = "1/1", LEVEL: AT = "1", WEAPON = "0" } = process.env, [part, parts] = PART.split("/").map(Number);
+  const names = HEROES.map(({ id }) => id), teams = names.flatMap((a, i) => names.slice(i + 1).flatMap((b, j) => names.slice(i + j + 2).map(c => [a, b, c] as HeroId[])));
+  const wanted = (TEAMS.includes("+") ? TEAMS.split(",").map(each => each.split("+") as HeroId[]) : teams.filter(team => team.join("+").includes(TEAMS))).filter((_, i) => i % parts === part - 1);
+  test.runIf(BOT && wanted.length).each(wanted.length ? wanted.map(team => [team.join("+"), team] as const) : [["không", []] as const])("bảng cân bằng: %s", (name, team) => {
+    const from = BOSS.level - 1, to = Number(BOSS_AT ?? BOSS.level) - 1, grow = (rate: number) => (1 + rate * to) / (1 + rate * from);
+    if (to !== from) {
+      // Tiến trình này chỉ chạy bảng, nên sửa thẳng số của trùm. Lần gọi đầu mới sửa.
+      Object.assign(BOSS, { hp: Math.round(BOSS.hp * grow(FOE_LEVEL.hp)), level: to + 1 });
+      for (const move of MOVES) BOSS.moves[move].damage = Math.round(BOSS.moves[move].damage * grow(FOE_LEVEL.damage));
+      GUARDS.level = to + 1;
+    }
+    for (let i = 0; i < Number(SEEDS); i += 1) {
+      const { won, time, left, hp, taken, booms, heavies, drunk, stuns } = bot(0.15, (i + 1) * 977 + i * i * 31, { team, level: Number(AT), weapon: Number(WEAPON) });
+      console.log(`KQ ${JSON.stringify({ name, won, time, left, hp, taken, booms, heavies, drunk, stuns })}`);
+    }
+  }, 400000);
 });

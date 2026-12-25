@@ -2,14 +2,15 @@ import { COMBAT } from "../data/combat";
 import type { HeroSpec, Move } from "../data/characters";
 
 export type HitName = "hit1" | "hit2" | "hit3" | "hit4";
-export type ActionName = HitName | "heavy" | "skill" | "ultimate" | "guard" | "aim" | "dodge" | "hurt" | "down";
+export type ActionName = HitName | "heavy" | "skill" | "ultimate" | "guard" | "aim" | "drink" | "dodge" | "hurt" | "down";
 const HITS: readonly HitName[] = ["hit1", "hit2", "hit3", "hit4"];
 const { dodge: DODGE } = COMBAT;
 
-type Wish = "attack" | "dodge" | "skill" | "ultimate";
+const WISHES = ["attack", "dodge", "skill", "ultimate", "drink"] as const;
+type Wish = (typeof WISHES)[number];
 
 /** Phím chiến đấu trong một bước luật. Các ô press chỉ đúng ở bước vừa bấm. */
-export interface FighterKeys { attack: boolean; attackHeld: boolean; dodge: boolean; skill: boolean; ultimate: boolean }
+export interface FighterKeys { attack: boolean; attackHeld: boolean; dodge: boolean; skill: boolean; ultimate: boolean; drink?: boolean }
 
 export interface FighterGate {
   /** Đang đứng trên đất: chỉ khi đó mới ra đòn được. */
@@ -17,7 +18,9 @@ export interface FighterGate {
   /** Người chơi đang giữ phím đi. */
   moving: boolean;
   /** Hỏi và trừ luôn: đủ thể lực, đã hồi chiêu, đủ năng lượng. */
-  pay(what: "dodge" | "skill" | "ultimate"): boolean;
+  pay(what: "dodge" | "skill" | "ultimate" | "drink"): boolean;
+  /** Vừa uống xong trọn vẹn: lúc này mới mất bình và hồi máu. */
+  drunk?(): void;
   /** Còn giữ được thế thủ không: tốn thể lực dần, kiệt sức thì buông. */
   hold?(dt: number): boolean;
 }
@@ -58,6 +61,7 @@ export class Fighter {
   get duration(): number {
     const { move } = this;
     if (move) return move.windup + move.active + move.recover;
+    if (this.action === "drink") return COMBAT.flask.drink;
     return this.action === "dodge" ? DODGE.time : this.action === "hurt" ? COMBAT.hurt.time : Infinity;
   }
 
@@ -102,7 +106,7 @@ export class Fighter {
     if (this.memory === 0 && this.action === null) this.combo = 0;
     this.wishLeft -= dt;
     if (this.wishLeft <= 0) this.wish = null;
-    for (const name of ["attack", "dodge", "skill", "ultimate"] as const) {
+    for (const name of WISHES) {
       if (keys[name]) { this.wish = name; this.wishLeft = COMBAT.buffer; }
     }
     if (this.action === "down") return 0;
@@ -127,6 +131,7 @@ export class Fighter {
           return landed;
         }
       }
+      if (this.action === "drink" && this.time >= this.duration) gate.drunk?.();
       // Hết đoạn bận thì chạy đi được ngay, khỏi chờ thu đòn xong.
       if (this.time >= this.duration || (this.time >= this.chainAt && gate.moving && this.wish === null && !keys.attackHeld)) this.stop();
     }
@@ -149,7 +154,9 @@ export class Fighter {
       this.start(HITS[next]);
       return;
     }
-    // Kỹ năng và chiêu cuối cắt được đòn thường, nhưng không cắt né hay nhau.
+    // Đang uống mà bấm thêm thì bỏ qua, để uống xong không báo hết bình.
+    if (wish === "drink" && this.action === "drink") { this.wish = null; return; }
+    // Kỹ năng, chiêu cuối và uống bình cắt được đòn thường, nhưng không cắt né hay nhau.
     if (this.busy && !HITS.includes(this.action as HitName) && this.action !== "heavy" && !this.holding) return;
     if (gate.pay(wish)) this.start(wish); else this.wish = null;
   }

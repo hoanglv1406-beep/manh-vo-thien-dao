@@ -3,7 +3,7 @@ import { Capsule } from "three/addons/math/Capsule.js";
 import { Marks } from "../combat/Elements";
 import type { Burn, HitOptions, Target, Weak } from "../combat/Target";
 import { angleDelta, smooth } from "../core/random";
-import { FOE_RULES as RULES, FOES, type FoeKind, type FoeSpec } from "../data/enemies";
+import { FOE_RULES as RULES, foeAt, type FoeKind, type FoeSpec } from "../data/enemies";
 import type { CollisionWorld, Contacts } from "../world/Collision";
 
 export type FoeState = "idle" | "alert" | "chase" | "windup" | "recover" | "home" | "tossed" | "stunned" | "dying" | "dead";
@@ -54,8 +54,8 @@ export class Enemy implements Target {
   private strafe = 1;
   private grounded = true;
 
-  constructor(readonly kind: FoeKind, home: THREE.Vector3, facing: number, private readonly world: CollisionWorld, private readonly random: () => number) {
-    this.spec = FOES[kind];
+  constructor(readonly kind: FoeKind, home: THREE.Vector3, facing: number, private readonly world: CollisionWorld, private readonly random: () => number, readonly level = 1) {
+    this.spec = foeAt(kind, level);
     this.home = home.clone();
     this.facing = this.beforeFacing = this.homeFacing = facing;
     this.hp = this.spec.hp;

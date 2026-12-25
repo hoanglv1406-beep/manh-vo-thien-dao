@@ -16,7 +16,7 @@ export function captureGame(combat: Combat, progress: Progress, growth = new Gro
     version: SAVE_VERSION, savedAt, station: combat.station.id ?? "", active: party.active.spec.id,
     place: { x: round(point.x), y: round(point.y), z: round(point.z), facing: round(angleDelta(0, facing)) }, // Góc lúc chơi cộng dồn qua từng vòng xoay, chỉ ghi phần trong một vòng.
     members: Object.fromEntries(party.roster.map(({ spec, hp, energy }) => [spec.id, { hp: round(hp), energy: round(energy) }])),
-    team: party.team,
+    team: party.team, flasks: combat.flasks,
     growth: { ...growth.earned, heroes: Object.fromEntries([...growth.heroes].map(([id, { weapon, nodes }]) => [id, { weapon, nodes: [...nodes] }])) },
     chests: [...progress.chests], puzzles: [...progress.puzzles],
     quest: Object.fromEntries(QUEST_FLAGS.map(flag => [flag, progress.flags.has(flag)])) as SaveData["quest"],
@@ -39,6 +39,7 @@ export function restoreGrowth({ growth: { xp, copper, heroes } }: SaveData, grow
 /** Đội hình, máu, người ra sân và chỗ đứng. Chỗ đã lưu không còn đất (bản đồ đổi, cầu đã tan) thì về trạm. */
 export function restoreParty(save: SaveData, combat: Combat, world: CollisionWorld) {
   const { party, player } = combat;
+  combat.flasks = Math.min(COMBAT.flask.most, save.flasks);
   combat.station = combat.stations.find(({ id }) => id === save.station) ?? combat.stations[0];
   for (const member of party.roster) {
     const saved = save.members[member.spec.id];

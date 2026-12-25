@@ -6,7 +6,7 @@ import { WEAPON } from "../data/growth";
  * không sửa hàm cũ: bản lưu của người chơi ở phiên bản nào cũng phải đọc được.
  * Mọi thứ ghi bằng id chữ, không ghi số thứ tự, nên thêm bớt nội dung không làm lệch bản lưu.
  */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const SAVE_KEY = "manh-vo-thien-dao/luu-game";
 /** Bản lưu không đọc được, hoặc của game mới hơn, được chép sang đây trước khi bị thay. */
 export const BACKUP_KEY = "manh-vo-thien-dao/luu-game-du-phong";
@@ -27,6 +27,8 @@ export interface SaveData {
   team: string[];
   /** xp và copper chỉ gồm phần kiếm từ địch; phần từ rương, câu đố, trùm suy ra từ việc đã làm. */
   growth: { xp: number; copper: number; heroes: Record<string, { weapon: number; nodes: string[] }> };
+  /** Số bình máu đang mang. */
+  flasks: number;
   chests: string[];
   puzzles: string[];
   quest: Record<QuestFlag, boolean>;
@@ -37,6 +39,8 @@ type Raw = Record<string, unknown>;
 export const MIGRATIONS: Record<number, (raw: Raw) => Raw> = {
   // Bước 4A: đội hình và lên cấp. Trước đó đội luôn là ba người này.
   1: raw => ({ ...raw, version: 2, team: ["lam", "nhien", "moc"], growth: { xp: 0, copper: 0, heroes: {} } }),
+  // Cân bằng 4A: bình máu. Bản cũ được cấp sẵn một bình.
+  2: raw => ({ ...raw, version: 3, flasks: 1 }),
 };
 
 const isObject = (value: unknown): value is Raw => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -68,6 +72,7 @@ export function cleanSave(raw: Raw): SaveData {
   return {
     team: ids(raw.team), growth: { xp: number(growth.xp, 0, 1e9, 0), copper: number(growth.copper, 0, 1e9, 0), heroes },
     version: SAVE_VERSION, savedAt: number(raw.savedAt, 0, 1e15, 0), place: cleanPlace(raw.place), station: text(raw.station), active: text(raw.active),
+    flasks: Math.floor(number(raw.flasks, 0, 99, 1)),
     members, chests: ids(raw.chests), puzzles: ids(raw.puzzles),
     quest: Object.fromEntries(QUEST_FLAGS.map(flag => [flag, quest[flag] === true])) as SaveData["quest"],
   };

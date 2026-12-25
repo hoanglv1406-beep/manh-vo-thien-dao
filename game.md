@@ -24,6 +24,19 @@ Quần đảo bay đang rơi dần vì Lõi Gió vỡ thành 5 mảnh. Lam, cô 
 - Ngày đêm, mưa, gió. Trạm đèn lồng để lưu và dịch chuyển.
 - Rương ẩn, câu đố, trại địch, nhiệm vụ của dân làng.
 
+### Độ khó theo vùng
+| Vùng | Cấp địch |
+| --- | --- |
+| Làng Diều | 1-5 |
+| Ruộng Bậc Thang | 5-10 |
+| Rừng Tre Sương | 10-15 |
+| Tàn Tích Tro | 15-20 |
+
+- Địch có cấp cố định theo vùng, không tự tăng theo người chơi.
+- Đi hết nhiệm vụ chính và một phần nhiệm vụ phụ là đủ cấp, không phải cày.
+- Trùm đánh ở đúng cấp vùng thì mất khoảng 90-130 giây.
+- Thanh máu của địch hiện cấp của nó. Bản đồ hiện cấp đề nghị của từng vùng.
+
 ## Nhân vật (đội 3 người, đổi tức thì)
 1. Lam - Âm Thanh, song kiếm: combo nhanh
 2. Thạch - Đất Nung, búa: đỡ đòn, dựng tường
@@ -43,8 +56,13 @@ Quần đảo bay đang rơi dần vì Lõi Gió vỡ thành 5 mảnh. Lam, cô 
 ## Chiến đấu
 Combo 4 đòn, đòn nặng, né có khung bất tử, kỹ năng, chiêu cuối, khóa mục tiêu. Địch luôn báo hiệu trước khi đánh.
 
+Mọi trùm đều phải hạ được bằng bất kỳ đội 3 người nào. Đội phối hợp tốt chỉ nhanh và an toàn hơn.
+
+- Giáp trùm: Nổ Hơi, Rạn Vỡ làm nứt trọn 1 vết; đòn nặng và mọi phản ứng khác nứt 1/4 vết. Đủ 3 vết thì trùm choáng; nếu lần nứt cuối là 1/4 vết thì choáng ngắn hơn (2,5 giây).
+- Bình máu: mang 1 bình, uống mất 0,8 giây, hồi 25% máu cho cả đội còn đứng. Né hoặc trúng đòn giữa chừng thì hủy, không mất bình. Ghé trạm đèn lồng là đầy, trừ lúc đang đánh trùm. Thua trùm rồi đánh lại thì đầy bình.
+
 ## Điều khiển
-- Máy tính: WASD đi, chuột xoay camera, Space nhảy (giữ trên không để lượn), Shift né, chuột trái đánh (giữ để ra đòn nặng), Q kỹ năng, R chiêu cuối, E tương tác, Tab khóa mục tiêu, 1-2-3 đổi nhân vật, M bản đồ.
+- Máy tính: WASD đi, chuột xoay camera, Space nhảy (giữ trên không để lượn), Shift né, chuột trái đánh (giữ để ra đòn nặng), Q kỹ năng, R chiêu cuối, F uống bình máu, E tương tác, Tab khóa mục tiêu, 1-2-3 đổi nhân vật, M bản đồ.
 - Điện thoại: cần ảo trái, nút phải, vuốt để xoay camera.
 
 ## Hình ảnh và âm thanh

@@ -154,7 +154,7 @@ test("Cộng Hưởng: kéo địch trong 8 mét về sát tâm, con ngoài tầ
 });
 
 test("địch bị thổi khỏi đảo thì chết", () => {
-  const { combat, play } = arena([{ name: "mép", x: 0, z: 15, leash: 30, foes: [{ kind: "scarecrow", x: 0, z: 28.6 }] }]);
+  const { combat, play } = arena([{ level: 1, name: "mép", x: 0, z: 15, leash: 30, foes: [{ kind: "scarecrow", x: 0, z: 28.6 }] }]);
   const [foe] = combat.foes;
   foe.hit(10, 0, 1, 12, { lift: 6 });
   play(4);

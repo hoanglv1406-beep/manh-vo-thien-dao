@@ -86,7 +86,7 @@ export function openLab({ layer, stage, combat, growth, adventure, ground, world
   const center = () => new THREE.Vector3(hero.position.x + Math.sin(hero.facing) * 5, 0, hero.position.z + Math.cos(hero.facing) * 5);
   const summon = (kind: FoeKind, count: number, dummy = false) => {
     const { x, z } = center(), spots = Array.from({ length: count }, (_, i) => ({ kind, x: x + (i - (count - 1) / 2) * 2.2, z: z + (i % 2) * 1.6 }));
-    const camp = new Camp({ name: "phòng thử", x, z, leash: 60, foes: spots }, world, ground, 40 + made.length);
+    const camp = new Camp({ name: "phòng thử", level: 1, x, z, leash: 60, foes: spots }, world, ground, 40 + made.length);
     if (dummy) camp.foes.forEach((foe, i) => { camp.foes[i] = new Dummy(kind, foe.position.clone(), 0, world, Math.random); });
     made.push(camp);
     combat.addCamp(camp);

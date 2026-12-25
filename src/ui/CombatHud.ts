@@ -20,6 +20,9 @@ const ICONS = {
 };
 
 
+/** Quả bầu thắt eo có nút. */
+const FLASK_ICON = `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M10.300 1.500h3.400v2.600h-3.400zM12 4.600a4 4 0 0 1 2.900 6.700 6.300 6.300 0 1 1-5.800 0A4 4 0 0 1 12 4.600z"/></svg>`;
+
 /** Dấu nguyên tố, ghi bằng tên cách nhau khoảng trắng. */
 export function showMarks(holder: HTMLElement, value: string) {
   holder.innerHTML = value ? value.split(" ").map(mark => `<i style="color:${ELEMENT_COLORS[mark as Element]}">${ELEMENT_ICONS[mark as Element]}</i>`).join("") : "";
@@ -87,6 +90,11 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
   button("attack", "pad-attack", TEXT.touchAttack).textContent = TEXT.touchAttack;
   button("dodge", "pad-dodge", TEXT.touchDodge).textContent = TEXT.touchDodge;
   button("lock", "pad-lock", TEXT.touchLock).textContent = TEXT.touchLock;
+  const flask = button("flask", "pad-flask", TEXT.flask), flaskCount = make("span", "flask-count"), flaskKey = make("span", "spell-key");
+  flask.innerHTML = FLASK_ICON;
+  flask.append(flaskCount, flaskKey);
+  const setFlasks = cached(value => { flaskCount.textContent = value; flask.setAttribute("aria-label", TEXT.flaskCount(Number(value))); flask.classList.toggle("ready", value !== "0"); });
+  const setDrink = cached(value => { flask.style.setProperty("--ready", value); });
   const spells = (["skill", "ultimate"] as const).map(action => {
     const made = button(action, `spell spell-${action}`, action), icon = make("span", "spell-icon"), left = make("span", "spell-left"), key = make("span", "spell-key");
     made.append(icon, left, key);
@@ -112,10 +120,10 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
   let nextNumber = 0;
   /** Thanh máu cấp cho con nào đang hiện, vì địch có thể thêm bớt lúc chơi. */
   const plates = Array.from({ length: PLATES }, () => {
-    const holder = make("div", "foe"), track = make("div", "foe-bar"), hp = make("i", ""), mark = make("span", "foe-marks");
+    const holder = make("div", "foe"), track = make("div", "foe-bar"), hp = make("i", ""), mark = make("span", "foe-marks"), level = make("span", "foe-level");
     track.append(hp);
-    holder.append(mark, track);
-    return { holder, on: false, hp: cached(value => { hp.style.transform = value; }), mark: cached(value => showMarks(mark, value)), weak: cached(value => { holder.classList.toggle("weak", value !== ""); }) };
+    holder.append(mark, level, track);
+    return { holder, on: false, level: cached(value => { level.textContent = value; }), hp: cached(value => { hp.style.transform = value; }), mark: cached(value => showMarks(mark, value)), weak: cached(value => { holder.classList.toggle("weak", value !== ""); }) };
   });
   world.append(...plates.map(({ holder }) => holder), ...numbers.map(({ element }) => element));
   root.append(sting, vital, team, pad, cross, note);
@@ -123,6 +131,7 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
 
   settings.watch(({ controls }) => {
     mates.forEach(({ key }, index) => { key.textContent = keyName(controls.keys[HERO_ACTIONS[index]][0]); });
+    flaskKey.textContent = keyName(controls.keys.flask[0]);
     for (const { action, key } of spells) key.textContent = keyName(controls.keys[action][0]);
   });
 
@@ -162,6 +171,7 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
       else if (event.type === "dodged") pop(event.at, 1.9, TEXT.dodged, "dodge");
       else if (event.type === "blocked") pop(event.at, 2.1, event.perfect ? TEXT.parried : TEXT.blocked, event.perfect ? "parry" : "dodge", "", event.perfect ? 1.1 : NUMBER_TIME);
       else if (event.type === "heal") pop(event.at, 1.7, `+${event.amount}`, "healed");
+      else if (event.type === "flask") { if (event.what === "filled") sayNext(TEXT.flaskNote.filled, 2); else if (event.what !== "drunk") say(TEXT.flaskNote[event.what], 2); }
       else if (event.type === "down") say(TEXT.fallen(event.name), 2.4);
       else if (event.type === "wipe") say(TEXT.wiped, COMBAT.wipe.wait + COMBAT.wipe.dark + 0.8);
     },
@@ -210,6 +220,8 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
         setDraw(fighter.draw.toFixed(2));
         cross.classList.toggle("full", fighter.draw >= 1);
       }
+      setFlasks(String(combat.flasks));
+      setDrink(fighter.action === "drink" ? Math.min(1, fighter.time / fighter.duration).toFixed(2) : "0");
       setWard(combat.ward.left > 0 ? TEXT.ward(Math.ceil(combat.ward.left)) : "");
 
       const next = later[0];
@@ -227,6 +239,7 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
         if (!each.on) { each.on = true; holder.classList.add("on"); }
         holder.style.transform = `translate(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px)`;
         holder.classList.toggle("locked", combat.targeting.target === foe);
+        each.level(TEXT.foeLevel(foe.level));
         each.hp(scale(foe.hp / foe.spec.hp));
         each.mark(foe.marks.list.map(({ mark }) => mark).join(" "));
         each.weak(foe.weak.left > 0 ? "yếu" : "");

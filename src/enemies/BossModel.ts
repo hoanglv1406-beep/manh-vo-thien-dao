@@ -6,6 +6,8 @@ import { foeMaterial } from "./FoeModel";
 
 const GLAZE = "#8fb9a8", GLAZE_LIGHT = "#b4d3c4", GLAZE_DARK = "#5f8a7c", CLAY = "#9c5138", CLAY_DARK = "#74382a", HOLLOW = "#26191f", BRONZE = "#c2923f", BRONZE_DARK = "#8a6428", CORD = "#a93a2b", GLOW = "#ffb64a", GLOW_HOT = "#fff0b0";
 type Spot = [x: number, y: number, z: number];
+/** Mỗi vết nứt trên giáp vẽ thành chừng này phần. */
+export const CRACK_PARTS = 4;
 
 export type BossJoint = "root" | "hips" | "torso" | "head" | "bell" | "armL" | "foreL" | "armR" | "foreR" | "legL" | "legR";
 export interface BossModel {
@@ -13,7 +15,7 @@ export interface BossModel {
   joints: Record<BossJoint, THREE.Bone>;
   /** Vỏ gốm men ngọc, mất hẳn khi vào giai đoạn 2. */
   shell: THREE.Bone[];
-  /** Ba vết nứt trên giáp, mỗi vụ Nổ Hơi hiện thêm một. */
+  /** Ba vết nứt trên giáp, mỗi vết chia bốn phần liền nhau: nứt thêm một phần tư thì vết dài ra một phần. */
   cracks: THREE.Bone[];
   look: THREE.Vector4;
 }
@@ -28,6 +30,19 @@ const fissure = (points: Spot[], thick: number, color: string): Part[] => points
   const a = new THREE.Vector3(...points[i]), b = new THREE.Vector3(...to), along = b.clone().sub(a);
   return [new THREE.CylinderGeometry(thick * (0.7 + (i % 2) * 0.5), thick, along.length() + thick, 4).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), color];
 });
+/** Chia đường gấp khúc thành count đoạn liền nhau, dài bằng nhau. */
+const split = (points: Spot[], count: number): Spot[][] => {
+  const path = points.map(point => new THREE.Vector3(...point)), ends = [0];
+  for (let i = 1; i < path.length; i += 1) ends.push(ends[i - 1] + path[i].distanceTo(path[i - 1]));
+  const all = ends[ends.length - 1], at = (far: number): Spot => {
+    const i = Math.max(1, ends.findIndex(end => end >= far - 1e-9));
+    return path[i - 1].clone().lerp(path[i], (far - ends[i - 1]) / (ends[i] - ends[i - 1])).toArray();
+  };
+  return Array.from({ length: count }, (_, part) => {
+    const from = (all * part) / count, to = (all * (part + 1)) / count;
+    return [at(from), ...points.filter((_, i) => ends[i] > from + 1e-6 && ends[i] < to - 1e-6), at(to)];
+  });
+};
 const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 const egg = (r: number, sx: number, sy: number, sz: number, x: number, y: number, z: number, wide = 14, tall = 9) => new THREE.SphereGeometry(r, wide, tall).scale(sx, sy, sz).translate(x, y, z);
 
@@ -93,12 +108,16 @@ export function createBoss(): BossModel {
   ]);
   plate(torso, [[egg(0.56, 1.1, 0.8, 1.05, 1.16, 1.68, 0, 12, 7), GLAZE], [new THREE.TorusGeometry(0.5, 0.07, 5, 14).rotateX(Math.PI / 2).translate(1.2, 1.5, 0), GLAZE_DARK]]);
   plate(torso, [[egg(0.74, 1.1, 0.8, 1.05, -1.22, 1.74, 0, 12, 7), GLAZE_LIGHT], [new THREE.TorusGeometry(0.68, 0.08, 5, 14).rotateX(Math.PI / 2).translate(-1.27, 1.52, 0), GLAZE_DARK], [new THREE.ConeGeometry(0.2, 0.5, 6).translate(-1.35, 2.45, 0), BRONZE]]);
-  // Ba vết nứt trên vỏ, mỗi vết thấy được cả từ trước lẫn sau
-  const over = onEgg(1.17, 1.24, 0.97, 0.98), cracks = [
-    [fissure([[-1.75, 2.1, 0.35], [-1.35, 2.15, 0.62], [-1.2, 1.8, 0.8], [-0.95, 1.95, 0.6]], 0.055, GLOW_HOT), fissure([over(-2.5, 1.9), over(-2.8, 1.45), over(-2.45, 1.1)], 0.055, GLOW_HOT)],
-    [fissure([over(1, 1.5), over(1.3, 1.1), over(1.05, 0.7), over(1.3, 0.3)], 0.055, GLOW_HOT), fissure([over(3.1, 1.9), over(2.85, 1.3), over(3.2, 0.9), over(2.9, 0.4)], 0.055, GLOW_HOT)],
-    [fissure([[0.8, 2.05, 0.45], [1.1, 1.98, 0.6], [1.3, 1.65, 0.62], [1.62, 1.75, 0.4]], 0.055, GLOW_HOT), fissure([over(-1, 1.2), over(-1.35, 0.8), over(-1.05, 0.4)], 0.055, GLOW_HOT), fissure([over(2.2, 1.6), over(2.45, 1), over(2.1, 0.5)], 0.055, GLOW_HOT)],
-  ].map(parts => { const bone = joint(torso, 0, 0, 0); glow(bone, parts.flat()); return bone; });
+  // Ba vết nứt trên vỏ, mỗi vết thấy được cả từ trước lẫn sau, và mọi phần tư đều dài ra ở cả hai phía
+  const over = onEgg(1.17, 1.24, 0.97, 0.98), lines: Spot[][][] = [
+    [[[-1.75, 2.1, 0.35], [-1.35, 2.15, 0.62], [-1.2, 1.8, 0.8], [-0.95, 1.95, 0.6]], [over(-2.5, 1.9), over(-2.8, 1.45), over(-2.45, 1.1)]],
+    [[over(1, 1.5), over(1.3, 1.1), over(1.05, 0.7), over(1.3, 0.3)], [over(3.1, 1.9), over(2.85, 1.3), over(3.2, 0.9), over(2.9, 0.4)]],
+    [[[0.8, 2.05, 0.45], [1.1, 1.98, 0.6], [1.3, 1.65, 0.62], [1.62, 1.75, 0.4]], [over(-1, 1.2), over(-1.35, 0.8), over(-1.05, 0.4)], [over(2.2, 1.6), over(2.45, 1), over(2.1, 0.5)]],
+  ];
+  const cracks = lines.flatMap(each => {
+    const cut = each.map(points => split(points, CRACK_PARTS));
+    return Array.from({ length: CRACK_PARTS }, (_, part) => { const bone = joint(torso, 0, 0, 0); glow(bone, cut.flatMap(parts => fissure(parts[part], 0.055, GLOW_HOT))); return bone; });
+  });
 
   // Chuông đồng treo trong ngực, có vết nứt rực
   const curve = [[0.02, 0], [0.17, -0.03], [0.24, -0.16], [0.28, -0.42], [0.33, -0.62], [0.42, -0.74], [0.38, -0.76]].map(([x, y]) => new THREE.Vector2(x, y)).reverse();

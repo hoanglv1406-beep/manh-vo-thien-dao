@@ -4,7 +4,7 @@ import { PLAYER } from "../data/player";
 import type { Hero, JointName } from "./HeroRig";
 import type { HeroId } from "../data/characters";
 import type { ActionName } from "../combat/Fighter";
-import { BACKSTEP_POSE, DODGE_POSE, DOWN_POSE, HURT_POSE, STRIKES, type Pose } from "./attackPoses";
+import { BACKSTEP_POSE, DODGE_POSE, DOWN_POSE, DRINK_POSE, HURT_POSE, STRIKES, type Pose } from "./attackPoses";
 import type { PlayerController } from "./PlayerController";
 
 const HIDDEN = 1e-4;
@@ -137,12 +137,14 @@ export class HeroAnimator {
         drop = 0.17 * Math.sin(clamp(time / total, 0, 1) * Math.PI);
       } else if (act.name === "hurt") {
         pose = { ...pose, ...HURT_POSE };
+      } else if (act.name === "drink") {
+        pose = { ...pose, ...DRINK_POSE };
       } else if (act.name === "down") {
         pose = { ...pose, ...DOWN_POSE };
         drop = smoothstep(time, 0.05, 0.55) * (hipsY - 0.14);
         bob = 0;
       }
-      rate = act.name === "down" ? 7 : 46;
+      rate = act.name === "down" ? 7 : act.name === "drink" ? 16 : 46;
     }
 
     const wind = Math.min(1, pace / 7 + (state === "air" ? 0.4 : 0)), flap = Math.sin(t * 9) * 0.14 * wind;

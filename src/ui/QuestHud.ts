@@ -81,7 +81,7 @@ export function createQuestHud(layer: HTMLElement, input: GameInput, adventure: 
       at.y += 2.6;
       // Cụm nút cảm ứng ở góc phải dưới: màn hình ngang thì chừa bên phải, màn hình đứng thì chừa bên dưới
       const width = layer.clientWidth, height = layer.clientHeight, buttons = input.touch ? settings.value.controls.buttonSize : 0, wide = width > height;
-      const { x, y, angle } = markerSpot(camera, at, { width, height, left: 44, right: buttons && wide ? 40 + 200 * buttons : 44, top: 64, bottom: buttons && !wide ? 60 + 260 * buttons : 96 });
+      const { x, y, angle } = markerSpot(camera, at, { width, height, left: 44, right: buttons && wide ? 48 + 238 * buttons : 44, top: 64, bottom: buttons && !wide ? 60 + 260 * buttons : 96 });
       marker.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       pin.hidden = angle !== null;
       arrow.hidden = angle === null;

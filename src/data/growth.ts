@@ -23,6 +23,8 @@ export interface Loot { xp: number; copper: number }
 export const LOOT = {
   chests: { common: { xp: 50, copper: 15 }, hidden: { xp: 80, copper: 25 }, puzzle: { xp: 80, copper: 25 } } as Record<ChestKind, Loot>,
   puzzle: { xp: 100, copper: 20 } as Loot,
+  /** Mở cổng đền. Nhiệm vụ chính của một vùng cho khoảng hai phần ba kinh nghiệm tới cấp trùm, phần còn lại là khoảng nửa số việc phụ. */
+  gate: { xp: 100, copper: 20 } as Loot,
   boss: { xp: 400, copper: 100 } as Loot,
   foes: { scarecrow: { xp: 14, copper: 3 }, lantern: { xp: 14, copper: 3 } } as Record<FoeKind, Loot>,
 };

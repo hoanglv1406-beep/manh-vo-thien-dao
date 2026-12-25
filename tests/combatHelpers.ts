@@ -10,13 +10,15 @@ export class FakeCombatInput extends FakeInput implements CombatInput {
   private readonly pressed = new Set<Action>();
   tap(action: Action) { this.pressed.add(action); }
   hold(action: CombatAction) { this.tap(action); this.down.add(action); }
+  /** Giữ tiếp một nút mà không tính là bấm lần nữa. */
+  keep(action: CombatAction) { this.down.add(action); }
   letGo(action: CombatAction) { this.down.delete(action); }
   held(action: CombatAction) { return this.down.has(action); }
   takePress(action: Action) { return this.pressed.delete(action); }
 }
 
 /** Trại thử trên sàn phẳng, tâm ở (0, 15). */
-export const camp = (...foes: [FoeKind, number, number][]): CampSpec => ({ name: "thử", x: 0, z: 15, leash: 30, foes: foes.map(([kind, x, z]) => ({ kind, x, z })) });
+export const camp = (...foes: [FoeKind, number, number][]): CampSpec => ({ name: "thử", level: 1, x: 0, z: 15, leash: 30, foes: foes.map(([kind, x, z]) => ({ kind, x, z })) });
 
 export function arena(camps: CampSpec[] = [], { at = [0, 0, 15] as [number, number, number], player: more = {} as Partial<PlayerOptions>, ...options }: Partial<Omit<CombatOptions, "player">> & { at?: [number, number, number]; player?: Partial<PlayerOptions> } = {}) {
   const world = options.world ?? greybox(), player = makePlayer(world, at, { facing: Math.PI, ...more }), input = new FakeCombatInput(), events: CombatEvent[] = [];

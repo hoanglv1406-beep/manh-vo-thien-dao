@@ -9,7 +9,7 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 | --- | --- |
 | `npm run dev` | Chạy bản phát triển |
 | `npm run dev` rồi mở `/?phong-thu` | Phòng thử nghiệm: gọi địch, hình nộm, đặt dấu, gây phản ứng, chỉnh cấp, đo sát thương. Chỉ có ở bản dev, không ghi bản lưu |
-| `npm test` | 219 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu, sáu nhân vật, phản ứng, lên cấp, lưu game, khám phá, nhiệm vụ, trùm, tải vùng (Vitest, không cần trình duyệt, 10–30 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
+| `npm test` | 244 test (thêm 20 mục bảng cân bằng chỉ chạy khi có `BOT=1`): di chuyển, camera, bản đồ, cài đặt, chiến đấu, sáu nhân vật, phản ứng, bình máu, cấp địch theo vùng, lên cấp, lưu game, khám phá, nhiệm vụ, trùm, tải vùng (Vitest, không cần trình duyệt, 10–60 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
 | `npm run typecheck` | Kiểm kiểu |
 | `npm run build`, `npm run preview` | Đóng gói vào `dist/` và chạy thử bản đóng gói |
 
@@ -18,7 +18,7 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 ```
 src/main.ts               ghép hệ thống, thứ tự cập nhật
 src/data/                 MỌI chỉ số: player, camera, world (bản đồ, màu, ánh sáng), look (viền, mờ dần, cỏ, sỏi), controls, strings,
-                          characters (đòn của sáu người), combat (né, khựng, khóa, bảng phản ứng, tường gốm), growth (cấp, vũ khí, cây kỹ năng, phần thưởng), regions (tầm tải, gỡ vùng), enemies (địch, vị trí trại),
+                          characters (đòn của sáu người), combat (né, khựng, khóa, bảng phản ứng, tường gốm, bình máu), growth (cấp, vũ khí, cây kỹ năng, phần thưởng), regions (tầm tải, gỡ vùng, `ZONES`: cấp từng vùng), enemies (địch, `foeAt`: chỉ số theo cấp, vị trí và cấp trại),
                           adventure (rương, câu đố, đảo nhỏ, phần thưởng), quest (đảo đền, cổng, dân làng, bước nhiệm vụ, lời thoại), boss (chỉ số trùm, từng đòn, sóng chuông, địch gọi ra)
 src/settings/
   settings.ts             MỌI cài đặt của người chơi: kiểu, mặc định, khoảng cho phép, ba mức hình ảnh, kiểm dữ liệu, tự lưu
@@ -44,6 +44,7 @@ src/player/
   Stamina.ts              thể lực và kiệt sức
   HeroRig.ts              khung xương chung, tóc, da mặt, diều; gộp mảnh thành một SkinnedMesh + một lớp viền
   Lam, Nhien, Moc, Thach, Vy, DaModel.ts   các mảnh và vũ khí của từng người; face.ts: mắt, mặt dùng chung
+  flask.ts                bầu nước cầm tay lúc uống bình máu
   HeroAnimator.ts         tư thế theo trạng thái, hòa bằng code, chồng tư thế đòn
   attackPoses.ts          tư thế vung và chạm của từng đòn, từng người
 src/combat/
@@ -132,12 +133,16 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Vùng mới: một `RegionSpec` với `raise()` là hàm sinh, `yield` đều tay để mỗi lát dưới vài mili giây. Vật liệu, ảnh dùng chung phải đánh dấu `shared`, nếu không gỡ vùng sẽ bỏ mất. Lượt `settings.watch` phải thôi nghe khi gỡ.
 - Mọi thứ của phòng thử nghiệm nằm sau `import.meta.env.DEV`. Đóng gói xong tìm `phong-thu` trong `dist/` phải không thấy.
 - Câu đố cần nguyên tố của ai thì ghi vào `PUZZLE_NEEDS`, để lời nhắc đổi đội hiện ra.
-- Trùm: `armor` là phần sát thương lọt qua, 0 là lúc này không đánh được. Máu dừng đúng ở nửa để không nhảy cóc giai đoạn 2. Mỗi vụ Nổ Hơi hoặc Rạn Vỡ (`crack` trong bảng phản ứng) thêm một vết nứt, đủ 3 thì choáng.
+- Trùm: `armor` là phần sát thương lọt qua, 0 là lúc này không đánh được. Máu dừng đúng ở nửa để không nhảy cóc giai đoạn 2. `crack` trong bảng phản ứng là số vết nứt: Nổ Hơi, Rạn Vỡ 1, phản ứng khác 0,25; đòn nặng `COMBAT.heavyCrack` 0,25, mỗi cú vung chỉ tính một lần, tên của Vy phải kéo căng hết. Đủ 3 thì choáng `stun` giây, vết cuối do nứt dần thì `worn` giây. Vết nứt trên thân và ô giáp trên thanh đều chia bốn.
+- Cấp địch cố định: trại có `CampSpec.level`, nằm trong khoảng của vùng (`ZONES`), chỉ số lấy qua `foeAt(loại, cấp)`. Không cho địch mạnh theo cấp người chơi. Cấp 1 đúng số gốc trong `FOES`. Riêng số của trùm trong `data/boss.ts` đã là số ở đúng cấp của nó (`BOSS.level`), không nhân thêm; trùm đứng ở cấp cao nhất của vùng.
+- Kinh nghiệm một vùng: nhiệm vụ chính cộng nửa việc phụ phải đủ cấp đánh trùm, `tests/zones.test.ts` canh. Trùm ở đúng cấp vùng phải mất khoảng 90–130 giây.
+- Mọi trùm phải hạ được bằng bất kỳ đội ba người nào. Mốc của người chơi máy: không đội nào thắng dưới 40% ở cấp 1.
+- Bình máu: `combat.flasks` là số bình, uống là hành động `drink` của Fighter, chỉ trừ bình khi uống xong. Đang trận trùm thì trạm không cho đầy bình và `main.ts` không lưu lúc uống, nên tải lại giữa trận là về trước trận, số bình như lúc đó. Gục cả đội thì `rest()` cho đầy.
 - Sóng chuông gọi `hurt(..., sure = true)`: đang né vẫn trúng, chỉ độ cao bàn chân mới tránh được. Đừng cho đòn khác dùng cờ này.
 - Địch trùm gọi ra nằm trong `GUARDS` (`data/boss.ts`), là một `Camp` có `onCall`: nằm im tới khi `summon`, `reset` thì biến mất.
 - Trận trùm chỉ đặt lại khi người chơi ra khỏi sân (`DUEL.leave`) và cả khỏi tầm với của trùm (`DUEL.clear`) quá `wait` giây; vừa trúng đòn thì `pushed` giây sau mới tính. Bị đánh văng không phải là bỏ chạy.
 - Combat chỉ có trận trùm khi nhận `boss: true`; test cũ không bật nên chạy như trước. Hạ trùm đi qua `onBossDown` → `Adventure.bossDown` → `Progress`, rồi `main.ts` lưu.
-- `tests/boss.test.ts` có người chơi máy đo độ khó. Đổi chỉ số trùm thì chạy `BOT=1 npm test -- boss --silent=false` để xem thời gian trận, máu mất, số lần choáng. Bảng so các đội: thêm `TEAMS=<một phần tên đội>`, `SEEDS=<số trận>`.
+- `tests/boss.test.ts` có người chơi máy đo độ khó. Đổi chỉ số trùm thì chạy `BOT=1 npm test -- boss --silent=false` để xem thời gian trận, máu mất, số lần choáng. Bảng 20 đội: `SEEDS=<số trận>`, `TEAMS=<một phần tên>` hoặc đúng thứ tự như `vy+lam+nhien`, `LEVEL`, `WEAPON` (cấp và vũ khí của đội), `BOSS_AT` (đưa trùm lên cấp khác), `PART=1/6` (chia cho sáu tiến trình chạy cùng lúc). Người chơi máy đánh nửa số cú là đòn nặng và biết uống bình. Thứ tự trong đội có ảnh hưởng.
 - Địch mới: thêm vào `FOES`, hàm dựng trong `FoeModel.ts`, tư thế trong `CampView.ts`. Mỗi con không quá 1.200 tam giác, vì viền và bóng nhân lên ba.
 - Bản dev có `window.game` (`stage`, `player`, `camera`, `world`, `regions`, `travel`, `settings`, `combat`, `adventure`, `progress`, `growth`, `save`, `vfx`, `cast`, `camps`, `THREE`...) để thử nghiệm; bản build không có.
 
@@ -181,7 +186,8 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 | 2. Chiến đấu, Nhiên và Mộc, đổi nhân vật, Nổ Hơi, 2 loại địch | Xong (2026-12-25): test đạt, đã thử hết tiêu chí trong Chrome bằng phím, chuột và cảm ứng giả lập, cả bản đóng gói. Chờ người dùng thử lực đòn, độ khó, độ dễ đọc của báo hiệu |
 | 3. Trùm, rương, câu đố, lưu game | Xong cả 4 phần (2026-12-25): 3.1 lưu game, 3.2 rương và ba câu đố, 3.3 dân làng, nhiệm vụ, đảo đền, 3.4 trùm. Test đạt, đã chơi trọn chuỗi bằng phím giả lập trên bản đóng gói, tải lại ở từng mốc lưu; đã chơi trọn một mạch từ Chơi mới trong Chrome thật (đi bộ hết đường, tải lại 4 lần, thua rồi đánh lại, hạ trùm); đã đi lại bước 1, 2, Cài đặt, khung điện thoại. Chờ người dùng thử độ khó trùm, độ dễ hiểu của gợi ý, điện thoại thật |
 | 4A. Thạch, Vy, Dạ, Đội hình, đủ phản ứng, lên cấp, tải vùng, phòng thử nghiệm | Xong (2026-12-25): 219 test đạt; đã chơi trọn một mạch từ Chơi mới trong Chrome thật (8 rương, 3 câu đố, 2 trại, cổng, hạ trùm bằng đội Dạ, Vy, Thạch trong 107 giây), tải lại trang ở 6 mốc, kể cả lúc bảng Nâng cấp đang mở; cả bản đóng gói; bản lưu bước 3 mở được. Chờ người dùng thử lực đòn của ba người mới, ngắm bằng Vy, điện thoại thật |
-| 4B. Vùng còn lại, địch mới, cốt truyện ba người mới, bơi, bản đồ | Chưa làm |
+| Cân bằng 4A: nứt giáp dần, bình máu, cấp địch theo vùng | Xong (2026-12-25): 244 test đạt; đã thử trong Chromium phím F, hủy khi né, tải lại trang, bản lưu cũ, vết nứt, cấp địch, ba khung điện thoại. Chờ người dùng đánh thử trùm |
+| 4B. Vùng còn lại, địch mới, cốt truyện ba người mới, bơi, bản đồ (có cấp đề nghị từng vùng, lấy `ZONES[].from`) | Chưa làm |
 | 5. Âm thanh, hiệu ứng, cân bằng, tối ưu | Chưa làm |
 
 Còn nợ từ bước 1:
@@ -200,7 +206,6 @@ Còn nợ từ bước 2:
 Còn nợ từ bước 3:
 - Trận trùm ở 1920×889 (Intel UHD), giai đoạn 2 đủ địch, sóng đôi, đang ra đòn: 57–95 lệnh vẽ, 178.000–295.000 tam giác, 5,8–6,6 ms GPU, 85–93 FPS. Góc sát trần nhất là góc tây sân đền nhìn về làng (95 lệnh vẽ).
 - Đo luân phiên với bản cuối bước 2 ở 3 góc: GPU 6,4–7,3 ms so với 6,6–7,4, 81–91 FPS so với 78–93, khung chậm hơn 60 FPS 0–4,9% so với 0–5,8%. Không chậm đi.
-- Độ dài trận: người chơi máy thắng trong 91–129 giây, kể cả trong Chrome thật. Chờ người dùng đánh thử rồi mới chỉnh máu trùm.
 
 Còn nợ từ bước 4A:
 - Chưa có chỗ nào trong bản phát hành đủ xa để làng bị gỡ, nên tải vùng mới chỉ thử với phòng thử nghiệm: 8 và 20 lượt đi về, số geometry, texture, program không tăng.
@@ -228,26 +233,38 @@ Còn nợ từ bước 4A:
   | Nhiên | 0,90 / 1,25 | 257 / 771 / 796 | 768 / 2300 / 2788 | 0 / +13% | −4% / +2% |
   | Mộc | 0,65 / 0,70 | 185 / 547 / 528 | 500 / 1497 / 1611 | 0 / +2% | +17% / +11% |
   | Thạch | 0,75 / 0,85 | 213 / 634 / 682 | 552 / 1659 / 1774 | 0 / −2% | +18% / +1% |
-  | Vy | 0,85 / 0,90 | 272 / 462 / 606 | 819 / 1473 / 2127 | +13% / **+28%** | −10% / −1% |
-  | Dạ | 1,05 / 0,80 | 294 / 680 / 408 | 761 / 1790 / 1005 | −1% / −4% | +1% / −16% |
+  | Vy | 0,95 / 0,90 | 272 / 462 / 606 | 819 / 1473 / 2127 | +1% / +15% | −10% / −1% |
+  | Dạ | 1,05 / 0,80 | 294 / 680 / 408 | 761 / 1790 / 1005 | −2% / −4% | +1% / −16% |
 
-  Vy còn lệch khi đủ cây kỹ năng: kéo cung 0,6 thay cho 0,55 giây thì còn +23%. Chờ người dùng quyết định, chưa sửa.
-- Người chơi máy đánh trùm, 24 trận mỗi đội (`BOT=1 SEEDS=24`), cấp 1 trừ khi ghi khác. Thời gian chỉ tính trận thắng:
+  Mức đánh đơn của Vy là 0,95 (trước là 0,85), người dùng đã chốt; giữ kéo cung 0,55 giây và Rọi Kỹ 35%. Lý do: Vy ít máu (760), muốn đủ sát thương phải kéo căng cung, lúc đó đi chậm và dễ trúng đòn, còn đánh nhóm thì kém Lam và Nhiên. Bù lại, mức đánh đơn đặt gần bằng Lam.
+- Người chơi máy đánh trùm, cả 20 đội, vũ khí gốc ở cấp 1 (24 trận mỗi đội) và vũ khí bậc 1 ở cấp 5 (12 trận). Cấp 5 là đúng cấp trùm. Thời gian tính bằng giây, chỉ trận thắng:
 
-  | Đội | Thắng | Trung bình | Ngắn nhất – dài nhất |
-  | --- | --- | --- | --- |
-  | Dạ, Nhiên, Mộc | 24/24 | 88 giây | 83–96 |
-  | Vy, Dạ, Nhiên | 19/24 | 93 | 90–98 |
-  | Dạ, Nhiên, Thạch | 24/24 | 104 | 97–116 |
-  | Dạ, Lam, Nhiên | 19/24 | 106 | 102–113 |
-  | Thạch, Vy, Dạ | 24/24 | 94 | 90–108 |
-  | Lam, Nhiên, Mộc (phối Nổ Hơi) | 24/24 | 105 | 101–107 |
-  | Lam, Nhiên, Mộc (ai hồi chiêu xong thì ra), ba thứ tự | 72/72 | 96–109 | 93–116 |
-  | Thạch, Lam, Nhiên | 23/24 | 113 | 106–130 |
-  | Lam, Thạch, Mộc | 24/24 | 124 | 116–132 |
-  | Vy, Lam, Nhiên | 0/24 | | |
-  | Lam, Nhiên, Mộc cấp 7 | 24/24 | 86 | 83–89 |
-  | Thạch, Vy, Dạ cấp 7 | 24/24 | 70 | 66–81 |
+  | Đội | Cấp 1, thắng | Cấp 1, thời gian | Cấp 5, thắng | Cấp 5, thời gian |
+  | --- | --- | --- | --- | --- |
+  | Lam, Nhiên, Vy | 18/24 | 130 (123–142) | 12/12 | 106 (97–116) |
+  | Nhiên, Thạch, Vy | 19/24 | 142 (128–162) | 12/12 | 109 (98–125) |
+  | Lam, Vy, Dạ | 22/24 | 112 (103–124) | 12/12 | 91 (83–103) |
+  | Lam, Nhiên, Dạ | 23/24 | 114 (105–137) | 12/12 | 93 (89–98) |
+  | Mộc, Thạch, Dạ | 24/24 | 158 (147–172) | 12/12 | 128 (123–137) |
+  | Lam, Mộc, Dạ | 24/24 | 144 (133–151) | 12/12 | 117 (112–121) |
+  | Lam, Mộc, Thạch | 24/24 | 132 (116–147) | 12/12 | 112 (100–119) |
+  | Mộc, Thạch, Vy | 24/24 | 131 (120–148) | 12/12 | 107 (101–113) |
+  | Lam, Thạch, Vy | 24/24 | 128 (113–150) | 12/12 | 98 (90–104) |
+  | Lam, Thạch, Dạ | 24/24 | 122 (113–142) | 12/12 | 95 (82–108) |
+  | Lam, Mộc, Vy | 24/24 | 116 (107–128) | 12/12 | 96 (89–106) |
+  | Lam, Nhiên, Thạch | 24/24 | 115 (108–137) | 12/12 | 95 (88–105) |
+  | Nhiên, Mộc, Thạch | 24/24 | 115 (104–124) | 12/12 | 94 (88–100) |
+  | Thạch, Vy, Dạ | 24/24 | 113 (100–137) | 12/12 | 91 (81–101) |
+  | Lam, Nhiên, Mộc | 24/24 | 111 (104–122) | 12/12 | 94 (87–101) |
+  | Nhiên, Thạch, Dạ | 24/24 | 110 (103–119) | 12/12 | 93 (86–102) |
+  | Mộc, Vy, Dạ | 24/24 | 109 (95–123) | 12/12 | 89 (82–99) |
+  | Nhiên, Mộc, Dạ | 24/24 | 97 (88–107) | 12/12 | 85 (80–92) |
+  | Nhiên, Vy, Dạ | 24/24 | 93 (83–104) | 12/12 | 79 (67–89) |
+  | Nhiên, Mộc, Vy | 24/24 | 93 (87–103) | 12/12 | 78 (69–86) |
 
-  Nhịp vũng mực của Đêm Loang 40 hay 30 thì thời gian hạ trùm như nhau. Vy, Lam, Nhiên không có phản ứng và không ai hồi máu nên thua hết: giữ nguyên luật, màn Đội hình ghi rõ đội có phản ứng nào.
-- Địch chưa mạnh lên theo cấp của đội. Tính khi có vùng mới.
+  Trung bình 119 giây ở cấp 1, 97 giây ở cấp 5. Không đội nào dưới 40%. Bốn đội mạnh nhất ở cấp 5 nhanh hơn mốc 90 giây (78–89).
+- Đội yếu nhất là Lam, Nhiên, Vy vì không có phản ứng nào và không ai hồi máu. Thử cả sáu thứ tự, 40 trận mỗi thứ tự ở cấp 1: 55–80%, gộp lại 160/240. Trước đợt này là 0/24 với máy chỉ bấm đòn thường, 23/48 với máy có đòn nặng.
+- Để đạt 90–130 giây ở cấp 5 mà đội yếu vẫn sống ở cấp 1: máu trùm 18.000 → 22.000, sát thương nện 230 → 175, quét 190 → 145, sóng chuông 160 → 120.
+- `FOE_LEVEL` thử cho vùng sau bằng cách đưa trùm này lên cấp (6 đội, 6 trận mỗi đội): trung bình 111 giây ở cấp 10, 97 ở cấp 15, 95 ở cấp 20, thắng hết. Trùm mới của từng vùng vẫn phải đo lại.
+- (Số cũ, lúc trùm còn 18.000 máu) Trùm ở cấp 20, vũ khí bậc 5, đủ cây, cả 20 đội có thể xếp, 24 trận mỗi đội: đội nào cũng thắng 24/24. Trung bình đội có Vy 36,9 giây, không có Vy 42,5 (máy dùng đòn nặng); 38,1 và 44,7 (máy chỉ bấm đòn thường). Có Vy nhanh hơn 13–15%.
+- Bản đồ chưa có nên cấp đề nghị mới nằm trong `ZONES` và game.md, chưa hiện cho người chơi.

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { smooth } from "../core/random";
 import { BOSS, DUEL, SLAM } from "../data/boss";
 import type { Boss } from "./Boss";
-import { createBoss } from "./BossModel";
+import { CRACK_PARTS, createBoss } from "./BossModel";
 
 const { clamp, smoothstep } = THREE.MathUtils;
 const HIDDEN = 1e-4;
@@ -67,7 +67,7 @@ export class BossView {
     this.shellLeft = whole ? 1 : 0;
     for (const bone of shell) bone.scale.setScalar(this.shellLeft || HIDDEN);
     const broken = boss.state === "breaking" && whole ? BOSS.cracks : boss.cracks;
-    cracks.forEach((bone, i) => bone.scale.setScalar(i < broken ? 1 : HIDDEN));
+    cracks.forEach((bone, i) => bone.scale.setScalar(i < Math.round(broken * CRACK_PARTS) ? 1 : HIDDEN));
     if (boss.state === "dying") joints.root.scale.setScalar(Math.max(HIDDEN, 1 - smoothstep(boss.time, BOSS.dying * 0.72, BOSS.dying)));
     else joints.root.scale.setScalar(1);
     look.set(boss.flash * 0.6, now.glow, boss.marks.has("mist") || boss.slow > 0 ? 0.8 : 0, boss.marks.has("ember") || boss.burn.left > 0 ? 0.45 + Math.sin(t * 14) * 0.25 : 0);

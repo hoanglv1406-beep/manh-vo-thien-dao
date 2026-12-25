@@ -12,6 +12,8 @@ export interface Weak { left: number; more: number; /** Ai đánh dấu, để v
 /** Thứ đánh được: địch thường và trùm. Combat, khóa mục tiêu và HUD chỉ biết tới chừng này. */
 export interface Target {
   readonly spec: { name: string; hp: number; radius: number; height: number };
+  /** Cấp cố định, hiện trên thanh máu. */
+  readonly level: number;
   /** Bàn chân. */
   readonly position: THREE.Vector3;
   readonly marks: Marks;
@@ -30,7 +32,7 @@ export interface Target {
   readonly heavy?: boolean;
   /** Trúng đòn. (x, z) là hướng đẩy, dài 1. Trả về true nếu vừa chết. */
   hit(damage: number, x: number, z: number, push: number, options?: HitOptions): boolean;
-  /** Một vụ phản ứng nổ sát người. */
+  /** Giáp nứt thêm chừng này vết: phản ứng nổ sát người, hoặc trúng đòn nặng. */
   crack?(count: number): void;
   nudge(x: number, z: number): void;
   renderPosition(alpha: number, target: THREE.Vector3): THREE.Vector3;

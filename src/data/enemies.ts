@@ -35,6 +35,15 @@ export const FOES: Record<FoeKind, FoeSpec> = {
   },
 };
 
+/** Mỗi cấp trên cấp 1, địch thêm chừng này phần máu và sát thương so với số gốc trong FOES. */
+export const FOE_LEVEL = { hp: 0.09, damage: 0.04 } as const;
+
+/** Chỉ số của một loại địch ở một cấp. Cấp 1 là đúng số gốc. */
+export function foeAt(kind: FoeKind, level: number): FoeSpec {
+  const base = FOES[kind], up = level - 1;
+  return up <= 0 ? base : { ...base, hp: Math.round(base.hp * (1 + FOE_LEVEL.hp * up)), damage: Math.round(base.damage * (1 + FOE_LEVEL.damage * up)) };
+}
+
 export const FOE_RULES = {
   /** Tỉnh dậy: giật mình một nhịp rồi mới lao tới. */
   alert: 0.55,
@@ -56,6 +65,8 @@ export const FOE_RULES = {
 
 export interface CampSpec {
   name: string;
+  /** Cấp cố định của cả trại, nằm trong khoảng cấp của vùng (ZONES). Không đổi theo cấp người chơi. */
+  level: number;
   x: number; z: number;
   /** Địch không đuổi quá xa tâm trại. */
   leash: number;
@@ -63,9 +74,9 @@ export interface CampSpec {
 }
 
 export const CAMPS: CampSpec[] = [
-  { name: "đầu cầu", x: 30, z: 5.5, leash: 11, foes: [{ kind: "scarecrow", x: 30, z: 5.5 }] },
+  { name: "đầu cầu", level: 1, x: 30, z: 5.5, leash: 11, foes: [{ kind: "scarecrow", x: 30, z: 5.5 }] },
   {
-    name: "Đảo Diều", x: 67, z: 0, leash: 17,
+    name: "Đảo Diều", level: 3, x: 67, z: 0, leash: 17,
     foes: [{ kind: "scarecrow", x: 65, z: -1 }, { kind: "scarecrow", x: 64, z: 2.4 }, { kind: "lantern", x: 69.4, z: -6.8 }, { kind: "lantern", x: 77.4, z: -1.8 }],
   },
 ];

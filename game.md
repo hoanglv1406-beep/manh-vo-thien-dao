@@ -37,7 +37,19 @@ Quần đảo bay đang rơi dần vì Lõi Gió vỡ thành 5 mảnh. Lam, cô 
 - Trùm đánh ở đúng cấp vùng thì mất khoảng 90-130 giây.
 - Thanh máu của địch hiện cấp của nó. Bản đồ hiện cấp đề nghị của từng vùng.
 
+### Ruộng Bậc Thang
+- Đảo lớn phía nam làng, bảy tầng ruộng, nối với Làng Diều bằng cầu dây. Cầu thả xuống sau khi có Mảnh Lõi thứ nhất.
+- Ba hồ có cửa nước, mỗi cửa hai mức. Nước cao thì bơi hoặc đẩy bè, nước cạn thì lộ lối đi. Bơi không tốn thể lực, không chết đuối, không bao giờ kẹt đường.
+- Nhiệm vụ chính: giải ba câu đố nước lấy đá kè, gỗ lim, đất sét, giúp Thạch sửa đập. Thạch vào đội, đường lên Đầm Trâu Ngủ thông. Nhiệm vụ phụ: tìm ba đàn vịt.
+- Địch: Cua Giáp Bùn đỡ phía trước, phải đánh sau lưng hoặc phá mai. Bù Nhìn Rơm giả làm cảnh vật: không có sẻ đậu, đầu khẽ xoay theo người.
+- Trùm Trâu Bùn Ngàn Năm, cấp 10: húc thẳng và dậm sóng bùn. Dụ húc vào cột đá thì choáng 5 giây. Từ nửa máu, bùn ngập sân làm chậm; mở hai cửa nước để rút bớt. Hạ xong trâu được thanh tẩy và trao Mảnh Lõi thứ hai.
+
+### Bản đồ
+Phím M. Hiện khu đã đi, vị trí, mục tiêu, cấp đề nghị từng vùng. Bấm trạm đèn lồng đã ghé để dịch chuyển, trừ lúc đang đánh.
+
 ## Nhân vật (đội 3 người, đổi tức thì)
+Ván mới có sẵn năm người. Thạch vào đội sau khi sửa đập ở Ruộng Bậc Thang.
+
 1. Lam - Âm Thanh, song kiếm: combo nhanh
 2. Thạch - Đất Nung, búa: đỡ đòn, dựng tường
 3. Vy - Ánh Sáng, cung: bắn xa, đánh dấu điểm yếu
@@ -72,5 +84,5 @@ Cel-shading, viền mảnh, màu tươi, cỏ lay theo gió, mây trôi. Nhạc 
 1. Làng diều nhỏ: Lam chạy, nhảy, leo, lượn, camera
 2. Chiến đấu: thêm Nhiên và Mộc, đổi nhân vật, Nổ Hơi, 2 loại địch
 3. 1 trùm, rương, câu đố, lưu game
-4. Các nhân vật, phản ứng, vùng còn lại
+4. Các nhân vật, phản ứng, vùng còn lại (đã xong Ruộng Bậc Thang)
 5. Âm thanh, hiệu ứng, cân bằng, tối ưu

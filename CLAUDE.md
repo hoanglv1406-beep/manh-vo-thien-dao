@@ -9,7 +9,7 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 | --- | --- |
 | `npm run dev` | Chạy bản phát triển |
 | `npm run dev` rồi mở `/?phong-thu` | Phòng thử nghiệm: gọi địch, hình nộm, đặt dấu, gây phản ứng, chỉnh cấp, đo sát thương. Chỉ có ở bản dev, không ghi bản lưu |
-| `npm test` | 244 test (thêm 20 mục bảng cân bằng chỉ chạy khi có `BOT=1`): di chuyển, camera, bản đồ, cài đặt, chiến đấu, sáu nhân vật, phản ứng, bình máu, cấp địch theo vùng, lên cấp, lưu game, khám phá, nhiệm vụ, trùm, tải vùng (Vitest, không cần trình duyệt, 10–60 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
+| `npm test` | 324 test (thêm 40 mục bảng cân bằng của hai trùm chỉ chạy khi có `BOT=1`): di chuyển, camera, bản đồ, cài đặt, chiến đấu, sáu nhân vật, phản ứng, bình máu, cấp địch theo vùng, lên cấp, lưu game, khám phá, nhiệm vụ, hai trùm, ruộng, nước, bè, bản đồ, tải vùng (Vitest, không cần trình duyệt, 10–60 giây tùy máy bận). Chạy một file: `npm test -- stamina`. Chạy hai nửa cùng lúc: `npm test -- --shard=1/2` và `2/2` |
 | `npm run typecheck` | Kiểm kiểu |
 | `npm run build`, `npm run preview` | Đóng gói vào `dist/` và chạy thử bản đóng gói |
 
@@ -20,6 +20,7 @@ src/main.ts               ghép hệ thống, thứ tự cập nhật
 src/data/                 MỌI chỉ số: player, camera, world (bản đồ, màu, ánh sáng), look (viền, mờ dần, cỏ, sỏi), controls, strings,
                           characters (đòn của sáu người), combat (né, khựng, khóa, bảng phản ứng, tường gốm, bình máu), growth (cấp, vũ khí, cây kỹ năng, phần thưởng), regions (tầm tải, gỡ vùng, `ZONES`: cấp từng vùng), enemies (địch, `foeAt`: chỉ số theo cấp, vị trí và cấp trại),
                           adventure (rương, câu đố, đảo nhỏ, phần thưởng), quest (đảo đền, cổng, dân làng, bước nhiệm vụ, lời thoại), boss (chỉ số trùm, từng đòn, sóng chuông, địch gọi ra)
+                          terraces (bố cục ruộng: tầng, thửa, hồ, bè, tay quay, trạm), fieldQuest (bước, lời thoại, rương, đàn vịt, trại ở ruộng), bull (trâu, cột đá, bùn, cửa nước), map (khu có tên, khung bản đồ)
 src/settings/
   settings.ts             MỌI cài đặt của người chơi: kiểu, mặc định, khoảng cho phép, ba mức hình ảnh, kiểm dữ liệu, tự lưu
   keys.ts                 tên phím, gán phím, báo trùng, đổi chỗ
@@ -36,6 +37,9 @@ src/adventure/
   Gate.ts, folk.ts        cổng đền và cầu đá trồi lên; model hai dân làng
   layout.ts               chỗ đặt dùng chung cho luật, hình và va chạm
   props.ts, AdventureView.ts   phần đứng yên gộp vào khối làng; phần động là một SkinnedMesh, cộng ván cầu sương
+  Fields.ts, FieldsView.ts     luật và hình ở ruộng: tay quay, ba câu đố nước, đập, đàn vịt, rương, cầu dây
+  Journey.ts                   nhiệm vụ chính nối hai vùng: bước, đích, lời thoại, đều suy ra từ Progress
+src/water/                Water: mực nước ba hồ dâng hạ từ từ; Raft: bè tre trên một cung cố định. Không đụng hình
 src/audio/mixer.ts        kênh nhạc, hiệu ứng → âm lượng tổng. Chưa có nguồn âm nào nối vào
 src/core/                 stage (renderer, vòng lặp), input, held (phím đang giữ), models (GLB → instanced), random, slices (việc nặng chia lát bằng hàm sinh)
 src/player/
@@ -59,6 +63,9 @@ src/enemies/
   Enemy.ts, Camp.ts       một con địch; trại: sinh, lượt đánh, đặt lại, ngủ khi người chơi ở xa
   Boss.ts                 pho tượng: đi, chọn đòn, giáp, choáng, hai giai đoạn
   Duel.ts                 trận trùm: sóng chuông, địch gọi ra, bắt đầu, đặt lại, kết thúc
+  Fight.ts                phần chung của mọi trận trùm; `combat.fight` là trận đang diễn ra, `combat.duel` ở làng, `combat.bull` ở đầm
+  Bull.ts, BullDuel.ts    trâu: đi, húc, dậm, giai đoạn; trận: cột đá, sóng bùn, bùn ngập, hai cửa nước
+  BullModel.ts, BullView.ts, mire.ts   trâu, cột, cửa nước chung một SkinnedMesh; mặt bùn trong đầm
   BossModel.ts, BossView.ts   một SkinnedMesh; vỏ gốm và vết nứt là xương riêng, thu nhỏ để ẩn
   FoeModel.ts, CampView.ts  cả trại là một SkinnedMesh; tư thế và độ rực theo trạng thái
 src/camera/FollowCamera.ts  camera sau lưng, tránh vật cản, qua vai khi ngắm, trượt theo khi dịch chuyển
@@ -77,8 +84,11 @@ src/world/
   Place.ts, Shadows.ts    chỉ vẽ thứ ở gần (`drawNear`, `drawNearPieces`, `hideFar`); chỉ đổ bóng cây trong vùng bóng (`castNear`)
   Island, Cliff, StiltHouse, Bridge, Lanterns, WindColumn, Kites, Sky, Place
   regions/Regions.ts      tải, gỡ vùng theo khoảng cách; release.ts trả bộ nhớ GPU; village.ts là vùng `lang` và bóng dáng nhìn từ xa
-src/ui/                   Hud (thanh thể lực, màn mờ, FPS, lời nhắc khóa chuột), BossBar (máu và giáp trùm), QuestHud (mục tiêu, dấu chỉ hướng, lời nhắc Tương tác, hội thoại), marker (chỗ đặt dấu chỉ), CombatHud (máu, chân dung, hồi chiêu, số sát thương, nút cảm ứng), portraits, StartCard (bắt đầu, tạm dừng), SettingsMenu (bảng Cài đặt), TeamMenu (Đội hình, Nâng cấp), dom (`make`, `cached`), style.css
-tests/                    helpers = khu thử bằng khối, villageHelpers = bản đồ thật, combatHelpers = sàn đấu thử, adventureHelpers = bản đồ thật kèm rương và câu đố, run.mjs = cách `npm test` gọi Vitest
+  regions/terraces.ts     vùng `ruong-bac-thang`: hình chi tiết và hình nhìn xa
+  terraces/               shape (từ một điểm ra tầng, độ cao, hồ; không có hình), terrain, buildings, rice, water, ropeBridge, waterProps, questProps, strawDoll
+  areas.ts                điểm này thuộc khu có tên nào, cho bản đồ
+src/ui/                   Hud (thanh thể lực, màn mờ, FPS, lời nhắc khóa chuột), BossBar (máu và giáp trùm), QuestHud (mục tiêu, dấu chỉ hướng, lời nhắc Tương tác, hội thoại), marker (chỗ đặt dấu chỉ), CombatHud (máu, chân dung, hồi chiêu, số sát thương, nút cảm ứng), portraits, StartCard (bắt đầu, tạm dừng), SettingsMenu (bảng Cài đặt), TeamMenu (Đội hình, Nâng cấp), WorldMap, mapDrawing (bản đồ phím M), dom (`make`, `cached`), style.css
+tests/                    helpers = khu thử bằng khối, villageHelpers = bản đồ thật, combatHelpers = sàn đấu thử, adventureHelpers = bản đồ thật kèm rương và câu đố (`fieldQuest` là ruộng), bot = người chơi máy chung cho mọi trận trùm, run.mjs = cách `npm test` gọi Vitest
 ```
 
 ## Thứ tự mỗi khung hình
@@ -106,14 +116,13 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Khối va chạm phải kín, có bề dày, mặt trước quay ra ngoài. Không dùng mặt phẳng mỏng làm sàn.
 - Vật mảnh (cột, thân cây, lan can) thêm với `camera: false` để camera không nhảy khi lướt qua.
 - Chỉ vách đá có `climbable: true`.
-- Khối tĩnh có màu đi qua `Batch`; vật lặp lại dùng `InstancedMesh`. Trần: 100 lệnh vẽ, 450.000 tam giác, 9 ms GPU trên Intel UHD ở 1920×889 (đang ở 95, 448.998 và 5–8 ms, có lượt gần 10 khi máy nóng. Góc nặng nhất là đỉnh vách nhìn về làng, rồi trạm làng nhìn vào vách: hết chỗ, thêm gì trong làng thì phải bớt chỗ khác). Model nhân vật không quá 16.500 tam giác. Mây và đảo xa chỉ gửi đám trong khung nhìn; sỏi, hoa, rương, dân làng chỉ gửi món ở gần; cây chỉ đổ bóng khi nằm trong vùng bóng; mesh đứng yên có `userData.reach` thì `hideFar` ẩn khi ở xa (vẽ 0 đỉnh vẫn tốn một lệnh vẽ nên phải ẩn). Đo so sánh thì đóng gói hai bản và đo luân phiên trong một trình duyệt, số đo từng lần lệch tới 20% khi máy bận nên cần ít nhất 8 lượt, đảo thứ tự.
+- Khối tĩnh có màu đi qua `Batch`; vật lặp lại dùng `InstancedMesh`. Trần: 100 lệnh vẽ, 450.000 tam giác, 9 ms GPU trên Intel UHD ở 1920×889 (đang ở 95, khoảng 449.000 và 5–8 ms, có lượt gần 10 khi máy nóng. Góc nặng nhất ở làng là đỉnh vách nhìn về làng, ở ruộng là bãi guồng và Đầm Trâu Ngủ lúc giai đoạn 2, có lúc 99 lệnh vẽ và 449.771 tam giác: hết chỗ, thêm gì thì phải bớt chỗ khác). Model nhân vật không quá 16.500 tam giác. Mây và đảo xa chỉ gửi đám trong khung nhìn; sỏi, hoa, rương, dân làng chỉ gửi món ở gần; cây chỉ đổ bóng khi nằm trong vùng bóng; mesh đứng yên có `userData.reach` thì `hideFar` ẩn khi ở xa (vẽ 0 đỉnh vẫn tốn một lệnh vẽ nên phải ẩn). Đo so sánh thì đóng gói hai bản và đo luân phiên trong một trình duyệt, số đo từng lần lệch tới 20% khi máy bận nên cần ít nhất 8 lượt, đảo thứ tự.
 - `toonSteps` phải bắt đầu bằng hai số 0, nếu không mặt khuất nắng lộ sọc bóng.
 - Sửa shader của vật liệu có sẵn thì dùng `patch()`, không gán thẳng `onBeforeCompile`, nếu không đoạn sửa trước bị mất.
 - Vật có thể che Lam phải dùng vật liệu `fadeable`; tán cây, đèn đăng ký thêm vào `Fader`. Mờ bằng lưới chấm nên vật vẫn là vật đục.
 - Công thức có cả bản TypeScript và GLSL phải sửa cùng lúc: `edgeWobble` (Ground.ts), mật độ cỏ (Grass.ts, gồm cả hai số `grass` và `view` từ Cài đặt).
 - Biển nằm trong `SIGNS`; đinh và trang trí không để gần chữ, dễ nhầm thành dấu tiếng Việt.
 - Model ngoài: chỉ CC0, ghi vào `CREDITS.md` và `public/models/models.json`.
-- Phím dành cho bước sau (M) đang để trống, không gán việc khác.
 - Khối phải bật tắt lúc chơi (cầu sương, cổng) dùng `CollisionWorld.addToggle`; ít tam giác thôi vì xét thẳng, không qua cây.
 - Phần thưởng rương tính lại từ `Progress` mỗi lần (`applyRewards`), không cộng dồn vào đâu khác.
 - Rương mới: một dòng trong `CHESTS`; độ cao `y` chỉ ghi khi nằm trên sàn, vách. Test canh chỗ đứng trước rương và khoảng cách tới cây.
@@ -143,6 +152,17 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Trận trùm chỉ đặt lại khi người chơi ra khỏi sân (`DUEL.leave`) và cả khỏi tầm với của trùm (`DUEL.clear`) quá `wait` giây; vừa trúng đòn thì `pushed` giây sau mới tính. Bị đánh văng không phải là bỏ chạy.
 - Combat chỉ có trận trùm khi nhận `boss: true`; test cũ không bật nên chạy như trước. Hạ trùm đi qua `onBossDown` → `Adventure.bossDown` → `Progress`, rồi `main.ts` lưu.
 - `tests/boss.test.ts` có người chơi máy đo độ khó. Đổi chỉ số trùm thì chạy `BOT=1 npm test -- boss --silent=false` để xem thời gian trận, máu mất, số lần choáng. Bảng 20 đội: `SEEDS=<số trận>`, `TEAMS=<một phần tên>` hoặc đúng thứ tự như `vy+lam+nhien`, `LEVEL`, `WEAPON` (cấp và vũ khí của đội), `BOSS_AT` (đưa trùm lên cấp khác), `PART=1/6` (chia cho sáu tiến trình chạy cùng lúc). Người chơi máy đánh nửa số cú là đòn nặng và biết uống bình. Thứ tự trong đội có ảnh hưởng.
+- Vùng có hai mức hình (`DETAIL`): xa thì ẩn hình chi tiết và hiện khối nhìn xa. Món riêng của một vùng mà vẽ ngoài vùng thì hỏi `regions.detailed(id)`. Viền của khối tĩnh tắt khi xa hơn `OUTLINE.reach`.
+- Chỗ đặt ở ruộng ghi bằng `angle`, `out` tính từ `SUMMIT`, đổi ra tọa độ bằng `spot()`; độ cao lấy từ `terraceGround`, không ghi tay.
+- Nước: mức đã chọn nằm ở `Progress.water` (được lưu), mặt nước đang ở đâu nằm ở `Water.levels`. Mở bản lưu thì gọi `settle()` trước khi đặt người chơi vào chỗ.
+- Không được kẹt vì nước: tay quay luôn ở bờ khô, lòng hồ dốc thoải. `tests/water.test.ts` đi thử đủ 8 tổ hợp mực nước; thêm hồ, đồ vật gần hồ thì phải chạy lại.
+- Bè đã cập bệ thì mắc vào đó, không đẩy ra được nữa.
+- Vòng ngoài chỉ biết tới `combat.fight` và giao diện `Fight`, không hỏi riêng từng trùm. `player.pace` là phần tốc độ còn lại trong bùn, lấy từ `combat.bull.pace`; né và lao theo đòn không bị chậm.
+- Sân trùm có vòng chắn thì khai `fence`: Nét Mực của Dạ dừng trong vòng đó. Thiếu nó, một chiêu bấm lúc trâu ở mép làm mất cả trận.
+- Trâu đứng ngoài `BULL_DUEL.roam` mà người chơi ở giữa nó và vòng đá thì phải lùi vào, nếu không thân nó ép người chơi kẹt lơ lửng vào cửa nước.
+- Trâu, cột đá, cửa nước che người chơi thì tan bằng lưới chấm (`veiled` trong `BullModel.ts`, `seen` theo từng món), vì chung một mesh nên không dùng `Fader` được.
+- Người chưa gặp (`party` khóa Thạch tới khi có cờ `thachJoined`) không xếp vào đội được. Bản lưu trước phiên bản 4 luôn có Thạch.
+- Dịch chuyển, chơi tiếp ở vùng chưa tải: màn mờ phải nói đang tới đâu (`hud.heading`), nếu không người chơi thấy màn trắng vài giây.
 - Địch mới: thêm vào `FOES`, hàm dựng trong `FoeModel.ts`, tư thế trong `CampView.ts`. Mỗi con không quá 1.200 tam giác, vì viền và bóng nhân lên ba.
 - Bản dev có `window.game` (`stage`, `player`, `camera`, `world`, `regions`, `travel`, `settings`, `combat`, `adventure`, `progress`, `growth`, `save`, `vfx`, `cast`, `camps`, `THREE`...) để thử nghiệm; bản build không có.
 
@@ -176,6 +196,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Test hết giờ chờ thường là do máy bận chứ không phải test sai: đóng trang game đang chạy rồi thử lại. Khoảng mười file test dựng cả làng, nên `maxWorkers` để 50%: tổng thời gian như cũ mà từng test nhanh hơn khoảng 40%.
 - Hàm chạy cho từng điểm ảnh, từng tam giác lúc dựng làng (`dirtDistance`, `share` trong Collision.ts) không dùng `Math.hypot`: chậm hơn khai căn thường nhiều lần. Sửa chúng thì so lại hình và cây va chạm trước, sau: phải giống hệt.
 - Các trận của người chơi máy dùng chung một bản đồ: hết trận phải dọn khối bật tắt (tường gốm), nếu không nó chắn mọi trận sau.
+- Đo cân bằng mà có trận thua lạ (trùm còn đầy máu, hoặc hết giờ) thì đừng kết luận là khó: xem số lần đặt lại và chỗ đứng cuối trận. Cả 32 trận thua trâu đều là lỗi luật kiểu này.
 
 ## Tiến độ
 
@@ -187,11 +208,11 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 | 3. Trùm, rương, câu đố, lưu game | Xong cả 4 phần (2026-12-25): 3.1 lưu game, 3.2 rương và ba câu đố, 3.3 dân làng, nhiệm vụ, đảo đền, 3.4 trùm. Test đạt, đã chơi trọn chuỗi bằng phím giả lập trên bản đóng gói, tải lại ở từng mốc lưu; đã chơi trọn một mạch từ Chơi mới trong Chrome thật (đi bộ hết đường, tải lại 4 lần, thua rồi đánh lại, hạ trùm); đã đi lại bước 1, 2, Cài đặt, khung điện thoại. Chờ người dùng thử độ khó trùm, độ dễ hiểu của gợi ý, điện thoại thật |
 | 4A. Thạch, Vy, Dạ, Đội hình, đủ phản ứng, lên cấp, tải vùng, phòng thử nghiệm | Xong (2026-12-25): 219 test đạt; đã chơi trọn một mạch từ Chơi mới trong Chrome thật (8 rương, 3 câu đố, 2 trại, cổng, hạ trùm bằng đội Dạ, Vy, Thạch trong 107 giây), tải lại trang ở 6 mốc, kể cả lúc bảng Nâng cấp đang mở; cả bản đóng gói; bản lưu bước 3 mở được. Chờ người dùng thử lực đòn của ba người mới, ngắm bằng Vy, điện thoại thật |
 | Cân bằng 4A: nứt giáp dần, bình máu, cấp địch theo vùng | Xong (2026-12-25): 244 test đạt; đã thử trong Chromium phím F, hủy khi né, tải lại trang, bản lưu cũ, vết nứt, cấp địch, ba khung điện thoại. Chờ người dùng đánh thử trùm |
-| 4B. Vùng còn lại, địch mới, cốt truyện ba người mới, bơi, bản đồ (có cấp đề nghị từng vùng, lấy `ZONES[].from`) | Chưa làm |
+| 4B, Ruộng Bậc Thang: cầu dây, bản đồ phím M, bơi, nước và ba câu đố, Thạch vào đội, hai địch mới, Trâu Bùn Ngàn Năm | Xong (2026-12-26): 324 test đạt; đã chơi trọn từ Chơi mới tới Mảnh Lõi thứ hai trên bản đóng gói bằng phím giả lập, tải lại ở từng mốc kể cả lúc nước đang dâng và bè ở giữa hồ; mở được bản lưu v1 tới v4; khung điện thoại đứng và ngang. Ảnh ở [docs/ruong-bac-thang](docs/ruong-bac-thang). Chờ người dùng đánh thử trâu, thử điện thoại thật |
+| 4B, phần còn lại: Rừng Tre Sương, Tàn Tích Tro, cốt truyện Vy và Dạ | Chưa làm |
 | 5. Âm thanh, hiệu ứng, cân bằng, tối ưu | Chưa làm |
 
 Còn nợ từ bước 1:
-- Bơi (game.md mục Thế giới) chưa có vì làng chưa có nước.
 - Cảm ứng mới thử bằng giả lập, chưa thử trên điện thoại thật.
 - Khóa chuột đã thử trong Chrome ngầm, chưa thử bằng tay với phím Esc thật.
 - Kéo Tầm nhìn xa và FOV lên cao nhất có thể vượt trần tam giác; đó là lựa chọn của người chơi, mức Cao vẫn trong trần.
@@ -208,7 +229,7 @@ Còn nợ từ bước 3:
 - Đo luân phiên với bản cuối bước 2 ở 3 góc: GPU 6,4–7,3 ms so với 6,6–7,4, 81–91 FPS so với 78–93, khung chậm hơn 60 FPS 0–4,9% so với 0–5,8%. Không chậm đi.
 
 Còn nợ từ bước 4A:
-- Chưa có chỗ nào trong bản phát hành đủ xa để làng bị gỡ, nên tải vùng mới chỉ thử với phòng thử nghiệm: 8 và 20 lượt đi về, số geometry, texture, program không tăng.
+- Ruộng nằm gần nên làng không bao giờ bị gỡ, chỉ đổi sang hình nhìn xa. Gỡ vùng thật vẫn mới chỉ thử với phòng thử nghiệm: 8 và 20 lượt đi về, số geometry, texture, program không tăng.
 - Tải làng ở nền: khung chậm nhất 38 ms trên bản dev, mục tiêu là 33. Khi có vùng thật thì chia nhỏ thêm.
 - FPS của 4A trong Chrome thật (Intel UHD, 1920×889, bản đóng gói, màn hình 144 Hz):
 
@@ -267,4 +288,39 @@ Còn nợ từ bước 4A:
 - Để đạt 90–130 giây ở cấp 5 mà đội yếu vẫn sống ở cấp 1: máu trùm 18.000 → 22.000, sát thương nện 230 → 175, quét 190 → 145, sóng chuông 160 → 120.
 - `FOE_LEVEL` thử cho vùng sau bằng cách đưa trùm này lên cấp (6 đội, 6 trận mỗi đội): trung bình 111 giây ở cấp 10, 97 ở cấp 15, 95 ở cấp 20, thắng hết. Trùm mới của từng vùng vẫn phải đo lại.
 - (Số cũ, lúc trùm còn 18.000 máu) Trùm ở cấp 20, vũ khí bậc 5, đủ cây, cả 20 đội có thể xếp, 24 trận mỗi đội: đội nào cũng thắng 24/24. Trung bình đội có Vy 36,9 giây, không có Vy 42,5 (máy dùng đòn nặng); 38,1 và 44,7 (máy chỉ bấm đòn thường). Có Vy nhanh hơn 13–15%.
-- Bản đồ chưa có nên cấp đề nghị mới nằm trong `ZONES` và game.md, chưa hiện cho người chơi.
+
+Còn nợ từ bước 4B, Ruộng Bậc Thang:
+- Đo cân bằng Trâu Bùn đúng một đợt, 480 trận, mỗi đội 12 trận ở cấp 10 vũ khí bậc 3 và 12 trận ở cấp 8 vũ khí bậc 2. Thời gian tính bằng giây, chỉ trận thắng:
+
+  | Đội | Cấp 10, thắng | Cấp 10, thời gian | Cấp 8, thắng | Cấp 8, thời gian |
+  | --- | --- | --- | --- | --- |
+  | Nhiên, Mộc, Dạ | 12/12 | 98 (85–113) | 11/12 | 107 (86–121) |
+  | Nhiên, Mộc, Vy | 12/12 | 99 (85–121) | 12/12 | 119 (95–147) |
+  | Nhiên, Vy, Dạ | 10/12 | 100 (85–125) | 12/12 | 108 (94–129) |
+  | Mộc, Vy, Dạ | 6/12 | 108 (94–118) | 11/12 | 119 (99–133) |
+  | Thạch, Vy, Dạ | 9/12 | 112 (94–143) | 11/12 | 123 (108–151) |
+  | Nhiên, Thạch, Dạ | 11/12 | 115 (102–136) | 11/12 | 126 (105–147) |
+  | Lam, Nhiên, Dạ | 9/12 | 115 (96–128) | 11/12 | 115 (107–131) |
+  | Lam, Nhiên, Mộc | 12/12 | 115 (97–136) | 12/12 | 130 (113–156) |
+  | Nhiên, Mộc, Thạch | 12/12 | 119 (97–135) | 12/12 | 122 (98–141) |
+  | Lam, Nhiên, Thạch | 12/12 | 119 (98–145) | 12/12 | 126 (109–158) |
+  | Lam, Vy, Dạ | 11/12 | 119 (84–175) | 10/12 | 130 (99–178) |
+  | Lam, Thạch, Dạ | 10/12 | 120 (105–144) | 12/12 | 121 (105–133) |
+  | Lam, Thạch, Vy | 12/12 | 122 (101–144) | 12/12 | 144 (125–155) |
+  | Lam, Mộc, Thạch | 12/12 | 129 (108–169) | 12/12 | 140 (123–154) |
+  | Lam, Nhiên, Vy | 12/12 | 131 (112–160) | 12/12 | 155 (119–189) |
+  | Lam, Mộc, Dạ | 11/12 | 132 (113–158) | 11/12 | 145 (129–162) |
+  | Lam, Mộc, Vy | 12/12 | 133 (114–166) | 12/12 | 137 (107–160) |
+  | Nhiên, Thạch, Vy | 12/12 | 143 (118–192) | 11/12 | 159 (131–192) |
+  | Mộc, Thạch, Dạ | 11/12 | 157 (132–224) | 9/12 | 168 (141–199) |
+  | Mộc, Thạch, Vy | 12/12 | 157 (136–188) | 12/12 | 165 (127–221) |
+
+  Trung bình 122 giây ở cấp 10, 133 giây ở cấp 8. Không đội nào dưới 50%, nên đạt mốc đã chốt và không đổi số nào.
+- Bảng trên đo TRƯỚC khi sửa hai lỗi luật ở mép đầm (`fence` và trâu tự lùi). Cả 32 trận thua đều do hai lỗi đó. Chạy lại đúng 37 trận từng bị đặt lại trên bản đã sửa thì thắng cả 37. Chưa đo lại cả bảng, nên số thắng thật cao hơn bảng, thời gian có thể lệch chút ít.
+- Sáu đội vượt 130 giây ở cấp 10, lâu nhất là hai đội có Mộc và Thạch (157). Trung bình các đội vẫn trong 90–130.
+- Ngoài bảng số của kế hoạch: Cua Giáp Bùn quay 1,7 (nháp đầu 2,1) để vòng ra sau lưng được.
+- Làm hết mọi thứ thì lên cấp 12, kế hoạch tính tay là 11; tới lúc đánh trâu là 10–11.
+- FPS bản đóng gói, Intel UHD, 1920×889: các góc ở ruộng 82–126 FPS, GPU 4,5–7,4 ms. Trận trâu giai đoạn 2 trong 25 giây: 82 FPS, GPU 7,1 ms, 5% số khung trên 9,7 ms, 7,6% khung chậm hơn 60 FPS. Luân phiên 8 lượt với bản trước đợt này: đỉnh vách bản cũ 106, bản mới 105 FPS; trạm làng bản cũ 88, bản mới 91, trong khi bản cũ tự hạ còn 1728 còn bản mới giữ 1920.
+- Chơi tiếp ngay khi vừa mở trang ở bản lưu nằm trong ruộng phải chờ khoảng 5 giây sau màn mờ. Để bước 5.
+- Trong lượt chơi trọn chưa đánh trại sau đầm; trại này mới chỉ có test tự động.
+- Bơi, bản đồ, nút cửa nước trên điện thoại mới thử bằng khung giả lập.

@@ -66,6 +66,14 @@ export function createStage(parent: HTMLElement): Stage {
   let stale = true;
   let slow = 0;
 
+  /** Bỏ tranh bóng cũ, Three.js tự tạo lại đúng cỡ ở khung hình sau. */
+  function dropShadowMap() {
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+  }
+  // Mất WebGL thì bỏ ngay: để tới sau khi phục hồi mới bỏ là xóa nhầm vùng nhớ của ngữ cảnh đã chết, trình duyệt báo lỗi.
+  canvas.addEventListener("webglcontextlost", dropShadowMap);
+
   settings.watch(({ graphics }) => {
     fog.near = LOOK.fogNear * graphics.view;
     fog.far = LOOK.fogFar * graphics.view;
@@ -80,9 +88,7 @@ export function createStage(parent: HTMLElement): Stage {
     if (size && size !== sun.shadow.mapSize.x) {
       sun.shadow.mapSize.set(size, size);
       pixel = (reach * 2) / size;
-      // Bỏ tranh cũ, Three.js tự tạo lại đúng cỡ ở khung hình sau.
-      sun.shadow.map?.dispose();
-      sun.shadow.map = null;
+      dropShadowMap();
     }
   });
   function resize() {

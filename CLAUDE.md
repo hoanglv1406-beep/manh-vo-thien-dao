@@ -93,6 +93,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Chỉnh trong lúc tạm dừng phải thấy ngay, nên camera và hình ảnh vẫn chạy khi dừng; chỉ `onStep` ngừng. Giá trị cần cho shader đi qua uniform trong `viewInfo`, không ghi cứng vào GLSL.
 - Chuyển động chuột và vuốt là quãng đường, không nhân với `dt`. Chỉ cần gạt tay cầm và phần đuổi theo của độ mượt mới nhân.
 - Phím đọc qua `settings.value.controls.keys`; `DEFAULT_KEYS` chỉ là mặc định. Thêm hành động mới thì thêm vào `ACTIONS`, `DEFAULT_KEYS`, `SETTINGS_TEXT.actions`.
+- Ô nhập nào cũng phải có `id`; `<label for>` chỉ dùng cho dòng có ô nhập, hàng nút chọn dùng `<span>`. Kiểm cả tab Issues của DevTools, không chỉ Console.
 - Khối va chạm phải kín, có bề dày, mặt trước quay ra ngoài. Không dùng mặt phẳng mỏng làm sàn.
 - Vật mảnh (cột, thân cây, lan can) thêm với `camera: false` để camera không nhảy khi lướt qua.
 - Chỉ vách đá có `climbable: true`.
@@ -144,6 +145,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Cửa sổ trình duyệt tự động bị che hoặc thu nhỏ chỉ chạy 1 khung/giây: số FPS đo lúc đó vô nghĩa. Chrome ngầm với `--use-angle=d3d11 --enable-gpu` đo ổn định.
 - Lật khối bằng `scale(-1, 1, 1)` không lật pháp tuyến: viền của lớp trong trùm kín lớp ngoài (nón của Mộc từng đen sì). Làm khối kín thay vì hai lớp.
 - Trình duyệt có thể mất rồi phục hồi WebGL giữa chừng. Thứ gì chỉ vẽ một lần (chân dung) phải vẽ lại khi có `webglcontextrestored`.
+- Tranh vẽ vào bộ nhớ (tranh bóng) phải `dispose` ngay lúc `webglcontextlost`; để tới sau khi phục hồi mới bỏ thì trình duyệt báo `delete: object does not belong to this context`.
 - Vật ẩn không được `compileAsync` biên dịch: phải bật hết lên, vẽ một lần rồi ẩn lại, nếu không cú đánh đầu bị khựng.
 - Khựng hình phải gọi `settle()`, nếu không nội suy giật lùi giữa hai vị trí cũ.
 

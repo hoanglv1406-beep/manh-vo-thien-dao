@@ -33,21 +33,26 @@ export function createSettingsMenu(layer: HTMLElement, onClose: () => void) {
 
   // --- Các kiểu dòng ---
   const section = (page: HTMLElement, text: string) => page.append(make("h2", "", text));
-  function row(page: HTMLElement, label: string, note = "") {
-    const line = make("div", "row"), name = make("label", "row-name", label);
-    name.htmlFor = `setting-${count += 1}`;
+  function row(page: HTMLElement, name: HTMLElement, note = "") {
+    const line = make("div", "row");
     if (note) name.append(make("small", "", note));
     line.append(name);
     page.append(line);
-    return { line, id: name.htmlFor };
+    return line;
+  }
+  /** Dòng có một ô nhập: bấm vào tên là tới ô đó. */
+  function field(page: HTMLElement, label: string, input: HTMLInputElement, note = "") {
+    const name = make("label", "row-name", label);
+    name.htmlFor = input.id = `setting-${count += 1}`;
+    return row(page, name, note);
   }
 
   function slider<G extends Group>(page: HTMLElement, group: G, key: Names<G, number>, label: string, { unit = "", percent = false, note = "" } = {}) {
     const range = (RANGES[group] as Record<string, Range>)[key], scale = percent ? 100 : 1, digits = percent || range.step >= 1 ? 0 : 1;
-    const { line, id } = row(page, label, note), bar = make("input", "slider"), box = make("input", "number");
+    const bar = make("input", "slider"), box = make("input", "number"), line = field(page, label, bar, note);
     bar.type = "range";
     box.type = "number";
-    bar.id = id;
+    box.id = `${bar.id}-number`;
     box.setAttribute("aria-label", label);
     for (const input of [bar, box]) {
       input.min = String(Math.round(range.min * scale * 100) / 100);
@@ -79,9 +84,8 @@ export function createSettingsMenu(layer: HTMLElement, onClose: () => void) {
   }
 
   function toggle<G extends Group>(page: HTMLElement, group: G, key: Names<G, boolean>, label: string) {
-    const { line, id } = row(page, label), box = make("input", "switch");
+    const box = make("input", "switch"), line = field(page, label, box);
     box.type = "checkbox";
-    box.id = id;
     box.setAttribute("role", "switch");
     box.addEventListener("change", () => settings.set(group, { [key]: box.checked } as unknown as Partial<SettingsData[G]>));
     line.append(box);
@@ -89,7 +93,7 @@ export function createSettingsMenu(layer: HTMLElement, onClose: () => void) {
   }
 
   function choice<V extends string>(page: HTMLElement, label: string, options: Record<V, string>, read: () => V | null, write: (value: V) => void) {
-    const { line } = row(page, label), holder = make("div", "choice");
+    const line = row(page, make("span", "row-name", label)), holder = make("div", "choice");
     holder.setAttribute("role", "group");
     holder.setAttribute("aria-label", label);
     line.append(holder);

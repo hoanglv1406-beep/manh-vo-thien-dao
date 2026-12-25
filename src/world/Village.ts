@@ -220,7 +220,7 @@ export function* raiseVillage() {
   ];
   const grass = yield* createGrass(fields);
   const pebbles = pebbleMesh(random => nearRoad(random, 0.75), (x, z) => onLand(x, z) && roadEdge(x, z) < 0.12, ground);
-  group.add(grass.group, grass.flowers, pebbles.mesh);
+  group.add(grass.group, grass.flowers!, pebbles.mesh);
   yield;
   const bamboo = bambooMeshes(trees.bamboo);
   yield;

@@ -42,7 +42,6 @@ export const FAR_ISLETS: IslandSpec[] = [
   { x: -120, z: -90, y: 14, radius: 16, depth: 20, seed: 2.2, bumps: 1.5, rings: 4, sides: 18 },
   { x: 60, z: -170, y: 30, radius: 24, depth: 30, seed: 5.3, bumps: 2, rings: 4, sides: 20 },
   { x: 175, z: -60, y: -6, radius: 18, depth: 24, seed: 7.9, bumps: 1.5, rings: 4, sides: 18 },
-  { x: -70, z: 160, y: -10, radius: 20, depth: 26, seed: 9.4, bumps: 1.5, rings: 4, sides: 18 },
   { x: 130, z: 130, y: 20, radius: 13, depth: 18, seed: 3.6, bumps: 1.2, rings: 4, sides: 16 },
   // Phía chân trời: xa nên chỉ còn bóng nhạt trong sương.
   { x: -170, z: -215, y: 34, radius: 30, depth: 40, seed: 1.2, bumps: 2.4, rings: 4, sides: 20 },

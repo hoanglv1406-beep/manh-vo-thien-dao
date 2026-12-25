@@ -21,8 +21,11 @@ export interface GrassField {
   color: (x: number, z: number) => number[];
 }
 
+/** Tầm nhìn và cỡ ô của một loại khóm. key đi vào tên chương trình shader nên mỗi loại một tên. */
+export interface GrassLook { key: string; cell: number; thinFrom: number; thinTo: number; thinShare: number; fadeFrom: number; end: number; tuft: () => THREE.BufferGeometry; /** Rải hoa giữa các khóm. */ flowers: boolean }
+
 /** Tỷ lệ khóm được vẽ ở cách camera away mét, chưa nhân mật độ trong Cài đặt. Tầm nhìn xa hơn thì chia away nhỏ lại. Bản GLSL trong grassMaterial phải giống hệt. */
-const density = (away: number) => lerp(1, GRASS.thinShare, smoothstep(away, GRASS.thinFrom, GRASS.thinTo)) * (1 - smoothstep(away, GRASS.fadeFrom, GRASS.end));
+const density = (away: number, look: GrassLook) => lerp(1, look.thinShare, smoothstep(away, look.thinFrom, look.thinTo)) * (1 - smoothstep(away, look.fadeFrom, look.end));
 /** Khóm thấp dần trong khoảng này trước khi biến mất, nên không thấy cỏ bật lên. */
 const GROW = 0.1;
 
@@ -44,10 +47,10 @@ function tuftGeometry() {
   return tuft;
 }
 
-function grassMaterial() {
+function grassMaterial(look: GrassLook) {
   const f = (value: number) => value.toFixed(3);
   // Thứ tự quan trọng: lay theo gió trước, rồi mới thu nhỏ.
-  return patch(evenLeaves(sway(toon({ vertexColors: true, side: THREE.DoubleSide }), 0.2)), "grass", shader => {
+  return patch(evenLeaves(sway(toon({ vertexColors: true, side: THREE.DoubleSide }), 0.2)), look.key, shader => {
     shader.uniforms.grassAmount = viewInfo.grass;
     shader.uniforms.viewReach = viewInfo.view;
     shader.vertexShader = shader.vertexShader
@@ -56,19 +59,21 @@ function grassMaterial() {
         {
           vec3 root = instanceMatrix[3].xyz;
           float away = distance(cameraPosition.xz, root.xz) / viewReach;
-          float share = grassAmount * mix(1.0, ${f(GRASS.thinShare)}, smoothstep(${f(GRASS.thinFrom)}, ${f(GRASS.thinTo)}, away)) * (1.0 - smoothstep(${f(GRASS.fadeFrom)}, ${f(GRASS.end)}, away));
+          float share = grassAmount * mix(1.0, ${f(look.thinShare)}, smoothstep(${f(look.thinFrom)}, ${f(look.thinTo)}, away)) * (1.0 - smoothstep(${f(look.fadeFrom)}, ${f(look.end)}, away));
           float grow = clamp((share + ${f(GROW)} - rank) / ${f(GROW)}, 0.0, 1.0) * smoothstep(0.35, 1.3, distance(cameraPosition, root));
           // Xa thì thưa hơn nhưng khóm bè ra, nên bãi cỏ vẫn trông dày.
-          transformed *= vec3(grow * mix(1.0, 1.7, smoothstep(${f(GRASS.thinFrom)}, ${f(GRASS.thinTo)}, away)), grow, grow * mix(1.0, 1.7, smoothstep(${f(GRASS.thinFrom)}, ${f(GRASS.thinTo)}, away)));
+          transformed *= vec3(grow * mix(1.0, 1.7, smoothstep(${f(look.thinFrom)}, ${f(look.thinTo)}, away)), grow, grow * mix(1.0, 1.7, smoothstep(${f(look.thinFrom)}, ${f(look.thinTo)}, away)));
         }
         #include <project_vertex>`);
   });
 }
 
-export interface Grass { group: THREE.Group; flowers: THREE.InstancedMesh; update(eye: THREE.Vector3): void }
+export const LAWN: GrassLook = { key: "grass", ...GRASS, tuft: tuftGeometry, flowers: true };
+
+export interface Grass { group: THREE.Group; flowers: THREE.InstancedMesh | null; update(eye: THREE.Vector3): void }
 
 /** Rải theo từng ô bản đồ. Mỗi ô một InstancedMesh; ô sau lưng hoặc ở xa gần như không tốn gì. */
-export function* createGrass(fields: GrassField[]): Slices<Grass> {
+export function* createGrass(fields: GrassField[], look: GrassLook = LAWN): Slices<Grass> {
   const random = seeded(41), cells = new Map<string, { place: Place; color: THREE.Color }[]>(), spots: Place[] = [];
   for (const field of fields) {
     for (let made = 0, tries = 0; made < field.count && tries < field.count * 5; tries += 1) {
@@ -78,13 +83,13 @@ export function* createGrass(fields: GrassField[]): Slices<Grass> {
       made += 1;
       const [r, g, b] = field.color(x, z);
       const place: Place = { x, y: field.height(x, z) - 0.015, z, turn: random() * Math.PI * 2, scale: 0.75 + random() * 0.55 };
-      const key = `${Math.floor(x / GRASS.cell)},${Math.floor(z / GRASS.cell)}`, item = { place, color: new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace) };
+      const key = `${Math.floor(x / look.cell)},${Math.floor(z / look.cell)}`, item = { place, color: new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace) };
       const list = cells.get(key);
       if (list) list.push(item); else cells.set(key, [item]);
       spots.push(place);
     }
   }
-  const group = new THREE.Group(), tuft = tuftGeometry(), material = grassMaterial();
+  const group = new THREE.Group(), tuft = look.tuft(), material = grassMaterial(look);
   group.name = "cỏ";
   const patches: { mesh: THREE.InstancedMesh; full: number; center: THREE.Vector3; radius: number }[] = [];
   let laid = 0;
@@ -104,17 +109,17 @@ export function* createGrass(fields: GrassField[]): Slices<Grass> {
   }
   yield;
 
-  const flowers = flowerMesh(spots, random), nearFlowers = drawNear(flowers, FLOWERS.reach);
+  const flowers = look.flowers ? flowerMesh(spots, random) : null, nearFlowers = flowers && drawNear(flowers, FLOWERS.reach);
   return {
     group, flowers,
     /** Chọn số khóm cần vẽ cho từng ô theo khoảng cách gần nhất từ ô tới camera. */
     update(eye: THREE.Vector3) {
       for (const { mesh, full, center, radius } of patches) {
         const away = Math.max(0, Math.hypot(center.x - eye.x, center.z - eye.z) - radius) / viewInfo.view.value, amount = viewInfo.grass.value;
-        mesh.count = away >= GRASS.end || amount === 0 ? 0 : Math.ceil(full * Math.min(1, amount * density(away) + GROW));
+        mesh.count = away >= look.end || amount === 0 ? 0 : Math.ceil(full * Math.min(1, amount * density(away, look) + GROW));
         mesh.visible = mesh.count > 0;
       }
-      nearFlowers(eye, viewInfo.view.value);
+      nearFlowers?.(eye, viewInfo.view.value);
     },
   };
 }

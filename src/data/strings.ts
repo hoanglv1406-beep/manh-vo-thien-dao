@@ -72,6 +72,7 @@ export const TEXT = {
   gateMissing: (count: number) => (count > 0 ? `Cổng còn thiếu ${count} ấn` : "Ba ấn đã sáng. Hãy gặp Cụ Đạc trước khi mở cổng."),
   gateOpened: "Cổng đền mở. Cầu đá đang trồi lên!",
   shardTaken: "Đã nhận Mảnh Lõi Gió. Còn 4 mảnh nữa.",
+  ropeBridge: "Phía nam làng, cầu dây sang Ruộng Bậc Thang vừa thả xuống.",
   rewards: {
     common: "Máu tối đa của cả đội tăng 2%",
     hidden: "Rương ẩn: thể lực tối đa tăng 8",

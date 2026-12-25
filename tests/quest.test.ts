@@ -53,7 +53,7 @@ describe("chuỗi nhiệm vụ", () => {
     made.input.tap("interact");
     made.play(0.1);
     reload("done");
-    expect(seen).toEqual(["met", "gate", "shard"]);
+    expect(seen).toEqual(["met", "gate", "shard", "ropeBridge"]);
     expect(made.adventure.prompt).toBeNull();
   });
 

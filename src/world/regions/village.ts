@@ -4,7 +4,7 @@ import { instances } from "../../core/models";
 import { seeded } from "../../core/random";
 import { HIDDEN_ISLE, MIST_ISLE } from "../../data/adventure";
 import { TEMPLE, TEMPLE_ISLE } from "../../data/quest";
-import { VILLAGE_REGION } from "../../data/regions";
+import { DETAIL, VILLAGE_REGION } from "../../data/regions";
 import { COLORS, HOUSE, HOUSES, KITE_ISLAND, VEGETATION, VILLAGE_ISLAND } from "../../data/world";
 import { paint } from "../Batch";
 import { cliffGeometry } from "../Cliff";
@@ -17,7 +17,7 @@ import type { RegionSpec } from "./Regions";
 
 /** palms: hai model dừa CC0 đã nạp sẵn, vì hàm dựng không chờ mạng được. */
 export const villageRegion = (palms: readonly THREE.Object3D[]): RegionSpec => ({
-  id: "lang", ...VILLAGE_REGION, ground,
+  id: "lang", ...VILLAGE_REGION, ground, detail: DETAIL.village,
   *raise() {
     const { group, solids, trees, fader, update } = yield* raiseVillage();
     for (const [kind, palm] of palms.entries()) {
@@ -33,6 +33,12 @@ export const villageRegion = (palms: readonly THREE.Object3D[]): RegionSpec => (
   far: farVillage,
 });
 
+/** Cây nhìn từ xa: một khối lá và thân bốn cạnh. */
+export const farTree = (x: number, y: number, z: number, size: number, leaf: string) => [
+  paint(new THREE.IcosahedronGeometry(2.4 * size, 0).scale(1, 0.85, 1).translate(x, y + 4.6 * size, z), leaf),
+  paint(new THREE.CylinderGeometry(0.26 * size, 0.4 * size, 3.6 * size, 4, 1, true).translate(x, y + 1.5 * size, z), COLORS.barkDark),
+];
+
 /** Bóng dáng quần đảo nhìn từ xa: đảo, vách, mái nhà, vài tán cây. Một mesh, dưới 6.000 tam giác. */
 export function farVillage() {
   const parts: THREE.BufferGeometry[] = [], random = seeded(17);
@@ -41,7 +47,7 @@ export function farVillage() {
     parts.push(paint(top, COLORS.grass[0]), under);
     for (let i = 0; i < Math.round(isle.radius * 0.8); i += 1) {
       const angle = random() * Math.PI * 2, far = isle.radius * (0.55 + random() * 0.35), x = isle.x + Math.cos(angle) * far, z = isle.z + Math.sin(angle) * far;
-      parts.push(paint(new THREE.IcosahedronGeometry(2.4, 0).scale(1, 0.85, 1).translate(x, ground(x, z) + 4.6, z), COLORS.leaves[i % 3]));
+      parts.push(...farTree(x, ground(x, z), z, 1, COLORS.leaves[i % 3]));
     }
   }
   parts.push(cliffGeometry());

@@ -6,9 +6,10 @@ import { fadeable, toon } from "./toon";
 type Ground = (x: number, z: number) => number;
 const boardHeight = (row: number) => SIGN.height - 0.3 - row * (SIGN.board + 0.12);
 
+export type SignSpec = (typeof SIGNS)[number];
 /** Cột và tấm gỗ hình mũi tên. */
-export function addSigns(batch: Batch, ground: Ground) {
-  for (const { x, z, turn, boards } of SIGNS) {
+export function addSigns(batch: Batch, ground: Ground, signs: readonly SignSpec[] = SIGNS) {
+  for (const { x, z, turn, boards } of signs) {
     batch.at(x, ground(x, z), z, turn, () => {
       batch.post(0.075, SIGN.height + 0.5, 0, -0.5, 0, COLORS.woodDark, { top: 0.065, solid: { camera: false } });
       batch.post(0.1, 0.07, 0, SIGN.height, 0, COLORS.wood, { top: 0.04 });
@@ -23,7 +24,7 @@ export function addSigns(batch: Batch, ground: Ground) {
 }
 
 /** Chữ sơn trên biển. Cần canvas 2D nên chỉ gọi trong trình duyệt. */
-export function signTexts(ground: Ground) {
+export function signTexts(ground: Ground, signs: readonly SignSpec[] = SIGNS) {
   const group = new THREE.Group();
   group.name = "chữ trên biển";
   const materials = new Map<string, THREE.Material>();
@@ -45,7 +46,7 @@ export function signTexts(ground: Ground) {
     map.anisotropy = 8;
     return fadeable(toon({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   };
-  for (const { x, z, turn, boards } of SIGNS) {
+  for (const { x, z, turn, boards } of signs) {
     const post = new THREE.Group();
     post.position.set(x, ground(x, z), z);
     post.rotation.y = turn;

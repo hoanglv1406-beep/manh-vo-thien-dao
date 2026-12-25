@@ -29,15 +29,18 @@ export function grassBytes(spec: IslandSpec, x: number, z: number, out: number[]
   return out;
 }
 
+/** Màu mặt đất tại một điểm, ghi ba số 0-255 vào out. */
+type Tint = (x: number, z: number, out: number[]) => unknown;
+
 /** Tranh nền: màu cỏ ở RGB, khoảng cách tới mép đường ở A. Đường được vẽ trong shader nên luôn sắc nét. */
-function* groundTexture(spec: IslandSpec, dirt: (x: number, z: number) => number, pixels: number): Slices<THREE.DataTexture> {
+function* groundTexture(spec: IslandSpec, dirt: (x: number, z: number) => number, pixels: number, tint: Tint): Slices<THREE.DataTexture> {
   const data = new Uint8Array(pixels * pixels * 4), size = spec.radius * 2.4, color: number[] = [];
   for (let row = 0; row < pixels; row += 1) {
     if (row % 8 === 7) yield;
     for (let column = 0; column < pixels; column += 1) {
       const x = spec.x + ((column + 0.5) / pixels - 0.5) * size, z = spec.z + ((row + 0.5) / pixels - 0.5) * size;
       const at = (row * pixels + column) * 4;
-      grassBytes(spec, x, z, color);
+      tint(x, z, color);
       for (let i = 0; i < 3; i += 1) data[at + i] = color[i];
       data[at + 3] = 255 * clamp(dirt(x, z) / PATH_EDGE.range / 2 + 0.5, 0, 1);
     }
@@ -52,8 +55,8 @@ function* groundTexture(spec: IslandSpec, dirt: (x: number, z: number) => number
   return texture;
 }
 
-export function* groundMaterial(spec: IslandSpec, dirt: (x: number, z: number) => number, pixels: number): Slices<THREE.Material> {
-  const material = toon({ map: yield* groundTexture(spec, dirt, pixels) });
+export function* groundMaterial(spec: IslandSpec, dirt: (x: number, z: number) => number, pixels: number, tint: Tint = (x, z, out) => grassBytes(spec, x, z, out)): Slices<THREE.Material> {
+  const material = toon({ map: yield* groundTexture(spec, dirt, pixels, tint) });
   return patch(material, "ground", shader => {
     const colors = { road: COLORS.dirt[0], roadDark: COLORS.dirt[1], roadSoil: COLORS.pathSoil, stone: COLORS.rock[2] };
     for (const [name, color] of Object.entries(colors)) shader.uniforms[name] = { value: new THREE.Color(color) };

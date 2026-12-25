@@ -7,6 +7,7 @@ import { GATE, NPCS, TALK, TEMPLE, TEMPLE_ISLE, type NpcId } from "../data/quest
 import type { Growth } from "../growth/Growth";
 import type { Enemy } from "../enemies/Enemy";
 import type { CollisionWorld } from "../world/Collision";
+import { RopeBridge } from "../world/terraces/ropeBridge";
 import { Gate } from "./Gate";
 import { chestSpots } from "./layout";
 import { Lamps } from "./Lamps";
@@ -33,7 +34,9 @@ export type AdventureEvent =
   | { type: "gate" }
   /** Vừa hạ trùm: mảnh lõi hiện ra giữa sân. */
   | { type: "bossDown" }
-  | { type: "shard"; at: THREE.Vector3 };
+  | { type: "shard"; at: THREE.Vector3 }
+  /** Cầu dây sang Ruộng Bậc Thang bắt đầu trải ra. */
+  | { type: "ropeBridge" };
 
 export type PromptKind = "chest" | "pinwheel" | "gate" | "gateShut" | "shard" | NpcId;
 /** Việc làm được ngay tại chỗ đứng khi bấm phím Tương tác. */
@@ -50,6 +53,8 @@ export class Adventure {
   readonly lamps: Lamps;
   readonly bridge: MistBridge;
   readonly gate: Gate;
+  /** Cầu dây sang ruộng: có mảnh lõi thứ nhất thì trải ra. */
+  readonly ropeBridge: RopeBridge;
   readonly folk: { id: NpcId; name: string; at: THREE.Vector3 }[];
   readonly shardAt = new THREE.Vector3(TEMPLE.court.x, TEMPLE_ISLE.y + TEMPLE.court.lift, TEMPLE.court.z);
   /** Đang nói chuyện: nhân vật đứng yên, main.ts không đưa phím cho chiến đấu. */
@@ -70,6 +75,7 @@ export class Adventure {
     this.lamps = new Lamps(LAMPS.posts.map(on));
     this.bridge = new MistBridge(world);
     this.gate = new Gate(world);
+    this.ropeBridge = new RopeBridge(world);
     this.folk = NPCS.map(({ id, name, ...spot }) => ({ id, name, at: on(spot) }));
   }
 
@@ -90,6 +96,7 @@ export class Adventure {
     const { puzzles, flags } = this.options.progress;
     if (flags.has("gateOpen")) this.gate.finish();
     if (flags.has("bossDown")) this.options.combat.duel?.finish();
+    this.ropeBridge.set(flags.has("shardTaken"));
     if (puzzles.has("chong-chong")) this.pinwheels.finish();
     if (puzzles.has("thap-den")) this.lamps.finish();
     if (puzzles.has("cau-suong")) this.bridge.finish();
@@ -124,6 +131,7 @@ export class Adventure {
     const { combat } = this.options, { player } = combat;
     this.lamps.step(dt);
     this.gate.step(dt);
+    this.ropeBridge.step(dt);
     const bridge = this.bridge.step(dt, combat.zones, player.position, player.state === "ground");
     if (bridge === "shown") this.events.push({ type: "bridge" });
     if (bridge === "solved") this.solve("cau-suong");
@@ -212,6 +220,7 @@ export class Adventure {
   private takeShard() {
     this.options.progress.flags.add("shardTaken");
     this.events.push({ type: "shard", at: this.shardAt });
+    if (this.ropeBridge.open()) this.events.push({ type: "ropeBridge" });
   }
 
   private turn(index: number) {

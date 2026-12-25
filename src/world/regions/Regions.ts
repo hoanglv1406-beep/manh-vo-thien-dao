@@ -21,6 +21,8 @@ export interface RegionSpec {
   raise(): Slices<RegionContent>;
   /** Hình nhẹ thay cho cả vùng khi chưa tải, nhìn từ xa. */
   far?(): THREE.Object3D;
+  /** Đã tải mà camera còn cách mép vùng xa hơn chừng này mét thì vẫn vẽ hình nhẹ. Không ghi thì luôn vẽ hình chi tiết. */
+  detail?: number;
 }
 
 /** away: chưa tải. building: đang dựng. warming: đã đi lại được, hình đang gửi dần lên GPU. here: đủ cả. */
@@ -38,6 +40,8 @@ interface Slot {
   /** Vừa gửi ở khung trước: bật lại việc bỏ qua khi ngoài khung nhìn. */
   sent: THREE.Mesh[];
   far: THREE.Object3D | null;
+  /** Camera đang xa: vẽ hình nhẹ dù đã tải. */
+  distant: boolean;
 }
 
 export interface RegionsOptions {
@@ -60,7 +64,7 @@ export class Regions {
   private readonly now: () => number;
 
   constructor(specs: readonly RegionSpec[], private readonly options: RegionsOptions) {
-    this.slots = specs.map(spec => ({ spec, state: "away", slices: null, content: null, raw: [], compiling: 0, waiting: [], sent: [], far: null }));
+    this.slots = specs.map(spec => ({ spec, state: "away", slices: null, content: null, raw: [], compiling: 0, waiting: [], sent: [], far: null, distant: false }));
     this.now = options.now ?? (() => performance.now());
   }
 
@@ -100,7 +104,16 @@ export class Regions {
   }
 
   animate(time: number, dt: number, eye: THREE.Vector3, lam: THREE.Vector3, shade: THREE.Vector3) {
-    for (const { content, state } of this.slots) if (state === "warming" || state === "here") content?.update?.(time, dt, eye, lam, shade);
+    for (const slot of this.slots) {
+      const { content, state, spec } = slot;
+      if (spec.detail !== undefined && spec.far) {
+        slot.distant = gap(spec, eye) > spec.detail + (slot.distant ? -RULES.slack : RULES.slack);
+        // Đang gửi dần lên GPU thì vẫn để hiện, vì lúc đó hình nhìn xa còn che ở cùng chỗ.
+        if (content) content.group.visible = state !== "here" || !slot.distant;
+        this.showFar(slot);
+      }
+      if (content?.group.visible && (state === "warming" || state === "here")) content.update?.(time, dt, eye, lam, shade);
+    }
   }
 
   private slot(id: string) { return this.slots.find(({ spec }) => spec.id === id)!; }
@@ -180,9 +193,13 @@ export class Regions {
   }
 
   private showFar(slot: Slot) {
-    const needed = slot.state !== "here" && !!slot.spec.far;
-    if (needed && !slot.far) this.options.scene.add(slot.far = slot.spec.far!());
-    if (!needed && slot.far) { release(slot.far); slot.far = null; }
+    const { spec, state } = slot;
+    if (!spec.far) return;
+    const needed = state !== "here" || slot.distant;
+    if (needed && !slot.far) this.options.scene.add(slot.far = spec.far());
+    // Vùng có hai mức hình thì giữ lại để đổi qua đổi lại khỏi dựng; vùng khác thì bỏ hẳn.
+    if (slot.far) slot.far.visible = needed;
+    if (!needed && slot.far && spec.detail === undefined) { release(slot.far); slot.far = null; }
   }
 }
 

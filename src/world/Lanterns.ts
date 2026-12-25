@@ -10,9 +10,9 @@ import { fadeable, patch, windTime } from "./toon";
 export interface Hook { at: THREE.Vector3; cord: number }
 
 /** Dựng cột và dây chăng. Trả về mọi chỗ treo đèn, gồm cả những chỗ cho sẵn. */
-export function addLanternPoles(batch: Batch, ground: (x: number, z: number) => number, extra: Hook[]) {
+export function addLanternPoles(batch: Batch, ground: (x: number, z: number) => number, extra: Hook[], poles: readonly { x: number; z: number }[] = LANTERN_POLES, strings: readonly [number, number][] = LANTERN_STRINGS) {
   const hooks = [...extra];
-  const tops = LANTERN_POLES.map(({ x, z }) => {
+  const tops = poles.map(({ x, z }) => {
     const y = ground(x, z), top = y + LANTERN.poleHeight, arm = top - 0.25;
     batch.post(0.11, LANTERN.poleHeight + 0.6, x, y - 0.6, z, COLORS.woodDark, { top: 0.075, solid: { camera: false } });
     batch.box(0.4, 0.2, 0.4, x, y + 0.04, z, COLORS.rock[2]);
@@ -25,7 +25,7 @@ export function addLanternPoles(batch: Batch, ground: (x: number, z: number) => 
     }
     return new THREE.Vector3(x, top - 0.05, z);
   });
-  for (const [a, b] of LANTERN_STRINGS) {
+  for (const [a, b] of strings) {
     const from = tops[a], to = tops[b], parts = (LANTERN.perString + 1) * 3;
     const at = (share: number) => from.clone().lerp(to, share).setY(THREE.MathUtils.lerp(from.y, to.y, share) - LANTERN.sag * 4 * share * (1 - share));
     for (let i = 0; i < parts; i += 1) batch.beam(at(i / parts), at((i + 1) / parts), LANTERN.rope, COLORS.woodDark, 4);

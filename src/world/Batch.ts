@@ -46,6 +46,9 @@ export class Batch {
 
   constructor(private readonly world: Solids) {}
 
+  /** Số đỉnh đã gom. Không chia ô thì khối gộp giữ đúng thứ tự thêm vào, nên biết được phần nào nằm ở đâu. */
+  get points() { return this.parts.reduce((sum, { geometry }) => sum + geometry.getAttribute("position").count, 0); }
+
   /** Mọi thứ thêm trong build được đặt theo gốc (x, y, z), xoay turn quanh trục đứng. */
   at(x: number, y: number, z: number, turn: number, build: () => void) {
     const outer = this.frame;

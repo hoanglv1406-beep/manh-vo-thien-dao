@@ -50,7 +50,10 @@ import { createTeamMenu } from "./ui/TeamMenu";
 import { createSky } from "./world/Sky";
 import { CollisionWorld } from "./world/Collision";
 import { Regions } from "./world/regions/Regions";
+import { terraceRegion } from "./world/regions/terraces";
 import { villageRegion } from "./world/regions/village";
+import { RopeBridgeView } from "./world/terraces/ropeBridge";
+import { terraceStations } from "./world/terraces/Terraces";
 import { updateViewInfo, windTime } from "./world/toon";
 import { VILLAGE } from "./world/Village";
 
@@ -131,7 +134,7 @@ async function build() {
   const palms = await Promise.all([loadModel("low-poly-curved-palm-tree.glb"), loadModel("low-poly-tall-palm-tree.glb")]);
   // Phòng thử nghiệm chỉ có trong bản phát triển, mở bằng ?phong-thu. Bản đóng gói không chứa dòng nào của nó.
   const lab = inLab ? await import("./lab/lab") : null;
-  const world = new CollisionWorld(PLAYER.move.walkableNormalY), regions = new Regions([villageRegion(palms), ...lab ? [lab.LAB_REGION] : []], {
+  const world = new CollisionWorld(PLAYER.move.walkableNormalY), regions = new Regions([villageRegion(palms), terraceRegion(), ...lab ? [lab.LAB_REGION] : []], {
     world, scene: stage.scene, prepare: mesh => stage.renderer.compileAsync(mesh, stage.camera, stage.scene),
   });
   const { ground } = regions, sky = createSky(), heroes = { lam: createLam(), nhien: createNhien(), moc: createMoc(), thach: createThach(), vy: createVy(), da: createDa() };
@@ -160,7 +163,7 @@ async function build() {
     if (graphics.shake && !shake) camera.shake(1);
     shake = graphics.shake;
   });
-  const combat = new Combat({ world, player: hero, ground, station: VILLAGE.station, stations: [...VILLAGE.stations, ...lab ? [lab.LAB_STATION] : []], boss: true, onBlow: blow => adventure.blow(blow), onSlain: foe => adventure.slain(foe), onBossDown: () => adventure.bossDown(), onRevive: () => camera.behind(hero.facing) });
+  const combat = new Combat({ world, player: hero, ground, station: VILLAGE.station, stations: [...VILLAGE.stations, ...terraceStations, ...lab ? [lab.LAB_STATION] : []], boss: true, onBlow: blow => adventure.blow(blow), onSlain: foe => adventure.slain(foe), onBossDown: () => adventure.bossDown(), onRevive: () => camera.behind(hero.facing) });
   const progress = new Progress(), growth = new Growth(progress), adventure = new Adventure({ world, ground, combat, progress, growth });
   const save = () => inLab || hud.saved(slot.write(captureGame(combat, progress, growth)));
   enter = saved => {
@@ -175,7 +178,8 @@ async function build() {
   const showCamp = (camp: Camp) => { const view = new CampView(camp); camps.set(camp, view); stage.scene.add(view.group); };
   const dropCamp = (camp: Camp) => { combat.removeCamp(camp); camps.get(camp)?.dispose(); camps.delete(camp); };
   const relics = new AdventureView(adventure, progress, vfx), duel = combat.duel!, giant = new BossView(duel.boss);
-  stage.scene.add(relics.group, giant.group, vfx.group);
+  const ropeBridge = new RopeBridgeView(adventure.ropeBridge);
+  stage.scene.add(relics.group, giant.group, vfx.group, ropeBridge.group);
   combat.camps.forEach(showCamp);
   // Cho nhân vật đứng hẳn xuống đất trước khung hình đầu tiên.
   const idle = { x: 0, y: 0, jumpHeld: false, takeJumpPress: () => false };
@@ -272,6 +276,7 @@ async function build() {
       if (event.type === "gateShut") combatHud.say(TEXT.gateMissing(event.missing), 2.6);
       if (event.type === "gate") { combatHud.say(TEXT.gateOpened, 3.6); camera.shake(0.8); }
       if (event.type === "shard") combatHud.say(TEXT.shardTaken, 5);
+      if (event.type === "ropeBridge") combatHud.sayNext(TEXT.ropeBridge, 5);
       if (event.type === "level") combatHud.sayNext(TEXT.levelUp(event.level), 3);
       if (["chest", "solved", "met", "level", "cleared", "gate", "bossDown", "shard"].includes(event.type)) save();
     }
@@ -307,6 +312,7 @@ async function build() {
     const home = regions.stateOf("lang") === "here";
     relics.group.visible = home;
     if (home) relics.update(live, feet, stage.camera.position);
+    ropeBridge.update(stage.camera.position);
     vfx.update(live, alpha, feet);
 
     updateViewInfo(stage.camera, chest.set(feet.x, feet.y + 0.95, feet.z), stage.canvas.height / settings.value.graphics.resolution);

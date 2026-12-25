@@ -64,6 +64,8 @@ export class PlayerController {
   respawns = 0;
   /** Khác null thì phím đi không có tác dụng. Chỉ dùng trên đất và trên không, khi leo và lượn thì bỏ qua. */
   drive: Drive | null = null;
+  /** Phần tốc độ chạy còn lại, dưới 1 khi lội bùn. Né và lao theo đòn đi qua drive nên không bị chậm. */
+  pace = 1;
   /** 0 khi không trèo lên mép, còn lại là tiến độ 0..1. */
   mantle = 0;
 
@@ -257,7 +259,7 @@ export class PlayerController {
   // --- Đất ---
 
   private stepGround(dt: number) {
-    this.steer(dt, MOVE.runSpeed, MOVE.groundGrip);
+    this.steer(dt, MOVE.runSpeed * this.pace, MOVE.groundGrip);
     if (this.jumpBuffer > 0) { this.jump(); this.stepAirMove(dt); return; }
     if (this.tryClimb()) return;
 
@@ -302,7 +304,7 @@ export class PlayerController {
       this.coyote -= dt;
       if (this.jumpBuffer > 0) this.jump();
     }
-    this.steer(dt, MOVE.runSpeed, MOVE.airGrip);
+    this.steer(dt, MOVE.runSpeed * this.pace, MOVE.airGrip);
     this.airTime += dt;
     this.fallTime = this.velocity.y < 0 ? this.fallTime + dt : 0;
     if (this.tryClimb()) return;

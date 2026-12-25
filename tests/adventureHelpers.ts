@@ -19,7 +19,7 @@ let last: Adventure | undefined;
 function tidy() {
   if (!last) return;
   const { bridge, gate, fields } = last;
-  for (const toggle of [bridge["toggle"], gate["bridge"], gate["doors"], fields["rubble"], fields["potter"], fields.raft["toggle"], ...fields["late"].map(({ box }) => box)]) toggle.on = false;
+  for (const toggle of [bridge["toggle"], gate["bridge"], gate["doors"], fields["rubble"], fields["potter"], fields.raft["toggle"], ...fields["late"].map(({ box }) => box), ...last["options"].combat.bull?.pillars.map(({ box }) => box) ?? []]) toggle.on = false;
 }
 
 /** Bản đồ thật với chiến đấu, rương và câu đố; mặc định không có địch. */
@@ -36,12 +36,12 @@ export function quest(at: [number, number, number] = [0, 0.5, 20], progress = ne
 
 let terraces: ReturnType<typeof buildTerraces> | undefined;
 /** Ruộng Bậc Thang thật, đã xong làng; mặc định không có địch. */
-export function fieldQuest(at: { angle: number; out: number }, progress = afterVillage(), camps: CampSpec[] = []) {
+export function fieldQuest(at: { angle: number; out: number }, progress = afterVillage(), camps: CampSpec[] = [], options: Partial<Omit<CombatOptions, "player">> = {}) {
   terraces ??= buildTerraces();
   tidy();
   const { world } = terraces, { x, z } = spot(at.angle, at.out), water = new Water(progress), growth = new Growth(progress);
   let adventure: Adventure | undefined;
-  const made = arena(camps, { world, at: [x, terraceGround(x, z) + 0.05, z], ground: terraceGround, stations: terraceStations, water, player: { water }, onSlain: foe => adventure?.slain(foe) });
+  const made = arena(camps, { world, at: [x, terraceGround(x, z) + 0.05, z], ground: terraceGround, stations: terraceStations, water, player: { water }, onSlain: foe => adventure?.slain(foe), onBullDown: () => adventure?.bullDown(), ...options });
   adventure = new Adventure({ world, ground: terraceGround, combat: made.combat, progress, water, growth });
   adventure.restore();
   return { ...drive(made, adventure, progress), water, growth, world };

@@ -150,6 +150,6 @@ export const TERRACE_COLORS = {
 };
 
 /** Khóm lúa: số khóm mỗi mét vuông, và tầm nhìn riêng vì lúa cao hơn cỏ. */
-export const RICE = { perMeter: 5.2, height: 0.62, spread: 0.17, blades: 8, cell: 25, thinFrom: 14, thinTo: 34, thinShare: 0.28, fadeFrom: 48, end: 78 };
+export const RICE = { perMeter: 5.2, height: 0.62, spread: 0.17, blades: 8, cell: 34, thinFrom: 12, thinTo: 31, thinShare: 0.28, fadeFrom: 48, end: 78 };
 /** Cỏ trên bờ: số khóm, và ô to hơn ở làng để ít lệnh vẽ hơn. */
-export const TERRACE_GRASS = { count: 21000, cell: 24 };
+export const TERRACE_GRASS = { count: 19500, cell: 24 };

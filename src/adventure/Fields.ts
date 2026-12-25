@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CHEST } from "../data/adventure";
+import { BULL_DUEL } from "../data/bull";
 import { DAM, FIELD_CHESTS, FIELD_NPCS, FLOCK, FLOCKS } from "../data/fieldQuest";
 import type { NpcId } from "../data/quest";
 import { CAVE, CRANK, CRANKS, LAKES, PIER, type FieldPuzzle, type LakeId } from "../data/terraces";
@@ -42,6 +43,8 @@ export class Fields {
   readonly flocks = FLOCKS.map(on);
   /** Chân bậc đá dưới con đập. */
   readonly damAt = new THREE.Vector3(steps[5].foot.x, terraceGround(steps[5].foot.x, steps[5].foot.z), steps[5].foot.z);
+  /** Mảnh lõi thứ hai, trước mặt chỗ trâu nằm. */
+  readonly shardAt = new THREE.Vector3(BULL_DUEL.shard.x, BULL_DUEL.floor, BULL_DUEL.shard.z);
   private readonly rubble: Toggle;
   private readonly potter: Toggle;
   /** Khối va chạm của những rương chưa hiện từ đầu. */

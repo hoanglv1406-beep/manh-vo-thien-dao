@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { PUZZLES } from "../data/adventure";
+import { BULL_DUEL } from "../data/bull";
 import { AREAS } from "../data/map";
 import { DAM_LINES, DUCK_LINES, FIELD_HINTS, FIELD_NPCS, FIELD_STEP_TEXT, FLOCKS, POTTER_LINES, type FieldStep } from "../data/fieldQuest";
 import { STEP_TEXT, type NpcId } from "../data/quest";
@@ -44,7 +45,8 @@ export function goalTarget(progress: Progress, from: { x: number; z: number }, g
   if (step === "cross") { const { north, south } = ropeBridgeEnds(); return out.copy(from.z < north.z - 2 ? north : south); }
   if (step === "dam") return on(spot(FIELD_NPCS[0].angle, FIELD_NPCS[0].out));
   if (step === "repair") return on(steps[5].foot);
-  if (step === "bull" || step === "shard2") return on(ARENA);
+  if (step === "bull") return on(ARENA);
+  if (step === "shard2") return on(BULL_DUEL.shard);
   const spots = FIELD_PUZZLES.filter(id => !progress.puzzles.has(id)).map(id => PUZZLE_SPOTS[id]), far = (place: { x: number; z: number }) => Math.hypot(place.x - from.x, place.z - from.z);
   return on(spots.reduce((best, place) => (far(place) < far(best) ? place : best)));
 }

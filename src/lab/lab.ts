@@ -6,6 +6,7 @@ import type { Combat, CombatEvent } from "../combat/Combat";
 import type { CombatVfx } from "../combat/CombatVfx";
 import type { HitOptions, Target } from "../combat/Target";
 import type { Stage } from "../core/stage";
+import { BULL_DUEL } from "../data/bull";
 import { HEROES, type HeroId } from "../data/characters";
 import { COMBAT, ELEMENT_COLORS, REACTIONS, type Element } from "../data/combat";
 import type { FoeKind } from "../data/enemies";
@@ -107,14 +108,28 @@ export function openLab({ layer, stage, combat, progress, growth, adventure, gro
   button(foes, "Cả nhóm", () => { summon("scarecrow", 3); summon("lantern", 2); });
   button(foes, "Xóa hết", clear);
 
+  // --- Trâu Bùn: sang hẳn Đầm Trâu Ngủ, vì trận cần cột đá và cửa nước ---
+  const bull = combat.bull!, chief = group("Trâu Bùn Ngàn Năm");
+  button(chief, "Vào đầm", () => {
+    for (const flag of ["damFixed", "metDam"] as const) progress.flags.add(flag);
+    adventure.fields.restore();
+    bull.beaten = false;
+    bull.reset();
+    const { x, z } = BULL_DUEL.center;
+    void travel("ruong-bac-thang", new THREE.Vector3(x, BULL_DUEL.floor + 0.05, z - 14), 0);
+  });
+  button(chief, "Nửa máu", () => { bull.boss.hit(bull.boss.hp, 0, 1, 0); });
+  button(chief, "Gục luôn", () => { for (let i = 0; i < 2; i += 1) bull.boss.hit(bull.boss.hp, 0, 1, 0); });
+  button(chief, "Đánh lại", () => { bull.beaten = false; bull.reset(); });
+
   // --- Dấu và phản ứng ---
-  const nearest = (): Target | undefined => made.flatMap(({ foes }) => foes).filter(foe => foe.alive).sort((a, b) => a.position.distanceTo(hero.position) - b.position.distanceTo(hero.position))[0];
+  const nearest = (): Target | undefined => combat.fight?.boss ?? made.flatMap(({ foes }) => foes).filter(foe => foe.alive).sort((a, b) => a.position.distanceTo(hero.position) - b.position.distanceTo(hero.position))[0];
   const marks = group("Đặt dấu lên con gần nhất");
   const mark = (element: Element) => { const foe = nearest(), found = foe?.marks.apply(element); if (foe && found) combat["react"](found, foe); };
   for (const element of Object.keys(ELEMENT_COLORS) as Element[]) button(marks, element, () => mark(element), ELEMENT_ICONS[element]).style.color = ELEMENT_COLORS[element];
   const react = (id: string) => {
     const foe = nearest() ?? summon("scarecrow", 1, true).foes[0];
-    combat["near"] = made.flatMap(({ foes }) => foes);
+    combat["near"] = [...made.flatMap(({ foes }): Target[] => foes), ...combat.fight ? [combat.fight.boss] : []];
     combat["react"](REACTIONS.find(each => each.id === id)!, foe);
   };
   const reactions = group("Gây phản ứng");

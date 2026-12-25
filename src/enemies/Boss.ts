@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { Marks } from "../combat/Elements";
 import { inShape } from "../combat/Hits";
-import type { Burn, HitOptions, Target, Weak } from "../combat/Target";
+import type { Burn, HitOptions, Weak } from "../combat/Target";
 import { angleDelta, smooth } from "../core/random";
+import type { Chief } from "./Fight";
 import { BOSS, DUEL, SLAM, SWEEP, WAVE, type BossMoveName } from "../data/boss";
 
 export type BossState = "asleep" | "rising" | "walk" | "windup" | "recover" | "stunned" | "breaking" | "dying" | "gone";
@@ -18,7 +19,7 @@ export interface BossView {
 const { clamp } = THREE.MathUtils;
 
 /** Pho tượng: luật đi, chọn đòn, giáp và giai đoạn. Đi trên sân phẳng nên không cần va chạm. Không đụng tới hình ảnh. */
-export class Boss implements Target {
+export class Boss implements Chief {
   readonly spec = BOSS;
   readonly level = BOSS.level;
   readonly position = new THREE.Vector3();
@@ -59,6 +60,7 @@ export class Boss implements Target {
   constructor(private readonly random: () => number) { this.reset(); }
 
   get alive() { return this.state !== "dying" && this.state !== "gone"; }
+  get solid() { return this.alive; }
   /** Đang trong trận. */
   get active() { return this.alive && this.state !== "asleep"; }
   get armor() {

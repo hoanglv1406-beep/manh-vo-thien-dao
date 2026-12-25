@@ -46,6 +46,7 @@ export class FieldsView {
   private readonly running = FLOCKS.map(() => Infinity);
   private readonly rubble: THREE.Bone;
   private readonly mended: THREE.Bone;
+  private readonly shard: THREE.Bone;
   /** 0 còn đổ, 1 đã kè xong. */
   private repaired: number;
 
@@ -123,6 +124,7 @@ export class FieldsView {
       [new THREE.CylinderGeometry(0.34, 0.34, 0.08, 14).rotateX(Math.PI / 2).translate(0, 3.12, 0.76), "#3c8f8a"], [new THREE.TorusGeometry(0.2, 0.035, 5, 12, Math.PI * 1.5).translate(0, 3.12, 0.81), "#f0c257"],
       ...[-1, 1].map(side => [new THREE.BoxGeometry(0.34, 0.5, 0.03).translate(side * 1.36, 2.75, 0.86), COLORS.cloth[side > 0 ? 0 : 1]] as Part),
     ]);
+    this.shard = rig.shard(fields.shardAt);
     this.repaired = progress.flags.has("damFixed") ? 1 : 0;
     this.sift = rig.finish([this.rubble, this.mended], roving);
   }
@@ -141,6 +143,10 @@ export class FieldsView {
       const { x, y, z } = fields.damAt;
       for (let i = 0; i < 46; i += 1) puffs.add(x + rand(-2, 2), y + rand(0, 3), z + rand(-0.5, 3.6), rand(-1.6, 1.6), rand(0.4, 2), rand(-1, 1), { size: rand(0.5, 1.1), life: rand(0.9, 1.8), color: i % 3 ? "#d9cdb8" : "#b98f6d", drag: 1.6, delay: DAM.time * rand(0, 0.85) });
       this.vfx.ring(fields.damAt, 4, 1.2, GOLD);
+    }
+    if (event.type === "shard2") {
+      this.vfx.ring(event.at, 5, 1.1, "#7ff0dc");
+      for (let i = 0; i < 44; i += 1) { const a = rand(0, Math.PI * 2), v = rand(0.5, 3.4); puffs.add(event.at.x, event.at.y + 1.3, event.at.z, Math.sin(a) * v, rand(0.5, 5), Math.cos(a) * v, { size: rand(0.07, 0.17), life: rand(0.9, 1.9), kind: "spark", color: i % 3 ? "#9ff7e6" : "#ffffff", drag: 1.1 }); }
     }
     if (event.type !== "solved") return;
     const spots = event.puzzle === "bac-nuoc" ? [fields.stoneAt] : event.puzzle === "be-tre" ? [fields.timberAt] : event.puzzle === "ba-guong" ? WHEELS.slice(0, 3).map(({ angle, out }) => { const { x, z } = spot(angle, out); return new THREE.Vector3(x, terraceGround(x, z) + 1, z); }) : [];
@@ -211,6 +217,12 @@ export class FieldsView {
     this.rubble.scale.set(1, Math.max(HIDDEN, 1 - this.repaired * 1.25), 1);
     const rise = THREE.MathUtils.smoothstep(this.repaired, 0.35, 1);
     this.mended.scale.set(1, Math.max(HIDDEN, rise), 1);
+
+    const ripe = this.adventure.shard2Ready, { shardAt } = fields;
+    this.shard.scale.setScalar(ripe ? Math.min(1, this.shard.scale.x + dt * 1.5) : HIDDEN);
+    this.shard.position.y = shardAt.y + 1.3 + Math.sin(time * 1.6) * 0.12;
+    this.shard.rotation.y = time * 0.9;
+    if (tick && ripe && near(shardAt, 40)) puffs.add(shardAt.x + rand(-0.7, 0.7), shardAt.y + rand(0.2, 1.8), shardAt.z + rand(-0.7, 0.7), 0, rand(0.6, 1.5), 0, { size: rand(0.05, 0.1), life: 1.3, kind: "spark", color: "#9ff7e6", drag: 0.4 });
 
     const swimming = player.state === "swim";
     if (swimming !== this.wasSwimming) { if (dt > 0) this.splash(feet.x, feet.y + (swimming ? PLAYER.swim.float : 0.3), feet.z, swimming ? 16 : 7, 1); this.wasSwimming = swimming; }

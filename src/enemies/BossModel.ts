@@ -5,7 +5,7 @@ import { paint } from "../world/Batch";
 import { foeMaterial } from "./FoeModel";
 
 const GLAZE = "#8fb9a8", GLAZE_LIGHT = "#b4d3c4", GLAZE_DARK = "#5f8a7c", CLAY = "#9c5138", CLAY_DARK = "#74382a", HOLLOW = "#26191f", BRONZE = "#c2923f", BRONZE_DARK = "#8a6428", CORD = "#a93a2b", GLOW = "#ffb64a", GLOW_HOT = "#fff0b0";
-type Spot = [x: number, y: number, z: number];
+export type Spot = [x: number, y: number, z: number];
 /** Mỗi vết nứt trên giáp vẽ thành chừng này phần. */
 export const CRACK_PARTS = 4;
 
@@ -26,12 +26,12 @@ const onEgg = (rx: number, ry: number, rz: number, cy: number) => (angle: number
   return [Math.sin(angle) * rx * around, y, Math.cos(angle) * rz * around];
 };
 /** Đường nứt gấp khúc đi qua các điểm. */
-const fissure = (points: Spot[], thick: number, color: string): Part[] => points.slice(1).map((to, i) => {
+export const fissure = (points: Spot[], thick: number, color: string): Part[] => points.slice(1).map((to, i) => {
   const a = new THREE.Vector3(...points[i]), b = new THREE.Vector3(...to), along = b.clone().sub(a);
   return [new THREE.CylinderGeometry(thick * (0.7 + (i % 2) * 0.5), thick, along.length() + thick, 4).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), color];
 });
 /** Chia đường gấp khúc thành count đoạn liền nhau, dài bằng nhau. */
-const split = (points: Spot[], count: number): Spot[][] => {
+export const split = (points: Spot[], count: number): Spot[][] => {
   const path = points.map(point => new THREE.Vector3(...point)), ends = [0];
   for (let i = 1; i < path.length; i += 1) ends.push(ends[i - 1] + path[i].distanceTo(path[i - 1]));
   const all = ends[ends.length - 1], at = (far: number): Spot => {

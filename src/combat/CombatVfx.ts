@@ -7,6 +7,7 @@ import type { ActionName } from "./Fighter";
 import { BOSS, SLAM, SWEEP, WAVE } from "../data/boss";
 import type { DuelNews } from "../enemies/Duel";
 import { EMBERS, INKS, MISTS, pick, rand, REACTION_VFX, type Stamp } from "./reactionVfx";
+import { BullVfx } from "./BullVfx";
 import { HeroVfx, type HeroKit } from "./HeroVfx";
 import { DECAL, Decals, Puffs, Slashes, vfxTime, WaveWalls } from "./vfxPools";
 
@@ -31,10 +32,11 @@ export class CombatVfx implements HeroKit {
   private readonly slashes = new Slashes(40);
   /** Dùng chung cho cả hiệu ứng khám phá. */
   readonly puffs = new Puffs(460);
-  private readonly decals: Decals;
+  readonly decals: Decals;
   private readonly balls: THREE.InstancedMesh;
   private readonly walls = new WaveWalls(4);
   private readonly heroes: HeroVfx;
+  private readonly bull: BullVfx | null;
   private stamps: Mark[] = [];
   private readonly at = new THREE.Vector3();
   private readonly spot = new THREE.Vector3();
@@ -42,12 +44,15 @@ export class CombatVfx implements HeroKit {
   private emit = 0;
 
   constructor(private readonly combat: Combat, ground: (x: number, z: number) => number) {
-    this.decals = new Decals(40, ground);
+    // Sân ngập thì hình trên đất nằm trên mặt bùn.
+    this.decals = new Decals(40, (x, z) => ground(x, z) + (combat.bull?.mud(x, z) ?? 0));
     this.balls = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: "#ffbe73" }), combat.shots.length);
     this.balls.frustumCulled = false;
     this.balls.name = "cầu tro";
     this.group.name = "hiệu ứng chiến đấu";
     this.heroes = new HeroVfx(this, combat, ground);
+    this.bull = combat.bull && new BullVfx(this, combat.bull);
+    if (this.bull) this.group.add(this.bull.mesh);
     this.group.add(this.slashes.mesh, this.puffs.mesh, this.decals.mesh, this.balls, this.walls.mesh, this.heroes.group);
   }
 
@@ -86,6 +91,7 @@ export class CombatVfx implements HeroKit {
       }
     }
     this.drawDuel(alpha, ticks);
+    this.bull?.update(alpha, ticks, combat.targeting.target);
     this.stamps = this.stamps.filter(({ born, life }) => now - born < life);
     for (const { kind, at: center, facing = 0, radius, color, born, life, inward } of this.stamps) {
       const age = (now - born) / life;
@@ -140,6 +146,7 @@ export class CombatVfx implements HeroKit {
         }
         break;
       case "duel": this.duelNews(event.what); break;
+      case "bull": this.bull?.handle(event.what); break;
       case "burst": for (let i = 0; i < 9; i += 1) this.puffs.add(event.at.x, event.at.y, event.at.z, rand(-2.6, 2.6), rand(-1, 2.8), rand(-2.6, 2.6), { size: rand(0.12, 0.3), life: rand(0.3, 0.55), drag: 4, color: i % 2 ? pick(EMBERS) : pick(ASH) }); break;
       case "hurt": this.spark(event.at, "#ff4a32", 7); break;
       case "zone": this.ring(event.zone.at, event.zone.spec.radius * 1.15, 0.45, ELEMENT_COLORS[event.zone.spec.element]); break;
@@ -227,7 +234,7 @@ export class CombatVfx implements HeroKit {
   readonly stamp = (at: THREE.Vector3, radius: number, stamp: Stamp) => { this.stamps.push({ ...stamp, at: at.clone(), radius, born: vfxTime.value + (stamp.delay ?? 0) }); };
 
   /** Dấu hiệu kéo dài trên địch: vết nứt dưới chân khi đang yếu, lửa viền mực khi lửa còn lan được. */
-  private afflicted(at: THREE.Vector3, { weak, burn, blind, spec: { radius, height } }: Target, ticks: number) {
+  readonly afflicted = (at: THREE.Vector3, { weak, burn, blind, spec: { radius, height } }: Target, ticks: number) => {
     if (blind > 0) this.heroes.blinded(at, height, radius, ticks);
     if (weak.left > 0 && weak.by === "light") {
       this.decals.add(DECAL.sun, at, 0, radius + 0.75, radius + 0.75, "#ffd966", { alpha: Math.min(1, weak.left * 2) });
@@ -237,7 +244,7 @@ export class CombatVfx implements HeroKit {
     const ink = burn.spread > 0;
     if (ink) this.decals.add(DECAL.inkfire, at, 0, radius + 0.6, radius + 0.6, "#ff5a22", { alpha: Math.min(1, burn.left * 2) });
     for (let i = 0; i < ticks; i += 1) if (Math.random() < 0.6) this.puffs.add(at.x + rand(-radius, radius), at.y + rand(0.1, height * 0.7), at.z + rand(-radius, radius), rand(-0.2, 0.2), rand(1, 2.4), rand(-0.2, 0.2), { size: rand(0.12, 0.3), life: rand(0.35, 0.6), color: ink && i % 2 ? pick(INKS) : pick(EMBERS), drag: 1.2 });
-  }
+  };
 
   readonly slash = (at: THREE.Vector3, facing: number, options: Parameters<Slashes["add"]>[2]) => { this.slashes.add(at, facing, options); };
 

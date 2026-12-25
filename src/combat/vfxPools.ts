@@ -349,19 +349,21 @@ export class WaveWalls {
   readonly mesh: THREE.InstancedMesh;
   private readonly matrix = new THREE.Matrix4();
 
-  constructor(count: number) {
+  constructor(count: number, low = "#ffce7c", high = "#fff9dd") {
     const material = new THREE.ShaderMaterial({
+      uniforms: { low: { value: new THREE.Color(low) }, high: { value: new THREE.Color(high) } },
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: /* glsl */ `
         varying float vHigh; varying float vAround;
         void main() { vHigh = position.y; vAround = atan(position.x, position.z); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
+        uniform vec3 low; uniform vec3 high;
         varying float vHigh; varying float vAround;
         void main() {
           float top = 0.82 + 0.12 * sin(vAround * 24.0) + 0.06 * sin(vAround * 41.0 + 2.0);
           if (vHigh > top) discard;
           float rim = step(top - 0.14, vHigh);
-          gl_FragColor = vec4(mix(vec3(1.0, 0.62, 0.2), vec3(1.0, 0.95, 0.72), max(rim, 1.0 - vHigh * 2.2)), rim > 0.5 ? 0.95 : 0.62 - vHigh * 0.3);
+          gl_FragColor = vec4(mix(low, high, max(rim, 1.0 - vHigh * 2.2)), rim > 0.5 ? 0.95 : 0.62 - vHigh * 0.3);
           #include <colorspace_fragment>
         }`,
     });

@@ -6,7 +6,9 @@ import { HERO_ACTIONS, type CombatAction } from "../data/controls";
 import { CAMPS, type CampSpec } from "../data/enemies";
 import { PLAYER } from "../data/player";
 import { Camp } from "../enemies/Camp";
+import { BullDuel, type BullDuelNews } from "../enemies/BullDuel";
 import { Duel, type DuelNews } from "../enemies/Duel";
+import type { Fight } from "../enemies/Fight";
 import type { Enemy } from "../enemies/Enemy";
 import type { Drive, PlayerController, PlayerInput, WaterSource } from "../player/PlayerController";
 import type { CollisionWorld } from "../world/Collision";
@@ -66,6 +68,8 @@ export type CombatEvent =
   | { type: "station"; station: Station }
   /** Việc của trận trùm. */
   | { type: "duel"; what: DuelNews }
+  /** Việc của trận Trâu Bùn. */
+  | { type: "bull"; what: BullDuelNews }
   | { type: "shake"; power: number };
 
 /** Trạm đèn lồng: đứng gần thì hồi máu, gục thì về đây. */
@@ -87,10 +91,14 @@ export interface CombatOptions {
   water?: WaterSource;
   /** Có trận trùm ở sân đền không. */
   boss?: boolean;
+  /** Có trận Trâu Bùn ở Đầm Trâu Ngủ không. */
+  bull?: boolean;
   /** Vừa hạ một con địch thường. */
   onSlain?: (foe: Enemy) => void;
-  /** Vừa hạ trùm. */
+  /** Vừa hạ trùm ở sân đền. */
   onBossDown?: () => void;
+  /** Vừa thanh tẩy xong Trâu Bùn. */
+  onBullDown?: () => void;
   /** Gục cả đội rồi hồi sinh xong ở trạm. */
   onRevive?: () => void;
 }
@@ -111,7 +119,9 @@ export class Combat {
   readonly camps: Camp[];
   /** Địch của mọi trại, theo thứ tự trại. */
   foes: Enemy[] = [];
+  /** Trận trùm ở sân đền, và trận ở Đầm Trâu Ngủ. */
   readonly duel: Duel | null;
+  readonly bull: BullDuel | null;
   readonly zones: LiveZone[] = [];
   readonly shots: Shot[] = Array.from({ length: 8 }, () => ({ live: false, at: new THREE.Vector3(), before: new THREE.Vector3(), way: new THREE.Vector3(), speed: 0, radius: 0, left: 0, damage: 0, dodged: false }));
   readonly arrows = new Arrows(ARROWS_MOST);
@@ -153,6 +163,7 @@ export class Combat {
     this.camps = (options.camps ?? CAMPS).map((spec, index) => new Camp(spec, options.world, options.ground, 7 + index));
     this.wall = new ClayWall(options.world);
     this.duel = options.boss ? new Duel(options.world, options.ground) : null;
+    this.bull = options.bull ? new BullDuel(options.world) : null;
     if (this.duel) this.camps.push(this.duel.guards);
     this.recount();
     this.falls = options.player.respawns;
@@ -177,11 +188,14 @@ export class Combat {
   /** Cú né hiện tại là lùi lại, không phải lao tới. */
   get steppingBack() { return this.stepBack; }
   get frozen() { return this.freeze > 0; }
-  get fighting() { return !!this.duel?.active || this.camps.some(camp => camp.near && camp.fighting); }
+  /** Mọi trận trùm, và trận đang diễn ra. */
+  get fights(): Fight[] { return [this.duel, this.bull].filter(each => each !== null); }
+  get fight(): Fight | null { return this.duel?.active ? this.duel : this.bull?.active ? this.bull : null; }
+  get fighting() { return !!this.fight || this.camps.some(camp => camp.near && camp.fighting); }
   /** Vì sao lúc này không đổi được đội hình, null là đổi được. */
   get teamLock(): "duel" | "fighting" | "hurt" | "down" | null {
     if (this.party.wiped || this.wipeTime > 0) return "down";
-    return this.duel?.active ? "duel" : this.fighting ? "fighting" : this.calm > 0 ? "hurt" : null;
+    return this.fight ? "duel" : this.fighting ? "fighting" : this.calm > 0 ? "hurt" : null;
   }
 
   /** Đổi đội hình, chỉ khi không giao chiến. Đổi người đang ra sân thì giữ nguyên chỗ đứng như bấm phím 1, 2, 3. */
@@ -210,7 +224,7 @@ export class Combat {
   rest() {
     this.party.restore();
     for (const camp of this.camps) camp.reset();
-    this.duel?.reset();
+    for (const fight of this.fights) fight.reset();
     for (const shot of this.shots) shot.live = false;
     this.zones.length = 0;
     this.arrows.clear();
@@ -248,7 +262,9 @@ export class Combat {
     if (this.wipeTime > 0) { this.stepWipe(dt, view); return; }
 
     this.near = this.camps.flatMap((camp): Target[] => (camp.near ? camp.foes : []));
-    if (this.duel?.active) this.near.push(this.duel.boss);
+    const { fight } = this;
+    if (fight) this.near.push(fight.boss);
+    player.pace = this.bull?.pace ?? 1;
     this.readSwap(dt, input);
     if (input.takePress("lock")) this.targeting.toggle(this.near, player.position, view);
     if (this.side) { this.targeting.flick(this.near, player.position, this.side); this.side = 0; }
@@ -288,6 +304,7 @@ export class Combat {
     const foeView = { player: player.position.clone(), open: !party.wiped && player.state !== "swim", water: this.options.water, strike: (foe: Enemy) => this.foeStrikes(foe) };
     for (const camp of this.camps) camp.step(dt, foeView);
     this.stepDuel(dt, foeView.player, foeView.open);
+    this.stepBull(dt, foeView.player, foeView.open);
     this.keepApart();
     this.stepShots(dt);
     if (this.wall.step(dt)) this.events.push({ type: "wall", what: "sink" });
@@ -618,6 +635,7 @@ export class Combat {
     const foeView = { player: player.position.clone(), open: false, water: options.water, strike: () => {} };
     for (const camp of this.camps) camp.step(dt, foeView);
     this.stepDuel(dt, foeView.player, false);
+    this.stepBull(dt, foeView.player, false);
     for (const shot of this.shots) shot.live = false;
     if (this.wipeTime < COMBAT.wipe.wait + COMBAT.wipe.dark) return;
     player.teleport(this.station.point, this.station.facing);
@@ -632,9 +650,9 @@ export class Combat {
     const here = this.stations.find(({ point }) => Math.hypot(position.x - point.x, position.z - point.z) < COMBAT.station.radius && Math.abs(position.y - point.y) < 2) ?? null;
     if (here && here !== this.visiting) { this.station = here; this.events.push({ type: "station", station: here }); }
     this.visiting = here;
-    if (here && !this.duel?.active && this.flasks < COMBAT.flask.most) { this.flasks = COMBAT.flask.most; this.events.push({ type: "flask", what: "filled" }); }
+    if (here && !this.fight && this.flasks < COMBAT.flask.most) { this.flasks = COMBAT.flask.most; this.events.push({ type: "flask", what: "filled" }); }
     // Đang đánh trùm thì trạm không chữa, không cấp bình: chạy ra hồi máu rồi quay vào là mất hết ý nghĩa trận đánh.
-    this.resting = here !== null && !this.duel?.active && roster.some(member => member.hp < member.maxHp);
+    this.resting = here !== null && !this.fight && roster.some(member => member.hp < member.maxHp);
     if (this.resting) this.party.heal(COMBAT.station.heal * dt, true);
   }
 
@@ -814,7 +832,7 @@ export class Combat {
       news: what => {
         if (what === "strike" && boss.move !== "wave" && wall.live && boss.reaches(wall.at, 0.8)) smashed = true;
         this.events.push({ type: "duel", what });
-        if (what === "wake") this.station = this.stations.find(({ id }) => id === "den") ?? this.station;
+        if (what === "wake") this.station = this.stations.find(({ id }) => id === duel.station) ?? this.station;
         if (what === "strike") this.events.push({ type: "shake", power: COMBAT.shake.boss });
         if (what === "break" || what === "down") {
           for (const shot of this.shots) shot.live = false;
@@ -830,10 +848,34 @@ export class Combat {
     }
   }
 
-  /** Người chơi và địch không đứng chồng lên nhau: địch nhường chỗ, còn pho tượng thì người chơi phải nhường. */
+  private stepBull(dt: number, player: THREE.Vector3, open: boolean) {
+    const { bull, wall } = this;
+    if (!bull) return;
+    const { boss } = bull;
+    bull.step(dt, {
+      player, open,
+      hurt: (damage, x, z, sure, from) => {
+        // Tường gốm cản được sóng bùn, còn cú húc thì tông vỡ tường rồi chạy tiếp.
+        if (from && wall.between(from, player)) return false;
+        return this.hurt(damage, x, z, { sure, by: boss });
+      },
+      news: what => {
+        this.events.push({ type: "bull", what });
+        if (what === "wake") this.station = this.stations.find(({ id }) => id === bull.station) ?? this.station;
+        if (what === "stomp" || what === "pillar") this.events.push({ type: "shake", power: COMBAT.shake.boss });
+        if (what === "break" || what === "down") this.events.push({ type: "shake", power: COMBAT.shake.reaction });
+        if (what === "down") this.options.onBullDown?.();
+        if (what === "down" || what === "reset") this.targeting.target = null;
+      },
+    });
+    if (boss.active && wall.live && wall.touches(boss.position, boss.spec.radius)) { this.events.push({ type: "wall", what: "break" }); wall.clear(); }
+  }
+
+  /** Người chơi và địch không đứng chồng lên nhau: địch nhường chỗ, còn trùm thì người chơi phải nhường. */
   private keepApart() {
-    const { position } = this.player, room = PLAYER.body.radius + 0.4, boss = this.duel?.boss;
-    if (boss?.alive) {
+    const { position } = this.player, room = PLAYER.body.radius + 0.4;
+    for (const { boss } of this.fights) {
+      if (!boss.solid) continue;
       const dx = position.x - boss.position.x, dz = position.z - boss.position.z, far = Math.hypot(dx, dz) || 0.01, space = PLAYER.body.radius + boss.spec.radius;
       if (far < space && position.y - boss.position.y < boss.spec.height) this.player.nudge((dx / far) * (space - far), (dz / far) * (space - far));
     }
@@ -853,7 +895,7 @@ export class Combat {
   private settle() {
     this.player.settle();
     for (const camp of this.camps) if (camp.near) camp.settle();
-    this.duel?.settle();
+    for (const fight of this.fights) fight.settle();
     this.arrows.settle();
     for (const shot of this.shots) shot.before.copy(shot.at);
   }

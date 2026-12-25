@@ -5,22 +5,18 @@ import { PLAYER } from "../data/player";
 import type { CollisionWorld } from "../world/Collision";
 import { Boss, type BossNews } from "./Boss";
 import { Camp } from "./Camp";
+import type { Fight, FightView } from "./Fight";
 
 /** Một vòng sóng chuông. wait: còn chừng này giây mới chạy. */
 export interface Wave { live: boolean; at: THREE.Vector3; radius: number; before: number; wait: number; spent: boolean }
 
 export type DuelNews = BossNews | "wave" | "summon" | "reset";
-export interface DuelView {
-  player: THREE.Vector3;
-  open: boolean;
-  /** Trả về true nếu người chơi thật sự mất máu. sure: né không tránh được. */
-  hurt(damage: number, x: number, z: number, sure: boolean): boolean;
-  news(what: DuelNews): void;
-}
+export type DuelView = FightView<DuelNews>;
 
 /** Trận trùm ở sân đền: pho tượng, sóng chuông, địch gọi ra, bắt đầu, đặt lại và kết thúc. */
-export class Duel {
+export class Duel implements Fight {
   readonly boss: Boss;
+  readonly station = "den";
   /** Địch gọi ra, là một trại bình thường nhưng nằm im tới khi được gọi. */
   readonly guards: Camp;
   readonly waves: Wave[] = Array.from({ length: 4 }, () => ({ live: false, at: new THREE.Vector3(), radius: 0, before: 0, wait: 0, spent: false }));

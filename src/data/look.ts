@@ -5,6 +5,8 @@ import { LOOK_OF_WORLD } from "./world";
 export const OUTLINE = {
   /** Độ dày ở gần, điểm ảnh. Mỏng dần từ from tới to rồi biến mất. */
   pixels: 2.4, from: 4, to: 75,
+  /** Xa hơn chừng này viền còn chưa tới 0,2 điểm ảnh: khối gộp khỏi gửi viền. */
+  reach: 62,
   /** Trần độ dày, mét, để vật sát camera không bị viền đậm. */
   maxWorld: 0.02,
   /** Màu viền là màu của chính vật, sẫm lại chừng này. */

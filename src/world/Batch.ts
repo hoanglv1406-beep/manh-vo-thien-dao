@@ -122,8 +122,8 @@ export class Batch {
       if (!lined.length) continue;
       yield;
       const outline = new THREE.Mesh(yield* mergeSlowly(lined, ["position", "color", "hull"]), buildingOutline);
-      // Cả khối đã xa hơn tầm có viền thì khỏi gửi lên GPU.
-      outline.userData.reach = OUTLINE.to;
+      // Cả khối đã xa hơn tầm thấy được viền thì khỏi gửi lên GPU.
+      outline.userData.reach = OUTLINE.reach;
       group.add(outline);
       yield;
     }

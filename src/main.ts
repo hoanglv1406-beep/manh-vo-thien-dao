@@ -9,6 +9,7 @@ import { loadModel } from "./core/models";
 import { createStage, STEP } from "./core/stage";
 import { CAMERA } from "./data/camera";
 import { BOSS } from "./data/boss";
+import { BULL } from "./data/bull";
 import { COMBAT, ELEMENT_COLORS } from "./data/combat";
 import { HEROES } from "./data/characters";
 import { FIELD_TEXT, TEXT } from "./data/strings";
@@ -17,6 +18,8 @@ import { SHADOW_AHEAD } from "./data/look";
 import { PLAYER } from "./data/player";
 import { FALL } from "./data/world";
 import { BossView } from "./enemies/BossView";
+import type { BullDuelNews } from "./enemies/BullDuel";
+import { BullView } from "./enemies/BullView";
 import type { Camp } from "./enemies/Camp";
 import { CampView } from "./enemies/CampView";
 import type { DuelNews } from "./enemies/Duel";
@@ -180,7 +183,7 @@ async function build() {
   });
   /** Đang chờ vùng mới sau màn mờ. */
   let travelling = false;
-  const combat = new Combat({ world, water, camps: [...CAMPS, ...FIELD_CAMPS], player: hero, ground, station: VILLAGE.station, stations: [...VILLAGE.stations, ...terraceStations, ...lab ? [lab.LAB_STATION] : []], boss: true, onBlow: blow => adventure.blow(blow), onSlain: foe => adventure.slain(foe), onBossDown: () => adventure.bossDown(), onRevive: () => camera.behind(hero.facing) });
+  const combat = new Combat({ world, water, camps: [...CAMPS, ...FIELD_CAMPS], player: hero, ground, station: VILLAGE.station, stations: [...VILLAGE.stations, ...terraceStations, ...lab ? [lab.LAB_STATION] : []], boss: true, bull: true, onBlow: blow => adventure.blow(blow), onSlain: foe => adventure.slain(foe), onBossDown: () => adventure.bossDown(), onBullDown: () => adventure.bullDown(), onRevive: () => camera.behind(hero.facing) });
   const growth = new Growth(progress), adventure = new Adventure({ world, ground, combat, progress, growth, water });
   const save = () => inLab || hud.saved(slot.write(captureGame(combat, progress, growth)));
   enter = async saved => {
@@ -201,9 +204,9 @@ async function build() {
   const vfx = new CombatVfx(combat, ground), camps = new Map<Camp, CampView>();
   const showCamp = (camp: Camp) => { const view = new CampView(camp); camps.set(camp, view); stage.scene.add(view.group); };
   const dropCamp = (camp: Camp) => { combat.removeCamp(camp); camps.get(camp)?.dispose(); camps.delete(camp); };
-  const relics = new AdventureView(adventure, progress, vfx), duel = combat.duel!, giant = new BossView(duel.boss);
+  const relics = new AdventureView(adventure, progress, vfx), duel = combat.duel!, giant = new BossView(duel.boss), buffalo = new BullView(combat.bull!);
   const ropeBridge = new RopeBridgeView(adventure.ropeBridge), fieldsView = new FieldsView(adventure, progress, vfx);
-  stage.scene.add(relics.group, fieldsView.group, giant.group, vfx.group, ropeBridge.group);
+  stage.scene.add(relics.group, fieldsView.group, giant.group, buffalo.group, vfx.group, ropeBridge.group);
   combat.camps.forEach(showCamp);
   // Cho nhân vật đứng hẳn xuống đất trước khung hình đầu tiên.
   const idle = { x: 0, y: 0, jumpHeld: false, takeJumpPress: () => false };
@@ -259,6 +262,23 @@ async function build() {
     if (what === "down") say(text.down, 5);
   };
 
+  /** Trận Trâu Bùn: nhắc dụ vào cột, nhảy sóng và cửa nước ở vài lần đầu. */
+  let luresSeen = 0, stompsSeen = 0;
+  const bullNews = (what: BullDuelNews) => {
+    const { boss, sluices } = combat.bull!, { say, sayNext } = combatHud, { bull: text, duel: { crack } } = TEXT;
+    if (what === "wake") { luresSeen = stompsSeen = 0; camera.shake(0.7); say(text.wake, 2.4); }
+    if (what === "windup" && boss.move === "charge" && luresSeen++ < 2) say(text.lure, 2.6);
+    if (what === "windup" && boss.move === "stomp" && stompsSeen++ < 2) say(text.jump, 1.8);
+    if (what === "crack") say(crack(Math.floor(boss.cracks), BULL.cracks), 1.8);
+    if (what === "pillar") { luresSeen = 9; say(text.pillar, 2.6); }
+    if (what === "stun" && boss.cracks >= BULL.cracks) say(text.stun, 2.6);
+    if (what === "second") { camera.shake(1); say(text.second(input.touch ? null : keyName(settings.value.controls.keys.interact[0])), 5); }
+    if (what === "open") say(text.open(sluices.every(({ left }) => left > 0)), 2.4);
+    if (what === "clog") say(text.clog, 2.2);
+    if (what === "reset") say(text.reset, 3.4);
+    if (what === "down") { camera.shake(0.8); say(text.down, 5); sayNext(text.ready, 5); }
+  };
+
   /** Đang nói chuyện thì không phím nào tới được nhân vật. */
   const quiet = { ...idle, held: () => false, takePress: () => false };
   /** Tới một chỗ ở vùng khác: tối màn hình, dựng xong mới đặt người. */
@@ -298,8 +318,9 @@ async function build() {
       if (event.type === "hit" && event.dull && !shellTold && (dulls += 1) >= 3) { shellTold = true; combatHud.say(FIELD_TEXT.shellHint, 4.5); }
       if (event.type === "shell") shellTold = true;
       // Đang đánh trùm thì chưa lưu: mở lại game là trận đặt lại từ đầu, đội và bình cũng như lúc trước trận.
-      if (event.type === "flask" && (event.what === "drunk" || event.what === "filled") && !duel.active) save();
+      if (event.type === "flask" && (event.what === "drunk" || event.what === "filled") && !combat.fight) save();
       if (event.type === "duel") duelNews(event.what);
+      if (event.type === "bull") bullNews(event.what);
       if (event.type === "shake") camera.shake(event.power);
       if (event.type === "blink") camera.slide(event.from, event.to);
       if (event.type === "beat" || event.type === "hit" || event.type === "hurt" || event.type === "blocked") armed = COMBAT_READY;
@@ -329,12 +350,13 @@ async function build() {
       if (event.type === "gateShut") combatHud.say(TEXT.gateMissing(event.missing), 2.6);
       if (event.type === "gate") { combatHud.say(TEXT.gateOpened, 3.6); camera.shake(0.8); }
       if (event.type === "shard") combatHud.say(TEXT.shardTaken, 5);
+      if (event.type === "shard2") combatHud.say(TEXT.shard2Taken, 5);
       if (event.type === "ropeBridge") combatHud.sayNext(TEXT.ropeBridge, 5);
       // Sân làng là chỗ bắt đầu, khỏi báo.
       if (event.type === "area" && progress.areas.size > 1) combatHud.sayNext(TEXT.newArea(event.name), 1.8);
-      if ((event.type === "area" || event.type === "stationFound") && !duel.active) save();
+      if ((event.type === "area" || event.type === "stationFound") && !combat.fight) save();
       if (event.type === "level") combatHud.sayNext(TEXT.levelUp(event.level), 3);
-      if (["chest", "solved", "met", "level", "cleared", "gate", "bossDown", "shard", "damFixed", "flock"].includes(event.type)) save();
+      if (["chest", "solved", "met", "level", "cleared", "gate", "bossDown", "shard", "bullDown", "shard2", "damFixed", "flock"].includes(event.type)) save();
     }
     const { fighter, party } = combat, { move } = fighter;
     armed = fighter.action || combat.fighting ? COMBAT_READY : Math.max(0, armed - live);
@@ -365,7 +387,9 @@ async function build() {
     stage.camera.getWorldDirection(sight.way);
     for (const camp of camps.values()) camp.update(moving, alpha, feet);
     giant.update(moving, alpha, feet);
-    const home = regions.stateOf("lang") === "here";
+    buffalo.update(moving, alpha, feet, stage.camera.position);
+    // Ở ruộng thì làng chỉ còn hình nhìn từ xa, rương và cầu đá của làng cũng nghỉ theo.
+    const home = regions.detailed("lang");
     relics.group.visible = home;
     if (home) relics.update(live, feet, stage.camera.position);
     fieldsView.group.visible = regions.detailed("ruong-bac-thang");
@@ -404,7 +428,7 @@ async function build() {
 
   if (lab) begin(false);
   // Cửa hậu cho kiểm thử tự động. Bản build không có.
-  if (import.meta.env.DEV) Object.assign(window, { game: { bench, stage, player: hero, camera, world, regions, travel, settings, input, mixer, combat, adventure, relics, progress, growth, save, slot, vfx, cast, camps, THREE } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { buffalo, bench, stage, player: hero, camera, world, regions, travel, settings, input, mixer, combat, adventure, relics, progress, growth, save, slot, vfx, cast, camps, THREE } });
 }
 
 build().catch(error => {

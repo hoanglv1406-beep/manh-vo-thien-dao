@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { seeded } from "../../core/random";
+import { SLUICE } from "../../data/bull";
 import { ARENA, STEPS, SUMMIT, TERRACE_HOUSES, TIERS, WATCHTOWER, WATCHTOWERS, WHEEL, WHEELS } from "../../data/terraces";
 import { COLORS } from "../../data/world";
 import { paint, type Batch } from "../Batch";
@@ -123,6 +124,11 @@ function addArenaRim(batch: Batch) {
   }
 }
 
+/** Khối va chạm của hai cửa nước quanh đầm. Phần nhìn thấy nằm trong BullView vì bánh xe quay được. */
+function addSluices(batch: Batch) {
+  for (const angle of SLUICE.angles) { const { x, z } = spot(angle, SLUICE.out); batch.at(x, tierY(6) + lip, z, outward(angle) + Math.PI, () => batch.ghostBox(2, 2.5, 0.7, 0, 1.2, -0.2, THIN)); }
+}
+
 export function addTerraceBuildings(batch: Batch) {
   const hooks: Hook[] = [];
   steps.forEach(({ angle, x, z, y }, i) => batch.at(x, y - rise, z, outward(angle), () => addStoneSteps(batch, 40 + i)));
@@ -134,6 +140,7 @@ export function addTerraceBuildings(batch: Batch) {
   addHamlet(batch);
   addDamEnds(batch);
   addArenaRim(batch);
+  addSluices(batch);
   // Giá đỡ guồng: hai chạc gỗ hai bên trục
   for (const { angle, out } of WHEELS) {
     const { x, z } = spot(angle, out), y = terraceGround(x, z);

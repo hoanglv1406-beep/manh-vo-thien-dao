@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Blow, Combat } from "../combat/Combat";
+import { SLUICE } from "../data/bull";
 import { CHEST, CHESTS, LAMPS, NEED_REACH, PINWHEELS, PUZZLE_NEEDS, REWARDS, type ChestKind, type ChestSpec, type PuzzleId } from "../data/adventure";
 import type { HeroId } from "../data/characters";
 import { ACTIONS, type Action } from "../data/controls";
@@ -40,6 +41,9 @@ export type AdventureEvent =
   /** Vừa hạ trùm: mảnh lõi hiện ra giữa sân. */
   | { type: "bossDown" }
   | { type: "shard"; at: THREE.Vector3 }
+  /** Trâu Bùn vừa tỉnh, và vừa nhận mảnh lõi thứ hai. */
+  | { type: "bullDown" }
+  | { type: "shard2"; at: THREE.Vector3 }
   /** Cầu dây sang Ruộng Bậc Thang bắt đầu trải ra. */
   | { type: "ropeBridge" }
   /** Lần đầu bước vào một khu có tên, và lần đầu ghé một trạm. */
@@ -47,7 +51,7 @@ export type AdventureEvent =
   | { type: "stationFound" }
   | FieldEvent;
 
-export type PromptKind = "chest" | "pinwheel" | "gate" | "gateShut" | "shard" | "crank" | "stone" | "timber" | "dam" | "damShut" | "ducks" | NpcId;
+export type PromptKind = "chest" | "pinwheel" | "gate" | "gateShut" | "shard" | "crank" | "stone" | "timber" | "dam" | "damShut" | "ducks" | "sluice" | "shard2" | NpcId;
 /** Việc làm được ngay tại chỗ đứng khi bấm phím Tương tác. label: lời nhắc riêng, thay cho lời chung của loại đó. */
 export interface Prompt { kind: PromptKind; at: THREE.Vector3; use: () => void; label?: string }
 
@@ -99,10 +103,16 @@ export class Adventure {
   }
 
   /** Đang đánh trùm: mục tiêu ở ngay trước mặt, không cần dấu chỉ. */
-  get fighting() { return this.options.combat.duel?.active ?? false; }
+  get fighting() { return this.options.combat.fight !== null; }
 
   /** Độ cao chân đèn đá tại (x, z). */
   lampHeight(x: number, z: number) { return this.options.ground(x, z); }
+
+  /** Trâu đã nằm xuống bên đầm thì mảnh lõi mới hiện ra. */
+  get shard2Ready() {
+    const { progress: { flags }, combat: { bull } } = this.options;
+    return flags.has("bullDown") && !flags.has("shard2Taken") && (!bull || bull.boss.state === "calm");
+  }
 
   drain(): AdventureEvent[] {
     const { events } = this;
@@ -115,6 +125,7 @@ export class Adventure {
     const { puzzles, flags } = this.options.progress;
     if (flags.has("gateOpen")) this.gate.finish();
     if (flags.has("bossDown")) this.options.combat.duel?.finish();
+    if (flags.has("bullDown")) this.options.combat.bull?.finish();
     this.ropeBridge.set(flags.has("shardTaken"));
     this.fields.restore();
     if (puzzles.has("chong-chong")) this.pinwheels.finish();
@@ -136,6 +147,13 @@ export class Adventure {
   bossDown() {
     this.options.progress.flags.add("bossDown");
     this.events.push({ type: "bossDown" });
+    this.applyRewards();
+  }
+
+  /** Nối vào Combat: Trâu Bùn vừa được thanh tẩy. */
+  bullDown() {
+    this.options.progress.flags.add("bullDown");
+    this.events.push({ type: "bullDown" });
     this.applyRewards();
   }
 
@@ -217,6 +235,8 @@ export class Adventure {
     }
     fields.offer(offer);
     if (questStep(progress) === "shard") offer("shard", this.shardAt, 2.2, () => this.takeShard());
+    if (this.shard2Ready) offer("shard2", fields.shardAt, 2.2, () => { progress.flags.add("shard2Taken"); this.events.push({ type: "shard2", at: fields.shardAt }); });
+    combat.bull?.sluices.forEach(({ at }, index) => { if (combat.bull!.canOpen(index)) offer("sluice", at, SLUICE.reach, () => combat.bull!.open(index)); });
     return found;
   }
 

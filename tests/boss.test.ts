@@ -247,6 +247,33 @@ describe("bắt đầu, thua, thắng", () => {
     expect(made.news()).toContain("reset");
   });
 
+  test("bị đánh văng ra khỏi sân không tính là bỏ chạy: đủ giờ chạy vào thì trận đấu còn nguyên", () => {
+    const made = duel(), { boss, fight } = made;
+    made.wake();
+    boss.hit(3000, 0, 1, 0);
+    const hp = boss.hp, edge = center.z + DUEL.leave - 0.3;
+    made.force("slam", [center.x, edge - 4]);
+    boss.ahead = 4;
+    boss.time = boss.windup - 0.05;
+    made.stand(center.x, edge);
+    made.play(0.5);
+    expect(made.lost()).toBeGreaterThan(0);
+    // Ngoài sân nhưng trùm còn với tới: trận vẫn tiếp tục, dù trùm nghỉ lâu tới đâu.
+    Object.assign(boss, { state: "recover", time: -30 });
+    boss.position.z = center.z + DUEL.roam;
+    made.stand(center.x, center.z + DUEL.leave + 0.6);
+    made.play(8);
+    expect([boss.active, boss.hp]).toEqual([true, hp]);
+    // Văng ra ngoài tầm với: còn đủ giờ chạy vào.
+    fight["struck"] = DUEL.pushed;
+    boss.position.z = center.z;
+    made.play(DUEL.pushed + DUEL.wait - 0.8);
+    expect([boss.active, boss.hp]).toEqual([true, hp]);
+    // Đứng luôn ngoài đó thì vẫn đặt lại.
+    made.play(1);
+    expect([boss.state, boss.hp, fight.boss.second]).toEqual(["asleep", BOSS.hp, false]);
+  });
+
   test("thắng: nhiệm vụ sang bước nhận mảnh, địch gọi ra tan, nạp lại thì trùm không sống lại", () => {
     const made = duel(), { boss, combat, fight, progress, seen } = made;
     made.wake();

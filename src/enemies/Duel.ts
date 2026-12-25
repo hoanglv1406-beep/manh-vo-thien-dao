@@ -26,6 +26,8 @@ export class Duel {
   readonly waves: Wave[] = Array.from({ length: 4 }, () => ({ live: false, at: new THREE.Vector3(), radius: 0, before: 0, wait: 0, spent: false }));
   beaten = false;
   private away = 0;
+  /** Còn chừng này giây được coi là vừa bị đánh văng. */
+  private struck = 0;
   private call = 0;
 
   constructor(world: CollisionWorld, ground: (x: number, z: number) => number, seed = 31) {
@@ -49,8 +51,17 @@ export class Duel {
     for (const wave of this.waves) wave.before = wave.radius;
   }
 
-  step(dt: number, view: DuelView) {
-    const { boss, guards } = this, { player } = view;
+  step(dt: number, outer: DuelView) {
+    const { boss, guards } = this, { player } = outer;
+    const view: DuelView = {
+      ...outer,
+      hurt: (...blow) => {
+        const landed = outer.hurt(...blow);
+        if (landed) this.struck = DUEL.pushed;
+        return landed;
+      },
+    };
+    this.struck = Math.max(0, this.struck - dt);
     const news = (what: BossNews) => {
       view.news(what);
       if (what === "strike") this.strike(view);
@@ -72,7 +83,9 @@ export class Duel {
         view.news("summon");
       }
     }
-    this.away = Math.hypot(player.x - DUEL.center.x, player.z - DUEL.center.z) > DUEL.leave || player.y < DUEL.floor - 3 ? this.away + dt : 0;
+    const far = (spot: { x: number; z: number }) => Math.hypot(player.x - spot.x, player.z - spot.z);
+    const fled = (far(DUEL.center) > DUEL.leave && far(boss.position) > DUEL.clear) || player.y < DUEL.floor - 3;
+    this.away = !fled ? 0 : this.struck > 0 ? this.away : this.away + dt;
     if (this.away > DUEL.wait && view.open) { this.reset(); view.news("reset"); }
   }
 
@@ -112,6 +125,6 @@ export class Duel {
   private clear() {
     this.stopWaves();
     this.guards.reset();
-    this.away = this.call = 0;
+    this.away = this.call = this.struck = 0;
   }
 }

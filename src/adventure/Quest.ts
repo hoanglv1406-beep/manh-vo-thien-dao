@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CHESTS, LAMPS, MIST_BRIDGE, PINWHEELS, PUZZLES, type PuzzleId } from "../data/adventure";
+import { CHESTS, LAMPS, MIST_BRIDGE, MIST_ISLE, PINWHEELS, PUZZLES, type PuzzleId } from "../data/adventure";
 import { ALL_CHESTS, CHEST_LINES, ELDER_LINES, GATE, HINT_LINES, NOTHING_LEFT, NPCS, TEMPLE, TEMPLE_ISLE, type NpcId, type StepId } from "../data/quest";
 import type { Progress } from "./Progress";
 
@@ -16,13 +16,14 @@ export const sealsLeft = ({ puzzles }: Progress) => PUZZLES.filter(id => !puzzle
 
 const PUZZLE_SPOTS: Record<PuzzleId, { x: number; z: number }> = { "chong-chong": PINWHEELS.posts[1], "thap-den": LAMPS.stele, "cau-suong": MIST_BRIDGE.basin };
 
-/** Chỗ dấu chỉ hướng trỏ tới. null khi không còn gì phải tìm. */
-export function questTarget(progress: Progress, from: { x: number; z: number }, ground: (x: number, z: number) => number, out = new THREE.Vector3()): THREE.Vector3 | null {
+/** Chỗ dấu chỉ hướng trỏ tới. null khi không còn gì phải tìm. bridgeUp: cầu sương đang hiện, nên việc tiếp theo là đi qua nó. */
+export function questTarget(progress: Progress, from: { x: number; z: number }, ground: (x: number, z: number) => number, out = new THREE.Vector3(), bridgeUp = false): THREE.Vector3 | null {
   const step = questStep(progress), on = ({ x, z }: { x: number; z: number }) => out.set(x, ground(x, z), z);
   if (step === "meet") return on(NPCS[0]);
   if (step === "gate") return out.set(GATE.x, GATE.y, GATE.z);
   if (step === "boss" || step === "shard") return out.set(TEMPLE.court.x, TEMPLE_ISLE.y + TEMPLE.court.lift, TEMPLE.court.z);
   if (step === "done") return null;
+  if (bridgeUp && !progress.puzzles.has("cau-suong")) return on(MIST_ISLE);
   // Câu đố chưa giải gần nhất
   const spots = PUZZLES.filter(id => !progress.puzzles.has(id)).map(id => PUZZLE_SPOTS[id]), far = (spot: { x: number; z: number }) => Math.hypot(spot.x - from.x, spot.z - from.z);
   return on(spots.reduce((best, spot) => (far(spot) < far(best) ? spot : best)));

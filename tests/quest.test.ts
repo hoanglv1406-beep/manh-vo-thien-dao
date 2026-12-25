@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { describe, expect, test } from "vitest";
 import { Progress } from "../src/adventure/Progress";
 import { linesOf, questStep, questTarget } from "../src/adventure/Quest";
-import { CHESTS, PUZZLES } from "../src/data/adventure";
+import { CHESTS, MIST_BRIDGE, MIST_ISLE, PUZZLES } from "../src/data/adventure";
 import { ELDER_LINES, GATE, NPCS, SEALS, TEMPLE, TEMPLE_ISLE } from "../src/data/quest";
 import { captureGame, restoreProgress } from "../src/save/session";
 import { cleanSave } from "../src/save/save";
@@ -209,5 +209,14 @@ describe("dấu chỉ hướng", () => {
     for (const id of PUZZLES) progress.puzzles.add(id);
     for (const flag of ["gateOpen", "bossDown", "shardTaken"] as const) progress.flags.add(flag);
     expect(questTarget(progress, { x: 0, z: 0 }, ground)).toBeNull();
+  });
+
+  test("cầu sương đang hiện thì dấu chỉ trỏ sang đảo bên kia, không trỏ ngược về chậu đá", () => {
+    const progress = new Progress(), from = { x: -40, z: -3 };
+    progress.flags.add("metElder");
+    expect(questTarget(progress, from, ground)!.x).toBe(MIST_BRIDGE.basin.x);
+    expect(questTarget(progress, from, ground, undefined, true)!.x).toBe(MIST_ISLE.x);
+    progress.puzzles.add("cau-suong");
+    expect(questTarget(progress, from, ground, undefined, true)!.x).toBeGreaterThan(0);
   });
 });

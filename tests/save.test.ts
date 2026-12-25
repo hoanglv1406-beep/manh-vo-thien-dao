@@ -126,3 +126,14 @@ test("mỗi lượt ghé trạm chỉ báo một lần; đi ra rồi vào lại 
   wait(1);
   expect(visits()).toBe(1);
 });
+
+test("mở rồi lưu nhiều lần liền: chỗ đứng không cao dần lên, hướng nhìn luôn trong một vòng", () => {
+  const { player, combat, progress } = game([12, 1.2, 9]);
+  player.facing += 40 * Math.PI;
+  const first = captureGame(combat, progress);
+  expect(Math.abs(first.place!.facing)).toBeLessThanOrEqual(Math.PI + 0.001);
+  expect(Math.sin(first.place!.facing)).toBeCloseTo(Math.sin(player.facing), 2);
+  let save = first;
+  for (let i = 0; i < 20; i += 1) { restoreParty(save, combat, village.world); save = captureGame(combat, progress); }
+  expect(Math.abs(save.place!.y - first.place!.y)).toBeLessThan(0.05);
+});

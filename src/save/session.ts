@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { QUEST_FLAGS, type Progress } from "../adventure/Progress";
 import type { Combat } from "../combat/Combat";
+import { angleDelta } from "../core/random";
 import { COMBAT } from "../data/combat";
 import type { CollisionWorld } from "../world/Collision";
 import { SAVE_VERSION, type SaveData } from "./save";
@@ -12,7 +13,7 @@ export function captureGame(combat: Combat, progress: Progress, savedAt = Date.n
   const { player, party } = combat, { point, facing } = player.restingPlace, round = (value: number) => Math.round(value * 1000) / 1000;
   return {
     version: SAVE_VERSION, savedAt, station: combat.station.id ?? "", active: party.active.spec.id,
-    place: { x: round(point.x), y: round(point.y), z: round(point.z), facing: round(facing) },
+    place: { x: round(point.x), y: round(point.y), z: round(point.z), facing: round(angleDelta(0, facing)) }, // Góc lúc chơi cộng dồn qua từng vòng xoay, chỉ ghi phần trong một vòng.
     members: Object.fromEntries(party.members.map(({ spec, hp, energy }) => [spec.id, { hp: round(hp), energy: round(energy) }])),
     chests: [...progress.chests], puzzles: [...progress.puzzles],
     quest: Object.fromEntries(QUEST_FLAGS.map(flag => [flag, progress.flags.has(flag)])) as SaveData["quest"],
@@ -41,8 +42,9 @@ export function restoreParty(save: SaveData, combat: Combat, world: CollisionWor
   party.index = wanted >= 0 && party.members[wanted].hp > 0 ? wanted : party.members.findIndex(({ hp }) => hp > 0);
   combat.fighter.reset(party.active.spec);
 
-  const { place } = save, { station } = combat;
-  if (place && world.solidRay(new THREE.Vector3(place.x, place.y + 0.6, place.z), DOWN, 3) >= 0) player.teleport(new THREE.Vector3(place.x, place.y + 0.03, place.z), place.facing);
+  const { place } = save, { station } = combat, above = place ? world.solidRay(new THREE.Vector3(place.x, place.y + 0.6, place.z), DOWN, 3) : -1;
+  // Tính từ mặt đất chứ không từ độ cao đã lưu: lưu ngay sau khi nạp mà cộng thêm mãi thì mỗi lần mở game lại cao lên một chút.
+  if (place && above >= 0) player.teleport(new THREE.Vector3(place.x, place.y + 0.6 - above + 0.03, place.z), place.facing);
   else player.teleport(station.point, station.facing);
   player.stamina.refill();
 }

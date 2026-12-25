@@ -8,7 +8,7 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 | Lệnh | Việc |
 | --- | --- |
 | `npm run dev` | Chạy bản phát triển |
-| `npm test` | 157 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu, lưu game, khám phá, nhiệm vụ, trùm (Vitest, không cần trình duyệt, 5–20 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
+| `npm test` | 160 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu, lưu game, khám phá, nhiệm vụ, trùm (Vitest, không cần trình duyệt, 5–20 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
 | `npm run typecheck` | Kiểm kiểu |
 | `npm run build`, `npm run preview` | Đóng gói vào `dist/` và chạy thử bản đóng gói |
 
@@ -88,6 +88,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Cài đặt của người chơi chỉ nằm trong `settings`: đọc `settings.value` mỗi khung, hoặc `settings.watch` khi cần làm gì đó lúc đổi. Không chép ra chỗ khác, không tự gọi localStorage. Thêm mục mới: kiểu + mặc định + `RANGES` trong `settings.ts`, một dòng trong `SettingsMenu.ts`, chữ trong `SETTINGS_TEXT`.
 - Bản lưu: đổi cấu trúc thì tăng `SAVE_VERSION`, thêm một hàm vào `MIGRATIONS`, thêm file mẫu mới vào `tests/saves`. Không sửa hàm cũ và file mẫu cũ. Ghi bằng id chữ; id đã phát hành thì không đổi.
 - Lưu chỉ gọi từ `main.ts` khi có sự kiện (ghé trạm, mở rương...). Luật chơi không tự ghi localStorage.
+- `facing` lúc chơi cộng dồn qua từng vòng xoay (tới hàng chục radian): ghi ra ngoài thì gói lại bằng `angleDelta(0, góc)`. Đặt người chơi vào chỗ đã lưu thì tính độ cao từ mặt đất dò được, không cộng thêm vào số đã lưu.
 - Bản lưu chỉ áp vào thế giới khi bấm Chơi tiếp, nên Chơi mới không phải dọn gì.
 - Chỉnh trong lúc tạm dừng phải thấy ngay, nên camera và hình ảnh vẫn chạy khi dừng; chỉ `onStep` ngừng. Giá trị cần cho shader đi qua uniform trong `viewInfo`, không ghi cứng vào GLSL.
 - Chuyển động chuột và vuốt là quãng đường, không nhân với `dt`. Chỉ cần gạt tay cầm và phần đuổi theo của độ mượt mới nhân.
@@ -118,6 +119,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Trùm: `armor` là phần sát thương lọt qua, 0 là lúc này không đánh được. Máu dừng đúng ở nửa để không nhảy cóc giai đoạn 2. Mỗi vụ Nổ Hơi (`crack` trong bảng phản ứng) thêm một vết nứt, đủ 3 thì choáng.
 - Sóng chuông gọi `hurt(..., sure = true)`: đang né vẫn trúng, chỉ độ cao bàn chân mới tránh được. Đừng cho đòn khác dùng cờ này.
 - Địch trùm gọi ra nằm trong `GUARDS` (`data/boss.ts`), là một `Camp` có `onCall`: nằm im tới khi `summon`, `reset` thì biến mất.
+- Trận trùm chỉ đặt lại khi người chơi ra khỏi sân (`DUEL.leave`) và cả khỏi tầm với của trùm (`DUEL.clear`) quá `wait` giây; vừa trúng đòn thì `pushed` giây sau mới tính. Bị đánh văng không phải là bỏ chạy.
 - Combat chỉ có trận trùm khi nhận `boss: true`; test cũ không bật nên chạy như trước. Hạ trùm đi qua `onBossDown` → `Adventure.bossDown` → `Progress`, rồi `main.ts` lưu.
 - `tests/boss.test.ts` có người chơi máy đo độ khó. Đổi chỉ số trùm thì chạy `BOT=1 npm test -- boss --silent=false` để xem thời gian trận, máu mất, số lần choáng.
 - Địch mới: thêm vào `FOES`, hàm dựng trong `FoeModel.ts`, tư thế trong `CampView.ts`. Mỗi con không quá 1.200 tam giác, vì viền và bóng nhân lên ba.
@@ -152,7 +154,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 | 1. Làng diều: chạy, nhảy, leo, lượn, thể lực, camera | Xong (2026-12-24): test tự động đạt, đã thử hết tiêu chí trong Chrome thật bằng phím giả lập. Đã nâng hình ảnh, ảnh trước và sau ở [docs](docs/so-sanh-hinh-anh-buoc-1.jpg). Chờ người dùng cảm nhận độ mượt |
 | Menu Cài đặt (ngoài lộ trình) | Xong (2026-12-24): Điều khiển, Hình ảnh, Âm thanh; tự lưu; đã thử từng mục, tải lại trang, khung điện thoại đứng và ngang |
 | 2. Chiến đấu, Nhiên và Mộc, đổi nhân vật, Nổ Hơi, 2 loại địch | Xong (2026-12-25): test đạt, đã thử hết tiêu chí trong Chrome bằng phím, chuột và cảm ứng giả lập, cả bản đóng gói. Chờ người dùng thử lực đòn, độ khó, độ dễ đọc của báo hiệu |
-| 3. Trùm, rương, câu đố, lưu game | Xong cả 4 phần (2026-12-25): 3.1 lưu game, 3.2 rương và ba câu đố, 3.3 dân làng, nhiệm vụ, đảo đền, 3.4 trùm. Test đạt, đã chơi trọn chuỗi bằng phím giả lập trên bản đóng gói, tải lại ở từng mốc lưu; đã đi lại bước 1, 2, Cài đặt, khung điện thoại. Chờ người dùng thử độ khó trùm, độ dễ hiểu của gợi ý, điện thoại thật |
+| 3. Trùm, rương, câu đố, lưu game | Xong cả 4 phần (2026-12-25): 3.1 lưu game, 3.2 rương và ba câu đố, 3.3 dân làng, nhiệm vụ, đảo đền, 3.4 trùm. Test đạt, đã chơi trọn chuỗi bằng phím giả lập trên bản đóng gói, tải lại ở từng mốc lưu; đã chơi trọn một mạch từ Chơi mới trong Chrome thật (đi bộ hết đường, tải lại 4 lần, thua rồi đánh lại, hạ trùm); đã đi lại bước 1, 2, Cài đặt, khung điện thoại. Chờ người dùng thử độ khó trùm, độ dễ hiểu của gợi ý, điện thoại thật |
 | 4. Nhân vật, phản ứng, vùng còn lại | Chưa làm |
 | 5. Âm thanh, hiệu ứng, cân bằng, tối ưu | Chưa làm |
 
@@ -172,4 +174,4 @@ Còn nợ từ bước 2:
 Còn nợ từ bước 3:
 - Trận trùm ở 1920×889 (Intel UHD), giai đoạn 2 đủ địch, sóng đôi, đang ra đòn: 57–95 lệnh vẽ, 178.000–295.000 tam giác, 5,8–6,6 ms GPU, 85–93 FPS. Góc sát trần nhất là góc tây sân đền nhìn về làng (95 lệnh vẽ).
 - Đo luân phiên với bản cuối bước 2 ở 3 góc: GPU 6,4–7,3 ms so với 6,6–7,4, 81–91 FPS so với 78–93, khung chậm hơn 60 FPS 0–4,9% so với 0–5,8%. Không chậm đi.
-- Độ dài trận: người chơi máy thắng trong 91–129 giây. Chờ người dùng đánh thử rồi mới chỉnh máu trùm.
+- Độ dài trận: người chơi máy thắng trong 91–129 giây, kể cả trong Chrome thật. Chờ người dùng đánh thử rồi mới chỉnh máu trùm.

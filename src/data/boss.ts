@@ -58,8 +58,13 @@ export const DUEL = {
   center: TEMPLE.court,
   /** Trùm không ra quá chừng này mét tính từ tâm sân. */
   roam: 9.6,
-  /** Người chơi ra khỏi sân quá chừng này mét, quá wait giây, thì trận đánh đặt lại. Trạm trước đền nằm ngoài khoảng này. */
-  leave: 14.5, wait: 1.5,
+  /**
+   * Cách tâm sân quá leave và cách trùm quá clear mét, quá wait giây, thì trận đánh đặt lại. Trạm trước đền nằm ngoài khoảng này.
+   * clear nhỉnh hơn tầm đập tay xa nhất: trùm còn với tới thì chưa phải là bỏ chạy.
+   */
+  leave: 14.5, clear: SLAM.farthest + SLAM.reach + 0.5, wait: 1.5,
+  /** Vừa trúng đòn thì chừng này giây sau mới bắt đầu tính wait: bị đánh văng ra khỏi sân không phải là bỏ chạy. */
+  pushed: 2.5,
 };
 
 /** Địch nhỏ trùm gọi ra ở giai đoạn 2. Không nằm trong CAMPS vì chúng chỉ có mặt trong trận. */

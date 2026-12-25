@@ -75,7 +75,7 @@ export function createQuestHud(layer: HTMLElement, input: GameInput, adventure: 
         }
       }
 
-      const target = speech ? null : questTarget(progress, feet, ground, at), far = target ? target.distanceTo(feet) : 0, show = target !== null && far > ARRIVED;
+      const target = speech || adventure.fighting ? null : questTarget(progress, feet, ground, at), far = target ? target.distanceTo(feet) : 0, show = target !== null && far > ARRIVED;
       if (show !== marked) { marked = show; marker.classList.toggle("on", show); }
       if (!show) return;
       at.y += 2.6;

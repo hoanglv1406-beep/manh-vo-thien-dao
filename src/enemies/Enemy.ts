@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Capsule } from "three/addons/math/Capsule.js";
 import { Marks } from "../combat/Elements";
+import type { HitOptions, Target } from "../combat/Target";
 import { angleDelta, smooth } from "../core/random";
 import { FOE_RULES as RULES, FOES, type FoeKind, type FoeSpec } from "../data/enemies";
 import type { CollisionWorld, Contacts } from "../world/Collision";
@@ -22,7 +23,7 @@ const probe = new THREE.Vector3(), shift = new THREE.Vector3();
 const contacts: Contacts = { walkable: false, wall: false };
 
 /** Một con địch: luật di chuyển và ra đòn. Không đụng tới hình ảnh. */
-export class Enemy {
+export class Enemy implements Target {
   readonly spec: FoeSpec;
   readonly position = new THREE.Vector3();
   readonly velocity = new THREE.Vector3();
@@ -61,6 +62,7 @@ export class Enemy {
   }
 
   get alive() { return this.state !== "dying" && this.state !== "dead"; }
+  get airborne() { return this.state === "tossed"; }
   get awake() { return this.alive && this.state !== "idle" && this.state !== "home"; }
   /** Hướng đòn đã chốt: né lúc này thì đòn không đuổi theo nữa. */
   get aimLocked() { return this.state === "windup" && this.time >= this.spec.windup - this.spec.lockAim; }
@@ -77,6 +79,17 @@ export class Enemy {
     this.enter("idle");
   }
 
+  /** Hiện ra ở chỗ mới và lao vào đánh ngay. Chỗ này thành nhà của nó. */
+  appear(at: THREE.Vector3) {
+    this.home.copy(at);
+    this.reset();
+    this.enter("alert");
+  }
+  /** Tan đi. now: biến mất luôn, không có đoạn ngã xuống. */
+  vanish(now = false) {
+    if (now) { this.reset(); this.hp = 0; this.enter("dead"); } else if (this.alive) { this.hp = 0; this.enter("dying"); }
+  }
+
   renderPosition(alpha: number, target: THREE.Vector3) { return target.lerpVectors(this.before, this.position, alpha); }
   renderFacing(alpha: number) { return this.beforeFacing + angleDelta(this.beforeFacing, this.facing) * alpha; }
   settle() { this.before.copy(this.position); this.beforeFacing = this.facing; }
@@ -84,7 +97,7 @@ export class Enemy {
   wake() { if (this.state === "idle" || this.state === "home") this.enter("alert"); }
 
   /** Trúng đòn. (x, z) là hướng đẩy, dài 1. Trả về true nếu con này vừa chết. */
-  hit(damage: number, x: number, z: number, push: number, { lift = 0, stagger = false, stun = 0, quiet = false } = {}): boolean {
+  hit(damage: number, x: number, z: number, push: number, { lift = 0, stagger = false, stun = 0, quiet = false }: HitOptions = {}): boolean {
     if (!this.alive) return false;
     this.hp = Math.max(0, this.hp - damage);
     this.wake();

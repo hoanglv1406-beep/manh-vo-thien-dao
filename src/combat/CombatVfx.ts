@@ -3,10 +3,15 @@ import type { HeroId } from "../data/characters";
 import { ELEMENT_COLORS } from "../data/combat";
 import type { Combat, CombatEvent } from "./Combat";
 import type { ActionName } from "./Fighter";
-import { DECAL, Decals, Puffs, Slashes, vfxTime } from "./vfxPools";
+import { BOSS, SLAM, SWEEP, WAVE } from "../data/boss";
+import type { DuelNews } from "../enemies/Duel";
+import { DECAL, Decals, Puffs, Slashes, vfxTime, WaveWalls } from "./vfxPools";
 
 const WARN = "#ff4326", WARN_HOT = "#ff8a2a", STEAM = "#ffffff";
 const EMBERS = ["#ff7a35", "#ffb347", "#ffd98a", "#e8452a"], MISTS = ["#f4fbff", "#cfeaff", "#a9dcff"], ASH = ["#5b4b4d", "#3d3234", "#7a6664"];
+const BELL = "#ffb347", SHARDS = ["#8fb9a8", "#b4d3c4", "#5f8a7c"], CLAYS = ["#9c5138", "#74382a", "#c9a98a"];
+/** Hình quạt khép kín thành hình tròn. */
+const FULL = 4;
 const TWO_PI = Math.PI * 2;
 const rand = (low: number, high: number) => low + Math.random() * (high - low);
 const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
@@ -21,6 +26,7 @@ export class CombatVfx {
   readonly puffs = new Puffs(260);
   private readonly decals: Decals;
   private readonly balls: THREE.InstancedMesh;
+  private readonly walls = new WaveWalls(4);
   private rings: Ring[] = [];
   private readonly at = new THREE.Vector3();
   private readonly spot = new THREE.Vector3();
@@ -33,7 +39,7 @@ export class CombatVfx {
     this.balls.frustumCulled = false;
     this.balls.name = "cầu tro";
     this.group.name = "hiệu ứng chiến đấu";
-    this.group.add(this.slashes.mesh, this.puffs.mesh, this.decals.mesh, this.balls);
+    this.group.add(this.slashes.mesh, this.puffs.mesh, this.decals.mesh, this.balls, this.walls.mesh);
   }
 
   /** feet: chỗ vẽ người chơi trong khung hình này. dt = 0 khi tạm dừng. */
@@ -68,6 +74,7 @@ export class CombatVfx {
         if (combat.targeting.target === foe) decals.add(DECAL.target, foe.renderPosition(alpha, at), 0, 0.95, 0.95, "#fff3c9");
       }
     }
+    this.drawDuel(alpha, ticks);
     this.rings = this.rings.filter(ring => now - ring.born < ring.life);
     for (const ring of this.rings) decals.add(DECAL.ring, ring.at, 0, ring.radius, ring.radius, ring.color, { share: 1 - (1 - (now - ring.born) / ring.life) ** 2 });
     decals.end();
@@ -105,6 +112,7 @@ export class CombatVfx {
           this.slashes.add(this.at, event.foe.facing, { outer: event.foe.spec.arc.reach, inner: 1.2, half: event.foe.spec.arc.angle / 2, color: "#ff6a3a", roll: 0.12, life: 0.24 });
         }
         break;
+      case "duel": this.duelNews(event.what); break;
       case "burst": for (let i = 0; i < 9; i += 1) this.puffs.add(event.at.x, event.at.y, event.at.z, rand(-2.6, 2.6), rand(-1, 2.8), rand(-2.6, 2.6), { size: rand(0.12, 0.3), life: rand(0.3, 0.55), drag: 4, color: i % 2 ? pick(EMBERS) : pick(ASH) }); break;
       case "hurt": this.spark(event.at, "#ff4a32", 7); break;
       case "zone": this.ring(event.zone.at, event.zone.spec.radius * 1.15, 0.45, event.zone.spec.look === "fire" ? "#ffb347" : "#e4f6ff"); break;
@@ -115,6 +123,73 @@ export class CombatVfx {
         for (let i = 0; i < 12; i += 1) { const a = (i / 12) * TWO_PI; this.puffs.add(feet.x + Math.sin(a) * 0.4, feet.y + rand(0.2, 1.5), feet.z + Math.cos(a) * 0.4, Math.sin(a) * 1.8, rand(0.4, 1.6), Math.cos(a) * 1.8, { size: 0.08, life: 0.4, kind: "spark", color, drag: 4 }); }
         break;
       }
+    }
+  }
+
+  /** Báo hiệu của trùm và sóng chuông trên mặt sân. */
+  private drawDuel(alpha: number, ticks: number) {
+    const { combat: { duel, targeting }, decals, at, spot } = this;
+    let walls = 0;
+    if (duel?.active) {
+      const { boss } = duel;
+      boss.renderPosition(alpha, at);
+      if (targeting.target === boss) decals.add(DECAL.target, at, 0, BOSS.radius + 0.75, BOSS.radius + 0.75, "#fff3c9");
+      if (boss.state === "windup") {
+        const share = boss.time / boss.windup, color = boss.aimLocked && boss.move !== "wave" ? WARN : WARN_HOT;
+        if (boss.move === "slam") decals.add(DECAL.sector, spot.set(at.x + Math.sin(boss.facing) * boss.ahead, at.y, at.z + Math.cos(boss.facing) * boss.ahead), 0, SLAM.reach, SLAM.reach, color, { half: FULL, share });
+        if (boss.move === "sweep") decals.add(DECAL.sector, at, boss.facing, SWEEP.reach, SWEEP.reach, color, { half: SWEEP.angle / 2, share });
+        if (boss.move === "wave") {
+          decals.add(DECAL.sector, at, 0, 2.6, 2.6, BELL, { half: FULL, share });
+          // Ánh đồng bị hút về phía chuông
+          for (let i = 0; i < ticks * 2; i += 1) { const a = rand(0, TWO_PI), far = rand(2.4, 4.5); this.puffs.add(at.x + Math.sin(a) * far, at.y + rand(0.4, 3.4), at.z + Math.cos(a) * far, -Math.sin(a) * far * 2, rand(-0.5, 1), -Math.cos(a) * far * 2, { size: rand(0.07, 0.13), life: 0.4, kind: "spark", color: BELL, drag: 0.6 }); }
+        }
+      }
+      for (const wave of duel.waves) {
+        if (!wave.live || wave.wait > 0) continue;
+        const radius = wave.before + (wave.radius - wave.before) * alpha, fade = Math.min(1, (WAVE.to - radius) / 1.5);
+        decals.add(DECAL.wave, wave.at, 0, radius, radius, BELL, { half: WAVE.thick / radius, alpha: fade });
+        this.walls.set(walls, wave.at, radius - 0.05, WAVE.clear * 1.15 * fade);
+        walls += 1;
+      }
+      if (boss.state === "stunned") for (let i = 0; i < ticks; i += 1) { const a = this.emit * 9 + rand(0, TWO_PI); this.puffs.add(at.x + Math.sin(a) * 0.9, at.y + 3.5, at.z + Math.cos(a) * 0.9 + 0.5, Math.cos(a) * 1.6, 0.2, -Math.sin(a) * 1.6, { size: 0.12, life: 0.5, kind: "spark", color: "#fff3a0", drag: 1 }); }
+      if (boss.second && ticks && Math.random() < 0.7) this.puffs.add(at.x + rand(-0.9, 0.9), at.y + rand(1, 3.4), at.z + rand(-0.7, 0.7), rand(-0.3, 0.3), rand(0.8, 1.8), rand(-0.3, 0.3), { size: rand(0.06, 0.12), life: rand(0.6, 1.1), kind: "spark", color: pick(EMBERS), drag: 0.5 });
+    }
+    this.walls.end(walls);
+  }
+
+  /** Mảnh văng ra từ thân tượng. */
+  private chips(at: THREE.Vector3, count: number, colors: readonly string[], force: number, high = 2.4) {
+    for (let i = 0; i < count; i += 1) { const a = rand(0, TWO_PI), v = rand(0.35, 1) * force; this.puffs.add(at.x + Math.sin(a) * 0.9, at.y + rand(0.8, high + 1), at.z + Math.cos(a) * 0.9, Math.sin(a) * v, rand(1, 6), Math.cos(a) * v, { size: rand(0.12, 0.34), life: rand(0.7, 1.3), color: pick(colors), gravity: 13, drag: 0.6 }); }
+  }
+
+  private duelNews(what: DuelNews) {
+    const { duel } = this.combat;
+    if (!duel) return;
+    const { boss, guards } = duel, at = boss.position, spot = this.spot;
+    if (what === "wake") { this.dust(at, 18, 1.4); this.ring(at, 5, 0.9, BELL); this.chips(at, 10, CLAYS, 2); }
+    else if (what === "strike") {
+      if (boss.move === "slam") {
+        spot.set(at.x + Math.sin(boss.facing) * boss.ahead, at.y, at.z + Math.cos(boss.facing) * boss.ahead);
+        this.ring(spot, SLAM.reach * 1.2, 0.45, "#ffd9a0");
+        this.dust(spot, 20, 1);
+        for (let i = 0; i < 16; i += 1) { const a = rand(0, TWO_PI), v = rand(3, 7); this.puffs.add(spot.x, spot.y + 0.2, spot.z, Math.sin(a) * v, rand(2, 6), Math.cos(a) * v, { size: rand(0.14, 0.4), life: rand(0.4, 0.8), color: pick(CLAYS), gravity: 11, drag: 1.4 }); }
+      } else if (boss.move === "sweep") {
+        for (const [high, inner] of [[0.7, 2.6], [1.3, 3.2]]) this.slashes.add(spot.set(at.x, at.y + high, at.z), boss.facing, { outer: SWEEP.reach, inner, half: SWEEP.angle / 2, color: "#ffc48a", life: 0.34, way: 1 });
+        for (let i = 0; i < 14; i += 1) { const a = boss.facing + rand(-1, 1) * SWEEP.angle / 2, far = rand(2.5, 5); this.puffs.add(at.x + Math.sin(a) * far, at.y + 0.15, at.z + Math.cos(a) * far, Math.cos(a) * 3, rand(0.4, 1.4), -Math.sin(a) * 3, { size: rand(0.2, 0.42), life: rand(0.35, 0.65), color: "#d9cdb8", drag: 3 }); }
+      } else {
+        this.puffs.add(at.x + Math.sin(boss.facing) * 1.1, at.y + 2.6, at.z + Math.cos(boss.facing) * 1.1, 0, 0, 0, { size: 1.5, life: 0.18, kind: "spark", color: "#ffe9b0" });
+        this.dust(at, 16, 1.3);
+      }
+    } else if (what === "crack") { this.chips(at, 14, SHARDS, 5); this.ring(at, 2.6, 0.4, "#fff0b0"); }
+    else if (what === "stun") { this.chips(at, 26, SHARDS, 7); this.dust(at, 16, 1.4); this.ring(at, 4.5, 0.6, "#fff0b0"); }
+    else if (what === "mend") this.ring(at, 2.4, 0.5, SHARDS[1]);
+    else if (what === "break") this.ring(at, 3, 1, BELL);
+    else if (what === "second") { this.chips(at, 24, CLAYS, 4); this.ring(at, 7, 0.8, "#ff8a2a"); }
+    else if (what === "summon") for (const foe of guards.foes) { this.ring(foe.position, 1.6, 0.6, "#ff8a2a"); for (let i = 0; i < 12; i += 1) this.puffs.add(foe.position.x + rand(-0.4, 0.4), foe.position.y + rand(0, 0.5), foe.position.z + rand(-0.4, 0.4), rand(-0.6, 0.6), rand(1.5, 4), rand(-0.6, 0.6), { size: rand(0.25, 0.55), life: rand(0.5, 1), color: i % 3 ? pick(ASH) : pick(EMBERS), drag: 1.6 }); }
+    else if (what === "down") {
+      this.chips(at, 40, CLAYS, 6);
+      this.ring(at, 8, 1.2, "#7ff0dc");
+      for (let i = 0; i < 40; i += 1) { const a = rand(0, TWO_PI), far = rand(0.4, 1.8); this.puffs.add(at.x + Math.sin(a) * far, at.y + rand(0.2, 1), at.z + Math.cos(a) * far, Math.sin(a) * rand(0.6, 2.4), rand(0.4, 2), Math.cos(a) * rand(0.6, 2.4), { size: rand(0.4, 1), life: rand(1, 1.9), color: pick(CLAYS), drag: 1.5, delay: rand(0.8, 2.6) }); }
     }
   }
 

@@ -16,7 +16,7 @@ export function quest(at: [number, number, number] = [0, 0.5, 20], progress = ne
   if (last) for (const toggle of [last.bridge["toggle"], last.gate["bridge"], last.gate["doors"]]) toggle.on = false;
   const made = arena([], {
     world: village.world, at, ground, station: village.station, stations: village.stations, player: { killY: village.killY, updrafts: village.updrafts },
-    onBlow: blow => adventure?.blow(blow), ...options,
+    onBlow: blow => adventure?.blow(blow), onBossDown: () => adventure?.bossDown(), ...options,
   });
   adventure = new Adventure({ world: village.world, ground, combat: made.combat, progress });
   const main = last = adventure, input = made.input, seen: string[] = [];

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { DUEL } from "../data/boss";
 import { seeded } from "../core/random";
 import { FOE_RULES as RULES, type CampSpec, type FoeKind } from "../data/enemies";
 import type { CollisionWorld } from "../world/Collision";
@@ -11,17 +12,29 @@ export class Camp {
   /** Người chơi ở đủ gần để trại phải tính toán và được vẽ. */
   near = false;
 
-  constructor(readonly spec: CampSpec, world: CollisionWorld, ground: (x: number, z: number) => number, seed = 7) {
+  /** onCall: trại của trùm, địch chỉ có mặt khi được gọi. */
+  constructor(readonly spec: CampSpec, world: CollisionWorld, private readonly ground: (x: number, z: number) => number, seed = 7, private readonly onCall = false) {
     this.center = new THREE.Vector3(spec.x, ground(spec.x, spec.z), spec.z);
     const random = seeded(seed);
     this.foes = spec.foes.map(({ kind, x, z }) =>
       new Enemy(kind, new THREE.Vector3(x, ground(x, z) + 0.05, z), random() * Math.PI * 2, world, random));
+    if (onCall) this.reset();
   }
 
   get cleared() { return this.foes.every(foe => !foe.alive); }
   get fighting() { return this.foes.some(foe => foe.awake); }
 
-  reset() { for (const foe of this.foes) foe.reset(); }
+  reset() { for (const foe of this.foes) if (this.onCall) foe.vanish(true); else foe.reset(); }
+
+  /** Gọi cả trại ra quanh sân, ở phía xa người chơi. */
+  summon(player: THREE.Vector3) {
+    const { center: { x, z }, roam } = DUEL, away = Math.atan2(x - player.x, z - player.z);
+    this.foes.forEach((foe, i) => {
+      const angle = away + (i % 2 ? 1 : -1) * 0.9, sx = x + Math.sin(angle) * roam, sz = z + Math.cos(angle) * roam;
+      foe.appear(new THREE.Vector3(sx, this.ground(sx, sz) + 0.15, sz));
+    });
+  }
+  dismiss() { for (const foe of this.foes) foe.vanish(); }
 
   /** Còn lượt ra đòn cho loại này không. */
   canStrike(kind: FoeKind) {

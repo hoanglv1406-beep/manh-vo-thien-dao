@@ -8,11 +8,14 @@ import { createInput } from "./core/input";
 import { loadInstances } from "./core/models";
 import { createStage, STEP } from "./core/stage";
 import { CAMERA } from "./data/camera";
+import { BOSS } from "./data/boss";
 import { COMBAT, ELEMENT_COLORS } from "./data/combat";
 import { TEXT } from "./data/strings";
 import { SHADOW_AHEAD } from "./data/look";
 import { COLORS, FALL, VEGETATION } from "./data/world";
+import { BossView } from "./enemies/BossView";
 import { CampView } from "./enemies/CampView";
+import type { DuelNews } from "./enemies/Duel";
 import { HeroAnimator, type ActView } from "./player/HeroAnimator";
 import { createLam } from "./player/LamModel";
 import { createMoc } from "./player/MocModel";
@@ -27,6 +30,7 @@ import { CHESTS } from "./data/adventure";
 import { STEP_TEXT } from "./data/quest";
 import { browserSlot, type SaveData } from "./save/save";
 import { captureGame, restoreParty, restoreProgress } from "./save/session";
+import { createBossBar } from "./ui/BossBar";
 import { createCombatHud } from "./ui/CombatHud";
 import { createHud } from "./ui/Hud";
 import { createPicture, drawPortraits } from "./ui/portraits";
@@ -127,7 +131,7 @@ async function build() {
     if (graphics.shake && !shake) camera.shake(1);
     shake = graphics.shake;
   });
-  const combat = new Combat({ world: village.world, player: hero, ground, station: village.station, stations: village.stations, onBlow: blow => adventure.blow(blow), onRevive: () => camera.behind(hero.facing) });
+  const combat = new Combat({ world: village.world, player: hero, ground, station: village.station, stations: village.stations, boss: true, onBlow: blow => adventure.blow(blow), onBossDown: () => adventure.bossDown(), onRevive: () => camera.behind(hero.facing) });
   const progress = new Progress(), adventure = new Adventure({ world: village.world, ground, combat, progress });
   const save = () => hud.saved(slot.write(captureGame(combat, progress)));
   enter = saved => {
@@ -138,8 +142,8 @@ async function build() {
     } else save();
   };
   const vfx = new CombatVfx(combat, ground), camps = combat.camps.map(camp => new CampView(camp));
-  const relics = new AdventureView(adventure, progress, vfx);
-  stage.scene.add(relics.group, vfx.group, ...camps.map(camp => camp.group));
+  const relics = new AdventureView(adventure, progress, vfx), duel = combat.duel!, giant = new BossView(duel.boss);
+  stage.scene.add(relics.group, giant.group, vfx.group, ...camps.map(camp => camp.group));
   // Cho nhân vật đứng hẳn xuống đất trước khung hình đầu tiên.
   const idle = { x: 0, y: 0, jumpHeld: false, takeJumpPress: () => false };
   for (let i = 0; i < 30; i += 1) hero.step(STEP, idle, camera.angle);
@@ -147,12 +151,28 @@ async function build() {
   for (const { model, animator } of cast) { animator.update(1, hero, 0); model.group.visible = false; }
   const sitters = cast.map(({ spec, model }) => ({ hero: model, back: ELEMENT_COLORS[spec.element], picture: createPicture() }));
   const combatHud = createCombatHud(layer, combat, input, sitters.map(({ picture }) => picture));
+  const bossBar = createBossBar(layer, combat);
   const questHud = createQuestHud(layer, input, adventure, progress, ground);
   let stalePictures = true;
   stage.canvas.addEventListener("webglcontextrestored", () => { stalePictures = true; });
   const hud = createHud(layer), feet = new THREE.Vector3(), chest = new THREE.Vector3(), aim = new THREE.Vector3(), ahead = new THREE.Vector3(), still = { x: 0, y: 0 };
   const act: ActView = { name: "hit1", time: 0, windup: 0, active: 0, total: 1, stepBack: false };
-  let time = 0, armed = 0, flick = 0;
+  let time = 0, armed = 0, flick = 0, wavesSeen = 0;
+
+  /** Trận trùm: chuông lắc, camera rung, và một dòng chữ khi có điều cần biết. */
+  const duelNews = (what: DuelNews) => {
+    const { boss } = duel, { say } = combatHud, { duel: text } = TEXT;
+    if (what === "wake") { wavesSeen = 0; giant.ring(7); camera.shake(0.7); say(text.wake, 2.4); }
+    if (what === "windup" && boss.move === "wave" && wavesSeen++ < 2) say(text.jumpWave, 1.8);
+    if (what === "strike") giant.ring(boss.move === "wave" ? 12 : 5);
+    if (what === "crack") say(text.crack(boss.cracks, BOSS.cracks), 1.8);
+    if (what === "stun") say(text.stun, 2.6);
+    if (what === "mend" || (what === "strike" && wavesSeen === 1 && !boss.cracks && !boss.second && boss.move === "wave")) say(text.armorHint, 3.6);
+    if (what === "second") { giant.ring(12); camera.shake(1); say(text.second, 2.6); }
+    if (what === "summon") say(text.summon, 2.2);
+    if (what === "reset") say(text.reset, 3.4);
+    if (what === "down") say(text.down, 5);
+  };
 
   /** Đang nói chuyện thì không phím nào tới được nhân vật. */
   const quiet = { ...idle, held: () => false, takePress: () => false };
@@ -173,6 +193,7 @@ async function build() {
       vfx.handle(event, feet);
       combatHud.handle(event);
       if (event.type === "station") save();
+      if (event.type === "duel") duelNews(event.what);
       if (event.type === "shake") camera.shake(event.power);
       if (event.type === "beat" || event.type === "hit" || event.type === "hurt") armed = COMBAT_READY;
     }
@@ -185,7 +206,7 @@ async function build() {
       if (event.type === "gateShut") combatHud.say(TEXT.gateMissing(event.missing), 2.6);
       if (event.type === "gate") { combatHud.say(TEXT.gateOpened, 3.6); camera.shake(0.8); }
       if (event.type === "shard") combatHud.say(TEXT.shardTaken, 5);
-      if (["chest", "solved", "met", "gate", "shard"].includes(event.type)) save();
+      if (["chest", "solved", "met", "gate", "bossDown", "shard"].includes(event.type)) save();
     }
     const { fighter, party } = combat, { move } = fighter;
     armed = fighter.action || combat.fighting ? COMBAT_READY : Math.max(0, armed - live);
@@ -210,6 +231,7 @@ async function build() {
     if (started) camera.update(dt, feet, look, hero.state === "glide", target ? target.renderPosition(alpha, aim) : null);
     else camera.update(dt, feet, { x: dt * 0.05, y: 0 }, false);
     for (const camp of camps) camp.update(moving, alpha);
+    giant.update(moving, alpha, feet);
     relics.update(live, feet, stage.camera.position);
     vfx.update(live, alpha, feet);
 
@@ -220,6 +242,7 @@ async function build() {
     sky.update(time, stage.camera);
     const dark = THREE.MathUtils.clamp((FALL.fadeY - feet.y) / (FALL.fadeY - FALL.killY), 0, 1);
     combatHud.update(live, stage.camera);
+    bossBar(live);
     questHud.update(stage.camera, feet);
     hud.update(dt, stage.camera, feet, hero.stamina, Math.max(dark, combat.dark), !stage.paused && !input.locked && !input.touch);
     input.setJumpLabel(hero.state === "air" || hero.state === "glide" ? TEXT.touchGlide : TEXT.touchJump);

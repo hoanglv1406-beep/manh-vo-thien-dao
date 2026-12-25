@@ -23,6 +23,8 @@ export type AdventureEvent =
   | { type: "met" }
   | { type: "gateShut"; missing: number }
   | { type: "gate" }
+  /** Vừa hạ trùm: mảnh lõi hiện ra giữa sân. */
+  | { type: "bossDown" }
   | { type: "shard"; at: THREE.Vector3 };
 
 export type PromptKind = "chest" | "pinwheel" | "gate" | "gateShut" | "shard" | NpcId;
@@ -60,6 +62,9 @@ export class Adventure {
     this.folk = NPCS.map(({ id, name, ...spot }) => ({ id, name, at: on(spot) }));
   }
 
+  /** Đang đánh trùm: mục tiêu ở ngay trước mặt, không cần dấu chỉ. */
+  get fighting() { return this.options.combat.duel?.active ?? false; }
+
   /** Độ cao chân đèn đá tại (x, z). */
   lampHeight(x: number, z: number) { return this.options.ground(x, z); }
 
@@ -73,6 +78,7 @@ export class Adventure {
   restore() {
     const { puzzles, flags } = this.options.progress;
     if (flags.has("gateOpen")) this.gate.finish();
+    if (flags.has("bossDown")) this.options.combat.duel?.finish();
     if (puzzles.has("chong-chong")) this.pinwheels.finish();
     if (puzzles.has("thap-den")) this.lamps.finish();
     if (puzzles.has("cau-suong")) this.bridge.finish();
@@ -85,6 +91,12 @@ export class Adventure {
     if (!result) return;
     this.events.push({ type: "lamp", index, right: result !== "wrong" });
     if (result === "solved") this.solve("thap-den");
+  }
+
+  /** Nối vào Combat: trùm vừa gục. */
+  bossDown() {
+    this.options.progress.flags.add("bossDown");
+    this.events.push({ type: "bossDown" });
   }
 
   step(dt: number, input: AdventureInput) {

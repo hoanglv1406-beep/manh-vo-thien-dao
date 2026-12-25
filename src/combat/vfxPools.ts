@@ -173,7 +173,7 @@ export class Puffs {
   update() { this.mesh.visible = vfxTime.value <= this.busyUntil; }
 }
 
-export const DECAL = { sector: 0, line: 1, ring: 2, fire: 3, mist: 4, target: 5 } as const;
+export const DECAL = { sector: 0, line: 1, ring: 2, fire: 3, mist: 4, target: 5, wave: 6 } as const;
 
 /** Hình trên mặt đất: báo hiệu đòn, vòng nổ, vùng lửa, vùng sương, vòng khóa. Danh sách dựng lại mỗi khung hình. */
 export class Decals {
@@ -240,6 +240,12 @@ export class Decals {
             float edge = 0.94 + 0.02 * wave(vAt * 1.5);
             if (r > edge) discard;
             alpha = r > edge - 0.05 ? 0.75 : 0.2 + 0.14 * step(0.9, wave(vAt * 1.2) * 0.3 + r * 0.7);
+          } else if (kind > 5.5) {
+            // Sóng chuông: vòng dày cố định theo mét (vInfo.y là phần bán kính), mép ngoài sáng nhất, phía trong tan dần
+            float inside = (1.0 - r) / vInfo.y;
+            if (r > 1.0 || inside > 2.6) discard;
+            alpha = inside < 1.0 ? 0.95 : 0.5 * (1.0 - (inside - 1.0) / 1.6);
+            color = mix(color, vec3(1.0, 0.97, 0.8), step(inside, 0.3));
           } else {
             float angle = atan(vAt.x, vAt.y) + vfxTime * 1.4;
             float arcs = step(0.35, abs(fract(angle / 1.5708) - 0.5) * 2.0);
@@ -277,5 +283,40 @@ export class Decals {
     this.mesh.visible = this.used > 0;
     if (!this.used) return;
     this.mesh.instanceMatrix.needsUpdate = this.info.needsUpdate = this.color.needsUpdate = true;
+  }
+}
+
+/** Gờ sáng dựng đứng chạy theo sóng chuông: cho thấy phải nhảy cao chừng nào. */
+export class WaveWalls {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly matrix = new THREE.Matrix4();
+
+  constructor(count: number) {
+    const material = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: /* glsl */ `
+        varying float vHigh; varying float vAround;
+        void main() { vHigh = position.y; vAround = atan(position.x, position.z); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        varying float vHigh; varying float vAround;
+        void main() {
+          float top = 0.82 + 0.12 * sin(vAround * 24.0) + 0.06 * sin(vAround * 41.0 + 2.0);
+          if (vHigh > top) discard;
+          float rim = step(top - 0.14, vHigh);
+          gl_FragColor = vec4(mix(vec3(1.0, 0.62, 0.2), vec3(1.0, 0.95, 0.72), max(rim, 1.0 - vHigh * 2.2)), rim > 0.5 ? 0.95 : 0.62 - vHigh * 0.3);
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 72, 1, true).translate(0, 0.5, 0), material, count);
+    this.mesh.name = "sóng chuông";
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 5;
+    this.mesh.count = 0;
+  }
+  set(index: number, at: THREE.Vector3, radius: number, height: number) { this.mesh.setMatrixAt(index, this.matrix.makeScale(radius, height, radius).setPosition(at)); }
+  end(count: number) {
+    this.mesh.count = count;
+    this.mesh.visible = count > 0;
+    if (count) this.mesh.instanceMatrix.needsUpdate = true;
   }
 }

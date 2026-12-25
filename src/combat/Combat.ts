@@ -6,6 +6,7 @@ import { HERO_ACTIONS, type CombatAction } from "../data/controls";
 import { CAMPS, type CampSpec } from "../data/enemies";
 import { PLAYER } from "../data/player";
 import { Camp } from "../enemies/Camp";
+import { Duel, type DuelNews } from "../enemies/Duel";
 import type { Enemy } from "../enemies/Enemy";
 import type { Drive, PlayerController, PlayerInput } from "../player/PlayerController";
 import type { CollisionWorld } from "../world/Collision";
@@ -13,6 +14,7 @@ import { markOf } from "./Elements";
 import { Fighter, type ActionName } from "./Fighter";
 import { inShape } from "./Hits";
 import { Party } from "./Party";
+import type { Target } from "./Target";
 import { angleTo, Targeting } from "./Targeting";
 
 export interface CombatInput extends PlayerInput {
@@ -28,9 +30,9 @@ export interface Shot { live: boolean; at: THREE.Vector3; before: THREE.Vector3;
 export type CombatEvent =
   | { type: "action"; name: ActionName }
   | { type: "beat"; name: ActionName; beat: number; facing: number }
-  | { type: "hit"; foe: Enemy; at: THREE.Vector3; damage: number; element: Element; heavy: boolean; quiet: boolean }
+  | { type: "hit"; foe: Target; at: THREE.Vector3; damage: number; element: Element; heavy: boolean; quiet: boolean }
   | { type: "reaction"; spec: ReactionSpec; at: THREE.Vector3 }
-  | { type: "slain"; foe: Enemy; at: THREE.Vector3 }
+  | { type: "slain"; foe: Target; at: THREE.Vector3 }
   | { type: "strike"; foe: Enemy }
   | { type: "burst"; at: THREE.Vector3 }
   | { type: "hurt"; at: THREE.Vector3; damage: number }
@@ -42,6 +44,8 @@ export type CombatEvent =
   | { type: "wipe" }
   /** Vừa bước vào vùng của một trạm. */
   | { type: "station"; station: Station }
+  /** Việc của trận trùm. */
+  | { type: "duel"; what: DuelNews }
   | { type: "shake"; power: number };
 
 /** Trạm đèn lồng: đứng gần thì hồi máu, gục thì về đây. */
@@ -59,6 +63,10 @@ export interface CombatOptions {
   camps?: readonly CampSpec[];
   /** Mỗi nhịp đòn chạm tới, dù có trúng địch hay không. Dùng cho đồ vật phản ứng với đòn đánh. */
   onBlow?: (blow: Blow) => void;
+  /** Có trận trùm ở sân đền không. */
+  boss?: boolean;
+  /** Vừa hạ trùm. */
+  onBossDown?: () => void;
   /** Gục cả đội rồi hồi sinh xong ở trạm. */
   onRevive?: () => void;
 }
@@ -78,6 +86,7 @@ export class Combat {
   station: Station;
   readonly camps: Camp[];
   readonly foes: Enemy[];
+  readonly duel: Duel | null;
   readonly zones: LiveZone[] = [];
   readonly shots: Shot[] = Array.from({ length: 8 }, () => ({ live: false, at: new THREE.Vector3(), before: new THREE.Vector3(), way: new THREE.Vector3(), speed: 0, radius: 0, left: 0, damage: 0, dodged: false }));
   /** Còn đang khựng hình bao nhiêu giây. */
@@ -87,7 +96,7 @@ export class Combat {
 
   private events: CombatEvent[] = [];
   private freezeRest = 0;
-  private near: Enemy[] = [];
+  private near: Target[] = [];
   private readonly drive: Drive = { x: 0, z: 0, facing: null, holdJump: false };
   private way = { x: 0, z: 1 };
   private facing = 0;
@@ -103,6 +112,8 @@ export class Combat {
 
   constructor(private readonly options: CombatOptions) {
     this.camps = (options.camps ?? CAMPS).map((spec, index) => new Camp(spec, options.world, options.ground, 7 + index));
+    this.duel = options.boss ? new Duel(options.world, options.ground) : null;
+    if (this.duel) this.camps.push(this.duel.guards);
     this.foes = this.camps.flatMap(camp => camp.foes);
     this.falls = options.player.respawns;
     this.stations = options.stations ?? [options.station];
@@ -113,7 +124,7 @@ export class Combat {
   /** Cú né hiện tại là lùi lại, không phải lao tới. */
   get steppingBack() { return this.stepBack; }
   get frozen() { return this.freeze > 0; }
-  get fighting() { return this.camps.some(camp => camp.near && camp.fighting); }
+  get fighting() { return !!this.duel?.active || this.camps.some(camp => camp.near && camp.fighting); }
   /** Màn hình tối dần khi cả đội gục, 0 tới 1. */
   get dark() { return this.wipeTime > 0 ? THREE.MathUtils.clamp((this.wipeTime - COMBAT.wipe.wait) / COMBAT.wipe.dark, 0, 1) : 0; }
 
@@ -132,6 +143,7 @@ export class Combat {
     this.party.restore();
     if (this.party.active.hp <= 0) this.party.index = 0;
     for (const camp of this.camps) camp.reset();
+    this.duel?.reset();
     for (const shot of this.shots) shot.live = false;
     this.zones.length = 0;
     this.targeting.target = null;
@@ -152,7 +164,8 @@ export class Combat {
     this.freezeRest = Math.max(0, this.freezeRest - dt);
     if (this.wipeTime > 0) { this.stepWipe(dt, view); return; }
 
-    this.near = this.camps.flatMap(camp => (camp.near ? camp.foes : []));
+    this.near = this.camps.flatMap((camp): Target[] => (camp.near ? camp.foes : []));
+    if (this.duel?.active) this.near.push(this.duel.boss);
     this.readSwap(dt, input);
     if (input.takePress("lock")) this.targeting.toggle(this.near, player.position, view);
     if (this.side) { this.targeting.flick(this.near, player.position, this.side); this.side = 0; }
@@ -187,6 +200,7 @@ export class Combat {
     this.stepBurns(dt);
     const foeView = { player: player.position.clone(), open: !party.wiped, strike: (foe: Enemy) => this.foeStrikes(foe) };
     for (const camp of this.camps) camp.step(dt, foeView);
+    this.stepDuel(dt, foeView.player, foeView.open);
     this.keepApart();
     this.stepShots(dt);
     party.step(dt);
@@ -310,10 +324,11 @@ export class Combat {
     if (amount > 0) this.events.push({ type: "heal", at: this.player.position.clone(), amount });
   }
 
-  /** Người chơi trúng đòn. (x, z) là hướng bị đẩy. */
-  private hurt(damage: number, x: number, z: number): boolean {
+  /** Người chơi trúng đòn. (x, z) là hướng bị đẩy. sure: đang né vẫn trúng. */
+  private hurt(damage: number, x: number, z: number, sure = false): boolean {
     const { fighter, party, player } = this, at = player.position.clone();
-    if (fighter.invulnerable || party.wiped) {
+    const rolling = fighter.action === "dodge" && fighter.safe <= 0;
+    if ((fighter.invulnerable && !(sure && rolling)) || party.wiped) {
       if (fighter.action === "dodge") this.events.push({ type: "dodged", at });
       return false;
     }
@@ -352,6 +367,7 @@ export class Combat {
     player.step(dt, IDLE, view);
     const foeView = { player: player.position.clone(), open: false, strike: () => {} };
     for (const camp of this.camps) camp.step(dt, foeView);
+    this.stepDuel(dt, foeView.player, false);
     for (const shot of this.shots) shot.live = false;
     if (this.wipeTime < COMBAT.wipe.wait + COMBAT.wipe.dark) return;
     player.teleport(this.station.point, this.station.facing);
@@ -366,14 +382,17 @@ export class Combat {
     const here = this.stations.find(({ point }) => Math.hypot(position.x - point.x, position.z - point.z) < COMBAT.station.radius && Math.abs(position.y - point.y) < 2) ?? null;
     if (here && here !== this.visiting) { this.station = here; this.events.push({ type: "station", station: here }); }
     this.visiting = here;
-    this.resting = here !== null && members.some(member => member.hp < member.maxHp);
+    // Đang đánh trùm thì trạm không chữa: chạy ra hồi máu rồi quay vào là mất hết ý nghĩa trận đánh.
+    this.resting = here !== null && !this.duel?.active && members.some(member => member.hp < member.maxHp);
     if (this.resting) this.party.heal(COMBAT.station.heal * dt, true);
   }
 
   // --- Địch ---
 
-  private wound(foe: Enemy, damage: number, element: Element, x: number, z: number, { push = 0, lift = 0, stagger = false, mark = false, quiet = false }: { push?: number; lift?: number; stagger?: boolean; mark?: boolean; quiet?: boolean }) {
-    const amount = Math.round(damage * (0.94 + this.random() * 0.12)), at = foe.position.clone();
+  private wound(foe: Target, damage: number, element: Element, x: number, z: number, { push = 0, lift = 0, stagger = false, mark = false, quiet = false }: { push?: number; lift?: number; stagger?: boolean; mark?: boolean; quiet?: boolean }) {
+    const armor = foe.armor ?? 1;
+    if (armor <= 0) return;
+    const amount = Math.round(damage * armor * (0.94 + this.random() * 0.12)), at = this.surface(foe);
     const slain = foe.hit(amount, x, z, push, { lift, stagger, quiet });
     this.events.push({ type: "hit", foe, at, damage: amount, element, heavy: stagger, quiet });
     if (slain) this.events.push({ type: "slain", foe, at });
@@ -381,8 +400,18 @@ export class Combat {
     if (reaction) this.react(reaction, foe);
   }
 
+  /** Chỗ hiện tia lửa và số sát thương: thân to thì lấy phía mặt gần người chơi, nếu không sẽ chìm vào trong. */
+  private surface(foe: Target) {
+    const at = foe.position.clone(), out = foe.spec.radius - 0.45;
+    if (out <= 0) return at;
+    const { position } = this.player, dx = position.x - at.x, dz = position.z - at.z, far = Math.hypot(dx, dz) || 1;
+    at.x += (dx / far) * out;
+    at.z += (dz / far) * out;
+    return at;
+  }
+
   /** Phản ứng nổ ra từ một con địch, cuốn theo mọi con đứng gần. */
-  private react(spec: ReactionSpec, source: Enemy) {
+  private react(spec: ReactionSpec, source: Target) {
     const at = source.position.clone(), { position } = this.player;
     this.events.push({ type: "reaction", spec, at }, { type: "shake", power: COMBAT.shake.reaction });
     this.stop(FREEZE.reaction);
@@ -393,8 +422,11 @@ export class Combat {
       foe.marks.clear(spec.rest);
       if (!foe.alive) continue;
       const dx = foe.position.x - from.x, dz = foe.position.z - from.z, far = Math.hypot(dx, dz) || 1;
-      const slain = foe.hit(spec.damage, dx / far, dz / far, spec.push, { lift: spec.lift, stagger: true, stun: spec.stun });
-      this.events.push({ type: "hit", foe, at: foe.position.clone(), damage: spec.damage, element: "mist", heavy: true, quiet: false });
+      const armor = foe.armor ?? 1, amount = Math.round(spec.damage * armor);
+      if (armor <= 0) continue;
+      foe.crack?.(spec.crack);
+      const slain = foe.hit(amount, dx / far, dz / far, spec.push, { lift: spec.lift, stagger: true, stun: spec.stun });
+      this.events.push({ type: "hit", foe, at: this.surface(foe), damage: amount, element: "mist", heavy: true, quiet: false });
       if (slain) this.events.push({ type: "slain", foe, at: foe.position.clone() });
     }
   }
@@ -470,11 +502,35 @@ export class Combat {
     }
   }
 
-  /** Người chơi và địch không đứng chồng lên nhau: địch nhường chỗ. */
+  // --- Trùm ---
+
+  private stepDuel(dt: number, player: THREE.Vector3, open: boolean) {
+    this.duel?.step(dt, {
+      player, open,
+      hurt: (damage, x, z, sure) => this.hurt(damage, x, z, sure),
+      news: what => {
+        this.events.push({ type: "duel", what });
+        if (what === "wake") this.station = this.stations.find(({ id }) => id === "den") ?? this.station;
+        if (what === "strike") this.events.push({ type: "shake", power: COMBAT.shake.boss });
+        if (what === "break" || what === "down") {
+          for (const shot of this.shots) shot.live = false;
+          this.events.push({ type: "shake", power: COMBAT.shake.reaction });
+        }
+        if (what === "down") this.options.onBossDown?.();
+        if (what === "reset") this.targeting.target = null;
+      },
+    });
+  }
+
+  /** Người chơi và địch không đứng chồng lên nhau: địch nhường chỗ, còn pho tượng thì người chơi phải nhường. */
   private keepApart() {
-    const { position } = this.player, room = PLAYER.body.radius + 0.4;
+    const { position } = this.player, room = PLAYER.body.radius + 0.4, boss = this.duel?.boss;
+    if (boss?.alive) {
+      const dx = position.x - boss.position.x, dz = position.z - boss.position.z, far = Math.hypot(dx, dz) || 0.01, space = PLAYER.body.radius + boss.spec.radius;
+      if (far < space && position.y - boss.position.y < boss.spec.height) this.player.nudge((dx / far) * (space - far), (dz / far) * (space - far));
+    }
     for (const foe of this.near) {
-      if (!foe.alive || foe.state === "tossed" || Math.abs(foe.position.y - position.y) > 1.5) continue;
+      if (!foe.alive || foe.heavy || foe.airborne || Math.abs(foe.position.y - position.y) > 1.5) continue;
       const dx = foe.position.x - position.x, dz = foe.position.z - position.z, far = Math.hypot(dx, dz) || 0.01;
       if (far < room) foe.nudge((dx / far) * (room - far) * 0.5, (dz / far) * (room - far) * 0.5);
     }
@@ -489,6 +545,7 @@ export class Combat {
   private settle() {
     this.player.settle();
     for (const camp of this.camps) if (camp.near) camp.settle();
+    this.duel?.settle();
     for (const shot of this.shots) shot.before.copy(shot.at);
   }
 }

@@ -8,7 +8,7 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 | Lệnh | Việc |
 | --- | --- |
 | `npm run dev` | Chạy bản phát triển |
-| `npm test` | 137 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu, lưu game, khám phá, nhiệm vụ (Vitest, không cần trình duyệt, 5–20 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
+| `npm test` | 156 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu, lưu game, khám phá, nhiệm vụ, trùm (Vitest, không cần trình duyệt, 5–20 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
 | `npm run typecheck` | Kiểm kiểu |
 | `npm run build`, `npm run preview` | Đóng gói vào `dist/` và chạy thử bản đóng gói |
 
@@ -18,7 +18,7 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 src/main.ts               ghép hệ thống, thứ tự cập nhật
 src/data/                 MỌI chỉ số: player, camera, world (bản đồ, màu, ánh sáng), look (viền, mờ dần, cỏ, sỏi), controls, strings,
                           characters (đòn của ba người), combat (né, khựng, khóa, phản ứng), enemies (địch, vị trí trại),
-                          adventure (rương, câu đố, đảo nhỏ, phần thưởng), quest (đảo đền, cổng, dân làng, bước nhiệm vụ, lời thoại)
+                          adventure (rương, câu đố, đảo nhỏ, phần thưởng), quest (đảo đền, cổng, dân làng, bước nhiệm vụ, lời thoại), boss (chỉ số trùm, từng đòn, sóng chuông, địch gọi ra)
 src/settings/
   settings.ts             MỌI cài đặt của người chơi: kiểu, mặc định, khoảng cho phép, ba mức hình ảnh, kiểm dữ liệu, tự lưu
   keys.ts                 tên phím, gán phím, báo trùng, đổi chỗ
@@ -47,9 +47,13 @@ src/combat/
   Combat.ts               ghép luật: đòn, vùng phép, đạn, phản ứng, khựng, gục, trạm. Phát sự kiện qua `drain()`
   Fighter.ts, Party.ts    trạng thái đòn, nhớ phím; ba người với máu, hồi chiêu, năng lượng riêng
   Hits, Elements, Targeting.ts   vùng trúng; dấu và bảng phản ứng; khóa mục tiêu và tự xoay
-  CombatVfx.ts, vfxPools.ts      hiệu ứng từ ba nhóm instanced dựng sẵn (vệt chém, hạt, hình trên đất)
+  Target.ts               thứ đánh được: Enemy và Boss cùng theo, Combat và Targeting chỉ biết tới chừng này
+  CombatVfx.ts, vfxPools.ts      hiệu ứng từ các nhóm instanced dựng sẵn (vệt chém, hạt, hình trên đất, gờ sóng chuông)
 src/enemies/
   Enemy.ts, Camp.ts       một con địch; trại: sinh, lượt đánh, đặt lại, ngủ khi người chơi ở xa
+  Boss.ts                 pho tượng: đi, chọn đòn, giáp, choáng, hai giai đoạn
+  Duel.ts                 trận trùm: sóng chuông, địch gọi ra, bắt đầu, đặt lại, kết thúc
+  BossModel.ts, BossView.ts   một SkinnedMesh; vỏ gốm và vết nứt là xương riêng, thu nhỏ để ẩn
   FoeModel.ts, CampView.ts  cả trại là một SkinnedMesh; tư thế và độ rực theo trạng thái
 src/camera/FollowCamera.ts  camera sau lưng, tránh vật cản
 src/world/
@@ -66,7 +70,7 @@ src/world/
   Temple.ts               đảo đền và khung cổng; cánh cổng, ấn sáng, cầu đá nằm ở AdventureView
   Place.ts, Shadows.ts    chỉ vẽ thứ ở gần (`drawNear`, `drawNearPieces`); chỉ đổ bóng cây trong vùng bóng (`castNear`)
   Island, Cliff, StiltHouse, Bridge, Lanterns, WindColumn, Kites, Sky, Place
-src/ui/                   Hud (thanh thể lực, màn mờ, FPS, lời nhắc khóa chuột), QuestHud (mục tiêu, dấu chỉ hướng, lời nhắc Tương tác, hội thoại), marker (chỗ đặt dấu chỉ), CombatHud (máu, chân dung, hồi chiêu, số sát thương, nút cảm ứng), portraits, StartCard (bắt đầu, tạm dừng), SettingsMenu (bảng Cài đặt), style.css
+src/ui/                   Hud (thanh thể lực, màn mờ, FPS, lời nhắc khóa chuột), BossBar (máu và giáp trùm), QuestHud (mục tiêu, dấu chỉ hướng, lời nhắc Tương tác, hội thoại), marker (chỗ đặt dấu chỉ), CombatHud (máu, chân dung, hồi chiêu, số sát thương, nút cảm ứng), portraits, StartCard (bắt đầu, tạm dừng), SettingsMenu (bảng Cài đặt), style.css
 tests/                    helpers = khu thử bằng khối, villageHelpers = bản đồ thật, combatHelpers = sàn đấu thử, adventureHelpers = bản đồ thật kèm rương và câu đố, run.mjs = cách `npm test` gọi Vitest
 ```
 
@@ -111,6 +115,11 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Khi `drive` trống, `PlayerController` phải chạy y như bước 1; `tests/unchanged.test.ts` canh việc này.
 - Mọi đòn của địch phải có báo hiệu trên đất và trên thân, chốt hướng trước khi đánh `lockAim` giây.
 - Phản ứng mới: thêm một dòng vào bảng trong `data/combat.ts`, không viết nhánh riêng. Đòn mới: chỉ số trong `characters.ts`, tư thế trong `attackPoses.ts`.
+- Trùm: `armor` là phần sát thương lọt qua, 0 là lúc này không đánh được. Máu dừng đúng ở nửa để không nhảy cóc giai đoạn 2. Mỗi vụ Nổ Hơi (`crack` trong bảng phản ứng) thêm một vết nứt, đủ 3 thì choáng.
+- Sóng chuông gọi `hurt(..., sure = true)`: đang né vẫn trúng, chỉ độ cao bàn chân mới tránh được. Đừng cho đòn khác dùng cờ này.
+- Địch trùm gọi ra nằm trong `GUARDS` (`data/boss.ts`), là một `Camp` có `onCall`: nằm im tới khi `summon`, `reset` thì biến mất.
+- Combat chỉ có trận trùm khi nhận `boss: true`; test cũ không bật nên chạy như trước. Hạ trùm đi qua `onBossDown` → `Adventure.bossDown` → `Progress`, rồi `main.ts` lưu.
+- `tests/boss.test.ts` có người chơi máy đo độ khó. Đổi chỉ số trùm thì chạy `BOT=1 npm test -- boss --silent=false` để xem thời gian trận, máu mất, số lần choáng.
 - Địch mới: thêm vào `FOES`, hàm dựng trong `FoeModel.ts`, tư thế trong `CampView.ts`. Mỗi con không quá 1.200 tam giác, vì viền và bóng nhân lên ba.
 - Bản dev có `window.game` (`stage`, `player`, `camera`, `village`, `settings`, `input`, `mixer`, `combat`, `vfx`, `cast`, `camps`, `THREE`) để thử nghiệm; bản build không có.
 
@@ -143,7 +152,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 | 1. Làng diều: chạy, nhảy, leo, lượn, thể lực, camera | Xong (2026-12-24): test tự động đạt, đã thử hết tiêu chí trong Chrome thật bằng phím giả lập. Đã nâng hình ảnh, ảnh trước và sau ở [docs](docs/so-sanh-hinh-anh-buoc-1.jpg). Chờ người dùng cảm nhận độ mượt |
 | Menu Cài đặt (ngoài lộ trình) | Xong (2026-12-24): Điều khiển, Hình ảnh, Âm thanh; tự lưu; đã thử từng mục, tải lại trang, khung điện thoại đứng và ngang |
 | 2. Chiến đấu, Nhiên và Mộc, đổi nhân vật, Nổ Hơi, 2 loại địch | Xong (2026-12-25): test đạt, đã thử hết tiêu chí trong Chrome bằng phím, chuột và cảm ứng giả lập, cả bản đóng gói. Chờ người dùng thử lực đòn, độ khó, độ dễ đọc của báo hiệu |
-| 3. Trùm, rương, câu đố, lưu game | Đang làm, chia 4 phần. Xong 3.1 lưu game, 3.2 rương và ba câu đố, 3.3 dân làng, nhiệm vụ, đảo đền (2026-12-25). Còn 3.4 trùm |
+| 3. Trùm, rương, câu đố, lưu game | Xong cả 4 phần (2026-12-25): 3.1 lưu game, 3.2 rương và ba câu đố, 3.3 dân làng, nhiệm vụ, đảo đền, 3.4 trùm. Đang nghiệm thu cả bước |
 | 4. Nhân vật, phản ứng, vùng còn lại | Chưa làm |
 | 5. Âm thanh, hiệu ứng, cân bằng, tối ưu | Chưa làm |
 
@@ -151,7 +160,6 @@ Còn nợ từ bước 1:
 - Bơi (game.md mục Thế giới) chưa có vì làng chưa có nước.
 - Cảm ứng mới thử bằng giả lập, chưa thử trên điện thoại thật.
 - Khóa chuột đã thử trong Chrome ngầm, chưa thử bằng tay với phím Esc thật.
-- Trạm đèn lồng mới có một chỗ (`LANTERN_STATION`), chưa có vật dựng riêng, chưa lưu game: để bước 3.
 - Kéo Tầm nhìn xa và FOV lên cao nhất có thể vượt trần tam giác; đó là lựa chọn của người chơi, mức Cao vẫn trong trần.
 - (Số cũ, trước bước 2) Khung hình trên Intel UHD, 1920×889, màn hình 144 Hz: trung bình 70–78 FPS ở 4 góc đo (bản trước khi nâng hình: 82–87), GPU 6,7–8,3 ms. Còn 11–23% khung chậm hơn 60 FPS (bản trước: 6–11%). Phần tốn nhất: vẽ bóng, cỏ, cây. Để bước 5.
 
@@ -159,4 +167,8 @@ Còn nợ từ bước 2:
 - Chưa có âm thanh đòn đánh (bước 5).
 - Đo xen kẽ hai bản trong cùng trình duyệt: GPU tăng 0,1–0,3 ms so với bước 1 ở 4 góc cũ (cao nhất 7,3), giữa trại lúc đang đánh 5,4 ms; 88–109 FPS.
 - Chưa đánh trên không, khi leo hoặc lượn. Cộng Hưởng (Lam và Mộc) để bước 4.
-- Trại đặt lại (con đã chết cũng sống lại) khi về trạm, gục cả đội, hoặc bỏ chạy quá 45 m giữa trận. Dọn sạch rồi thì để yên. Chưa lưu game.
+- Trại đặt lại (con đã chết cũng sống lại) khi về trạm, gục cả đội, hoặc bỏ chạy quá 45 m giữa trận. Dọn sạch rồi thì để yên. Bản lưu không ghi trại: mở lại game thì trại sống lại.
+
+Còn nợ từ bước 3:
+- Trận trùm ở 1920×889 (Intel UHD): giai đoạn 1 5,7 ms GPU, giai đoạn 2 đủ địch và sóng đôi 4,7–5,4 ms, đứng cuối sân nhìn về làng 6,7 ms với 96 lệnh vẽ (góc sát trần nhất); 87–120 FPS.
+- Độ dài trận: người chơi máy thắng trong 91–129 giây. Chờ người dùng đánh thử rồi mới chỉnh máu trùm.

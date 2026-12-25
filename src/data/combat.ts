@@ -31,7 +31,7 @@ export const COMBAT = {
 
   /** Khựng hình: không bao giờ dài hơn max, và nghỉ gap giây mới khựng tiếp. */
   freeze: { max: 0.12, gap: 0.09, hurt: 0.06, reaction: 0.12 },
-  shake: { hurt: 0.5, reaction: 0.95 },
+  shake: { hurt: 0.5, reaction: 0.95, boss: 0.6 },
 
   swapWait: 0.5,
   /** Người đứng ngoài được chia phần năng lượng này. */
@@ -62,6 +62,8 @@ export const REACTIONS = [
     /** Con vừa phản ứng phải chờ chừng này giây mới mang dấu lại được. */
     rest: 1,
     energy: 18,
+    /** Số vết nứt để lại trên giáp trùm. */
+    crack: 1,
   },
 ];
 export type ReactionSpec = (typeof REACTIONS)[number];

@@ -11,13 +11,13 @@ const MOST = 6;
 
 export interface FoeBones { root: THREE.Bone; body: THREE.Bone; head: THREE.Bone; armL: THREE.Bone; armR: THREE.Bone; tail: THREE.Bone }
 
-/** Mọi địch của một trại là một mesh có xương: thêm con nào cũng vẫn 3 lệnh vẽ (thân, viền, bóng). */
-export function createFoes(kinds: readonly FoeKind[]) {
-  if (kinds.length > MOST) throw new Error(`Một trại nhiều nhất ${MOST} con`);
-  const group = new THREE.Group(), bones: THREE.Bone[] = [], pieces: RigPiece[] = [];
-  /** x: chớp trắng khi trúng đòn, y: độ rực của than, quá 0,5 thì lan ra cả thân để báo hiệu, z: phủ sương, w: đang cháy. */
+/**
+ * Vật liệu của địch và trùm. Mỗi con một ô trong looks, đỉnh thuộc con nào thì mang số owner của con đó.
+ * x: chớp trắng khi trúng đòn, y: độ rực của than, quá 0,5 thì lan ra cả thân để báo hiệu, z: phủ sương, w: đang cháy.
+ */
+export function foeMaterial() {
   const looks = Array.from({ length: MOST }, () => new THREE.Vector4());
-  const body = patch(toon({ vertexColors: true }), "địch", shader => {
+  const material = patch(toon({ vertexColors: true }), "địch", shader => {
     shader.uniforms.foeLook = { value: looks };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\nattribute float owner;\nattribute float ember;\nuniform vec4 foeLook[${MOST}];\nvarying vec4 vLook;\nvarying float vEmber;`)
@@ -32,6 +32,14 @@ export function createFoes(kinds: readonly FoeKind[]) {
         outgoingLight = mix(outgoingLight, vec3(1.0, 0.97, 0.9), vLook.x * 0.85);
         #include <opaque_fragment>`);
   });
+  return { material, looks };
+}
+
+/** Mọi địch của một trại là một mesh có xương: thêm con nào cũng vẫn 3 lệnh vẽ (thân, viền, bóng). */
+export function createFoes(kinds: readonly FoeKind[]) {
+  if (kinds.length > MOST) throw new Error(`Một trại nhiều nhất ${MOST} con`);
+  const group = new THREE.Group(), bones: THREE.Bone[] = [], pieces: RigPiece[] = [];
+  const { material: body, looks } = foeMaterial();
 
   const foes = kinds.map((kind, owner): FoeBones => {
     const joint = (parent: THREE.Object3D, x: number, y: number, z: number) => {

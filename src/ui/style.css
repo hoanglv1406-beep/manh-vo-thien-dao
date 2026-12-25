@@ -228,6 +228,31 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #a9dcea; ove
 .touch-on .goal { top: calc(max(12px, env(safe-area-inset-top)) + 118px); left: max(12px, env(safe-area-inset-left)); max-width: 210px; padding: 7px 12px; }
 .touch-on .goal-text { font-size: 14.5px; }
 
+/* Trùm: thanh máu giữa phía trên, ba ô giáp sáng lên khi nứt. */
+.boss-bar { position: absolute; left: 50%; top: max(14px, env(safe-area-inset-top)); translate: -50% 0; width: min(560px, 42vw); color: var(--paper); text-align: center; text-shadow: 0 1px 3px rgb(20 10 16 / .85); visibility: hidden; }
+.playing .boss-bar.on { visibility: visible; }
+.boss-name { margin: 0 0 5px; font-size: 20px; font-weight: 750; }
+.boss-track { position: relative; height: 16px; border: 2px solid rgb(40 28 36 / .9); border-radius: 4px; background: rgb(40 28 36 / .72); overflow: hidden; }
+.boss-track i { position: absolute; inset: 0; transform-origin: left; }
+.boss-ghost { background: #ffe2a8; }
+.boss-fill { background: linear-gradient(#f0764a, #c23c26); }
+.boss-bar.open .boss-fill { background: linear-gradient(#ffd36a, #ef9a2c); }
+.boss-notch { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: rgb(255 248 230 / .9); }
+.boss-armor { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 7px; font-size: 14px; font-weight: 650; }
+.boss-pip { width: 17px; height: 17px; border: 2px solid rgb(40 28 36 / .9); border-radius: 3px; background: #8fb9a8; rotate: 45deg; scale: .78; }
+.boss-pip.cracked { background: #ffd36a; box-shadow: 0 0 0 2px #fff6d8; }
+.boss-state { margin-left: 5px; }
+.in-duel .combat-note { top: 112px; }
+.touch-on .boss-bar { width: min(380px, 40vw); left: 53%; }
+.touch-on.in-duel .goal { max-width: 260px; }
+.touch-on .boss-name { font-size: 16px; margin-bottom: 3px; }
+.touch-on .boss-track { height: 12px; }
+@media (max-width: 720px) {
+  /* Màn hình đứng: chân dung và mục tiêu đã chiếm phía trên, thanh trùm nằm ngay dưới. */
+  .boss-bar, .touch-on .boss-bar { top: calc(max(12px, env(safe-area-inset-top)) + 178px); left: 50%; width: calc(100vw - 48px); }
+  .in-duel .combat-note { top: calc(max(12px, env(safe-area-inset-top)) + 262px); }
+}
+
 /* Lời nhắc Tương tác: chỉ hiện khi có việc làm được ngay. Là nút bấm thật trên điện thoại. */
 .prompt { position: absolute; left: 50%; bottom: 112px; translate: -50% 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 18px 6px 8px; border: 2px solid rgb(255 248 230 / .9); border-radius: 12px; background: rgb(40 28 36 / .84); color: var(--paper); font: inherit; font-size: 17px; font-weight: 650; white-space: nowrap; visibility: hidden; }
 .playing:not(.talking) .prompt.on { visibility: visible; }

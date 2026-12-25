@@ -138,6 +138,12 @@ export class PlayerController {
     this.climbMove.set(0, 0);
   }
 
+  /** Bị vật to đẩy ngang. Tường vẫn chặn. */
+  nudge(x: number, z: number) {
+    this.capsule.translate(this.shift.set(x, 0, z));
+    this.world.resolve(this.capsule, null, true, this.contacts);
+  }
+
   step(dt: number, input: PlayerInput, viewAngle: number) {
     this.before.copy(this.position);
     this.beforeFacing = this.facing;

@@ -1,0 +1,41 @@
+import type { Combat } from "../combat/Combat";
+import { BOSS } from "../data/boss";
+import { TEXT } from "../data/strings";
+
+const make = (tag: string, className: string, parent?: HTMLElement) => {
+  const element = document.createElement(tag);
+  element.className = className;
+  parent?.append(element);
+  return element;
+};
+
+/** Thanh máu trùm: tên, máu với vạch nửa, ba ô giáp nứt. Chỉ hiện trong trận. */
+export function createBossBar(layer: HTMLElement, combat: Combat) {
+  const root = make("section", "boss-bar"), name = make("h2", "boss-name", root), track = make("div", "boss-track", root), ghost = make("i", "boss-ghost", track), fill = make("i", "boss-fill", track);
+  make("b", "boss-notch", track).style.left = `${BOSS.second.at * 100}%`;
+  const armor = make("div", "boss-armor", root), pips = Array.from({ length: BOSS.cracks }, () => make("i", "boss-pip", armor)), state = make("span", "boss-state", armor);
+  name.textContent = BOSS.name;
+  root.setAttribute("aria-label", BOSS.name);
+  track.setAttribute("role", "meter");
+  track.setAttribute("aria-label", TEXT.bossHealth);
+  layer.prepend(root);
+  let shown = "", ghostHp = 1;
+  return (dt: number) => {
+    const boss = combat.duel?.boss, on = !!boss && (boss.active || (boss.state === "dying" && boss.time < 1.6));
+    root.classList.toggle("on", on);
+    layer.classList.toggle("in-duel", on);
+    if (!boss || !on) { ghostHp = 1; return; }
+    const share = boss.hp / BOSS.hp;
+    ghostHp = Math.max(share, ghostHp - dt * 0.12);
+    const text = boss.state === "stunned" ? TEXT.bossState.stunned(Math.ceil(BOSS.stun - boss.time)) : boss.state === "breaking" ? TEXT.bossState.breaking : TEXT.bossState.armor;
+    // Chỉ ghi vào trang khi có gì đổi
+    const now = `${share.toFixed(4)} ${ghostHp.toFixed(3)} ${boss.cracks} ${text}`;
+    if (now === shown) return;
+    shown = now;
+    fill.style.transform = `scaleX(${share.toFixed(4)})`;
+    ghost.style.transform = `scaleX(${ghostHp.toFixed(3)})`;
+    pips.forEach((pip, i) => pip.classList.toggle("cracked", i < boss.cracks));
+    state.textContent = text;
+    root.classList.toggle("open", boss.state === "stunned");
+  };
+}

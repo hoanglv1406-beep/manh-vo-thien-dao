@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Blow, Combat } from "../combat/Combat";
-import { CHEST, CHESTS, LAMPS, PINWHEELS, REWARDS, type ChestKind, type ChestSpec, type PuzzleId } from "../data/adventure";
+import { CHEST, CHESTS, LAMPS, NEED_REACH, PINWHEELS, PUZZLE_NEEDS, REWARDS, type ChestKind, type ChestSpec, type PuzzleId } from "../data/adventure";
+import type { HeroId } from "../data/characters";
 import { ACTIONS, type Action } from "../data/controls";
 import { GATE, NPCS, TALK, TEMPLE, TEMPLE_ISLE, type NpcId } from "../data/quest";
 import type { Growth } from "../growth/Growth";
@@ -21,6 +22,8 @@ export type AdventureEvent =
   | { type: "turn"; index: number; right: boolean }
   | { type: "lamp"; index: number; right: boolean }
   | { type: "bridge" }
+  /** Tới gần câu đố mà đội thiếu người giải được. */
+  | { type: "needs"; hero: HeroId }
   /** Vừa nói chuyện xong với Cụ Đạc lần đầu. */
   | { type: "met" }
   | { type: "level"; level: number }
@@ -57,6 +60,8 @@ export class Adventure {
   private readonly gateAt = new THREE.Vector3(GATE.x, GATE.y, GATE.z);
   private events: AdventureEvent[] = [];
   private level = 1;
+  /** Đã nhắc thiếu người ở câu đố nào. */
+  private readonly told = new Set<PuzzleId>();
 
   constructor(private readonly options: AdventureOptions) {
     const { ground, world } = options, on = ({ x, z }: { x: number; z: number }) => new THREE.Vector3(x, ground(x, z), z);
@@ -123,12 +128,23 @@ export class Adventure {
     if (bridge === "shown") this.events.push({ type: "bridge" });
     if (bridge === "solved") this.solve("cau-suong");
 
+    this.remind();
+
     if (this.talk) { this.prompt = null; this.stepTalk(input); return; }
     this.prompt = this.findPrompt();
     // Luôn đọc phím, để cú bấm lúc không có việc gì không dồn lại cho lần sau.
     if (input.takePress("interact") && this.prompt) {
       this.prompt.use();
       this.prompt = this.findPrompt();
+    }
+  }
+
+  private remind() {
+    const { combat: { party, player: { position } }, progress } = this.options;
+    for (const { puzzle, hero, x, z } of PUZZLE_NEEDS) {
+      const far = Math.hypot(position.x - x, position.z - z);
+      if (far > NEED_REACH.far || party.team.includes(hero)) this.told.delete(puzzle);
+      else if (far < NEED_REACH.near && !progress.puzzles.has(puzzle) && !this.told.has(puzzle)) { this.told.add(puzzle); this.events.push({ type: "needs", hero }); }
     }
   }
 

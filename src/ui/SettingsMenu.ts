@@ -2,15 +2,9 @@ import { ACTIONS } from "../data/controls";
 import { SETTINGS_TEXT as T, TEXT } from "../data/strings";
 import { assignKey, keyName, type KeySlot } from "../settings/keys";
 import { PRESETS, presetOf, RANGES, settings, type Group, type Preset, type Range, type SettingsData, type ShadowLevel } from "../settings/settings";
+import { make } from "./dom";
 
 type Names<G extends Group, V> = { [K in keyof SettingsData[G]]: SettingsData[G][K] extends V ? K : never }[keyof SettingsData[G]] & string;
-
-function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  element.className = className;
-  element.textContent = text;
-  return element;
-}
 
 /** Bảng Cài đặt ba tab. Mọi thay đổi đi thẳng vào settings; bảng tự vẽ lại theo settings.watch. */
 export function createSettingsMenu(layer: HTMLElement, onClose: () => void) {

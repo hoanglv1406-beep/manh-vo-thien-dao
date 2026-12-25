@@ -1,3 +1,4 @@
+import type { HeroId } from "./characters";
 import type { Action } from "./controls";
 
 export const TEXT = {
@@ -23,6 +24,8 @@ export const TEXT = {
   settings: "Cài đặt",
   toStation: "Về trạm đèn lồng",
   openMenu: "Mở menu tạm dừng",
+  openTeam: "Đội hình và nâng cấp",
+  needsHero: (name: string, key: string | null) => `Câu đố này cần ${name}. ${key ? `Nhấn ${key}` : "Chạm nút Đội hình"} để đổi đội.`,
   lockHint: "Bấm vào màn hình để khóa chuột, hoặc giữ chuột rồi kéo để xoay góc nhìn.",
   paused: "Tạm dừng",
   pausedNote: "Làng vẫn đang chờ.",
@@ -83,12 +86,13 @@ export const TEXT = {
     [key.jump, "Nhảy, bật lên khi đang leo"],
     [`Giữ ${key.jump} trên không`, "Mở diều để lượn"],
     [`${key.down} + ${key.jump}`, "Buông tay khỏi vách"],
-    [key.attack, "Đánh, bấm liền để ra combo; giữ để ra đòn nặng"],
+    [key.attack, "Đánh, bấm liền để ra combo; giữ để ra đòn nặng, thủ thế hoặc ngắm"],
     [key.dodge, "Né, đúng lúc thì không trúng đòn"],
     [`${key.skill}, ${key.ultimate}`, "Kỹ năng, chiêu cuối"],
     [key.lock, "Khóa mục tiêu"],
     [key.interact, "Mở rương, nói chuyện, xoay đồ vật"],
-    [`${key.hero1} ${key.hero2} ${key.hero3}`, "Đổi Lam, Nhiên, Mộc"],
+    [`${key.hero1} ${key.hero2} ${key.hero3}`, "Đổi người trong đội"],
+    [key.team, "Đội hình, nâng cấp"],
     ["Esc", "Tạm dừng"],
   ],
   controlsTouch: [
@@ -96,10 +100,52 @@ export const TEXT = {
     ["Vuốt bên phải", "Xoay góc nhìn"],
     ["Nút Nhảy", "Nhảy, giữ trên không để lượn"],
     ["Nút Đánh", "Bấm liền để ra combo, giữ để ra đòn nặng"],
-    ["Chạm chân dung", "Đổi Lam, Nhiên, Mộc"],
+    ["Chạm chân dung", "Đổi người trong đội"],
+    ["Nút hình ba người", "Đội hình, nâng cấp"],
     ["Chạm lời nhắc", "Mở rương, nói chuyện, xoay đồ vật"],
   ],
 } as const;
+
+/** Chữ của bảng Đội hình. */
+export const TEAM_TEXT = {
+  title: "Đội hình",
+  done: "Xong",
+  tabs: { team: "Đội hình", grow: "Nâng cấp" },
+  note: "Chọn một chỗ, rồi chọn người đưa vào chỗ đó.",
+  everyone: "Sáu người bạn",
+  hold: "Giữ nút đánh",
+  slot: (index: number, name: string, fallen: boolean) => `Chỗ ${index}: ${name}${fallen ? ", đã gục" : ""}`,
+  locked: {
+    duel: "Đang đánh trùm nên chỉ xem được.",
+    fighting: "Đang giao chiến nên chỉ xem được. Rời xa địch rồi đổi.",
+    hurt: "Vừa trúng đòn. Chờ vài giây rồi đổi.",
+    down: "Cả đội đang gục nên chưa đổi được.",
+  },
+  allDown: "Đội phải có ít nhất một người còn đứng. Người gục tỉnh lại khi nghỉ ở trạm đèn lồng.",
+  level: (level: number) => `Cấp đội ${level}`,
+  xp: (have: number, need: number) => `${have} trên ${need} kinh nghiệm`,
+  top: "Đã tới cấp cao nhất",
+  copper: (count: number) => `${count} Mảnh Đồng`,
+  weapon: "Vũ khí",
+  weaponStep: (step: number, all: number, more: number) => `Bậc ${step} trên ${all}${more ? `, thêm ${more}% sát thương` : ""}`,
+  weaponTop: "Đã hết bậc",
+  upgrade: (cost: number) => `Nâng, ${cost} Mảnh Đồng`,
+  tree: (name: string) => `Kỹ năng của ${name}.`,
+  points: (count: number) => `Còn ${count} điểm.`,
+  nextPoint: (level: number) => `Có điểm mới ở cấp ${level}.`,
+  nodes: { open: "Đã mở", ready: "Bấm để mở", needsPoint: "Chưa đủ điểm" },
+  needsFirst: (name: string) => `Cần ${name} trước`,
+  relearn: "Học lại, trả hết điểm",
+} as const;
+
+export const HERO_TEXT: Record<HeroId, { role: string; hold: string; skill: string; ultimate: string }> = {
+  lam: { role: "Song kiếm, nhanh và linh hoạt", hold: "Lướt tới chém hai nhát.", skill: "Sóng âm chạy thẳng tám mét, đánh ba nhịp.", ultimate: "Lốc kiếm quanh người, cuốn địch vào giữa." },
+  nhien: { role: "Quạt sắt, đánh rộng và đốt cháy", hold: "Xoay quạt quét quanh người ba vòng.", skill: "Quạt lửa phía trước, địch trúng bị cháy.", ultimate: "Nổ lửa rồi để lại vùng than nóng năm giây." },
+  moc: { role: "Trượng tre, hồi máu và làm chậm", hold: "Nện trượng xuống đất phía trước.", skill: "Vùng sương làm chậm địch, hồi máu người đứng trong.", ultimate: "Mưa hồi 40% máu cả đội, tiếp tục hồi trong mưa." },
+  thach: { role: "Búa gốm, chậm, nặng và đỡ đòn", hold: "Thủ thế. Đỡ ngay lúc đòn tới thì không mất máu và địch khựng lại. Nhả ra là nện búa.", skill: "Dựng tường gốm chặn địch và đạn trong tám giây.", ultimate: "Cột gốm trồi quanh người, cả đội bớt 35% sát thương." },
+  vy: { role: "Cung tre, đánh từ xa", hold: "Giương cung để ngắm. Kéo căng rồi nhả thì tên mạnh nhất.", skill: "Tên nổ sáng làm lộ điểm yếu, địch chịu thêm 30% sát thương.", ultimate: "Mưa tên sáng rơi ba giây trên một vùng rộng." },
+  da: { role: "Dao ngòi bút, rất nhanh và khó lường", hold: "Lướt xuyên tới, chém ba nhát.", skill: "Dịch chuyển ra sau lưng địch, để lại mây mực làm mù.", ultimate: "Vũng mực rộng, chém liên tiếp tám nhát vào địch bên trong." },
+};
 
 /** Chữ của bảng Cài đặt. */
 export const SETTINGS_TEXT = {
@@ -122,7 +168,7 @@ export const SETTINGS_TEXT = {
   actions: {
     up: "Tiến, leo lên", down: "Lùi, leo xuống", left: "Sang trái", right: "Sang phải", jump: "Nhảy, lượn",
     attack: "Đánh, giữ để đánh nặng", dodge: "Né", skill: "Kỹ năng", ultimate: "Chiêu cuối", lock: "Khóa mục tiêu",
-    hero1: "Đổi sang Lam", hero2: "Đổi sang Nhiên", hero3: "Đổi sang Mộc", interact: "Tương tác",
+    hero1: "Đổi sang người 1", hero2: "Đổi sang người 2", hero3: "Đổi sang người 3", interact: "Tương tác", team: "Đội hình, nâng cấp",
   } satisfies Record<Action, string>,
   pressKey: "Nhấn phím…",
   waiting: "Nhấn phím muốn gán, hoặc bấm nút chuột ngay trên ô này. Esc để thôi.",

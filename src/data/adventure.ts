@@ -1,3 +1,4 @@
+import type { HeroId } from "./characters";
 import type { IslandSpec } from "./world";
 
 /** Khám phá: rương, câu đố, đảo nhỏ. Mét, giây, radian. Id đã phát hành thì không đổi, vì bản lưu ghi theo id. */
@@ -45,6 +46,12 @@ export const PINWHEELS = {
 };
 
 export type Symbol = "leaf" | "moon" | "wave" | "kite";
+/** Câu đố cần đúng một người: tới gần mà đội thiếu người đó thì nhắc. Đi quá xa rồi quay lại thì nhắc lần nữa. */
+export const PUZZLE_NEEDS: { puzzle: PuzzleId; hero: HeroId; x: number; z: number }[] = [
+  { puzzle: "thap-den", hero: "nhien", x: 33.6, z: -9.8 }, { puzzle: "cau-suong", hero: "moc", x: -34, z: 0.5 },
+];
+export const NEED_REACH = { near: 6, far: 14 };
+
 export const LAMPS = {
   /** Thứ tự phải thắp, cũng là thứ tự khắc trên bia từ trên xuống. */
   order: ["moon", "leaf", "kite", "wave"] as Symbol[],

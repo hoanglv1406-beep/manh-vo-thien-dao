@@ -25,6 +25,8 @@ export interface GameInput extends CombatInput {
 const GEAR = `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="12" cy="12" r="5.2" stroke-width="3.2"/>${
   Array.from({ length: 8 }, (_, i) => `<path d="M12 1.6v3.6" stroke-width="3.6" transform="rotate(${i * 45} 12 12)"/>`).join("")}</g></svg>`;
 
+const PEOPLE = `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="currentColor"><circle cx="12" cy="8" r="3.6"/><circle cx="4.800" cy="9.500" r="2.500"/><circle cx="19.200" cy="9.500" r="2.500"/><path d="M5.500 20c0-4.500 2.800-7 6.500-7s6.500 2.500 6.500 7zM.8 18.500c0-3.600 1.700-5.500 4.400-5.500.6 0 1.100.1 1.600.3-1.600 1.300-2.600 3-2.900 5.200zM23.200 18.500c0-3.600-1.700-5.500-4.400-5.500-.6 0-1.100.1-1.600.3 1.600 1.300 2.600 3 2.900 5.200z"/></svg>`;
+
 /** Bàn phím, chuột khóa con trỏ, cảm ứng và tay cầm gộp thành một. */
 export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPause: () => void): GameInput {
   const down = new Set<Action>();
@@ -142,7 +144,12 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
   pauseButton.className = "gear";
   pauseButton.setAttribute("aria-label", TEXT.openMenu);
   pauseButton.innerHTML = GEAR;
-  layer.append(ring, jumpButton, pauseButton);
+  const teamButton = document.createElement("button");
+  teamButton.type = "button";
+  teamButton.className = "gear team-open";
+  teamButton.setAttribute("aria-label", TEXT.openTeam);
+  teamButton.innerHTML = PEOPLE;
+  layer.append(ring, jumpButton, teamButton, pauseButton);
   const showTouch = () => {
     layer.classList.toggle("playing", active);
     layer.classList.toggle("touch-on", state.touch && active);
@@ -197,6 +204,7 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
   });
   for (const end of ["pointerup", "pointercancel"] as const) jumpButton.addEventListener(end, () => down.delete("jump"));
   pauseButton.addEventListener("click", () => { if (active) onPause(); });
+  teamButton.addEventListener("click", () => { press("team"); down.delete("team"); });
   canvas.addEventListener("contextmenu", event => event.preventDefault());
 
   const axis = (value: number | undefined) => (Math.abs(value ?? 0) > LOOK.padDeadZone ? value ?? 0 : 0);

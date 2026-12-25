@@ -10,11 +10,33 @@ export const createPicture = () => {
   return picture;
 };
 
+/** Chân dung mọi người, chép được ra nhiều chỗ. Vẽ lại một lần thì mọi chỗ đều mới theo. */
+export class Faces {
+  private readonly shown = new Map<HTMLCanvasElement, string>();
+  constructor(private readonly heroes: readonly { id: string; hero: Hero; back: string; picture: HTMLCanvasElement }[]) {}
+  canvas() { return createPicture(); }
+  /** Hiện mặt của id lên canvas này, từ giờ cho tới khi đổi sang người khác. */
+  put(canvas: HTMLCanvasElement, id: string) {
+    if (this.shown.get(canvas) === id) return;
+    this.shown.set(canvas, id);
+    this.copy(canvas, id);
+  }
+  /** Gọi ngay trước một khung hình. */
+  paint(renderer: THREE.WebGLRenderer) {
+    drawPortraits(renderer, this.heroes);
+    for (const [canvas, id] of this.shown) this.copy(canvas, id);
+  }
+  private copy(canvas: HTMLCanvasElement, id: string) {
+    const source = this.heroes.find(hero => hero.id === id);
+    if (source) canvas.getContext("2d")!.drawImage(source.picture, 0, 0);
+  }
+}
+
 /**
  * Chân dung vẽ từ chính model, nên luôn khớp với nhân vật. Mượn canvas của game ở cỡ nhỏ rồi trả lại,
  * nên phải gọi ngay trước một khung hình. Gọi lại khi trình duyệt vừa mất rồi phục hồi WebGL.
  */
-export function drawPortraits(renderer: THREE.WebGLRenderer, heroes: readonly { hero: Hero; back: string; picture: HTMLCanvasElement }[]) {
+function drawPortraits(renderer: THREE.WebGLRenderer, heroes: readonly { hero: Hero; back: string; picture: HTMLCanvasElement }[]) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(26, 1, 0.1, 10), sun = new THREE.DirectionalLight(LOOK.sunColor, LOOK.sunPower), head = new THREE.Vector3();
   sun.position.set(1.2, 2, 2.4);
   scene.add(sun, new THREE.HemisphereLight(LOOK.skyLight, LOOK.groundLight, LOOK.ambientPower));

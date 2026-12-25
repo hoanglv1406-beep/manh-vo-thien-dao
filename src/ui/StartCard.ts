@@ -3,7 +3,7 @@ import { TEXT } from "../data/strings";
 import { keyName } from "../settings/keys";
 import { settings } from "../settings/settings";
 
-export interface CardActions { resume(): void; continueGame(): void; newGame(): void; settings(): void; station(): void }
+export interface CardActions { resume(): void; continueGame(): void; newGame(): void; settings(): void; station(): void; team(): void }
 
 /** Bản lưu tìm thấy lúc mở game, để hiện ở menu chính. */
 export interface SaveSummary {
@@ -37,6 +37,7 @@ export function createStartCard(layer: HTMLElement, actions: CardActions) {
       <button type="button" class="play" disabled>${TEXT.loading}</button>
       <div class="card-more">
         <button type="button" class="quiet to-new" hidden>${TEXT.newGame}</button>
+        <button type="button" class="quiet to-team" hidden>${TEXT.openTeam}</button>
         <button type="button" class="quiet to-settings">${TEXT.settings}</button>
         <button type="button" class="quiet to-station" hidden>${TEXT.toStation}</button>
       </div>
@@ -50,7 +51,7 @@ export function createStartCard(layer: HTMLElement, actions: CardActions) {
   layer.append(card);
   const find = <T extends HTMLElement>(selector: string) => card.querySelector<T>(selector)!;
   const title = find("h1"), note = find(".card-note"), saveNote = find(".card-save"), button = find<HTMLButtonElement>(".card-choices .play");
-  const toNew = find(".to-new"), toSettings = find(".to-settings"), toStation = find(".to-station"), choices = find(".card-choices"), confirm = find(".card-confirm"), keep = find(".keep");
+  const toNew = find(".to-new"), toTeam = find(".to-team"), toSettings = find(".to-settings"), toStation = find(".to-station"), choices = find(".card-choices"), confirm = find(".card-confirm"), keep = find(".keep");
   find(".keys-touch").append(...rows(TEXT.controlsTouch));
   settings.watch(({ controls }) => {
     const names = Object.fromEntries(ACTIONS.map(action => [action, keyName(controls.keys[action][0])])) as Record<Action, string>;
@@ -71,6 +72,7 @@ export function createStartCard(layer: HTMLElement, actions: CardActions) {
   keep.addEventListener("click", () => ask(false));
   find(".erase").addEventListener("click", () => actions.newGame());
   toSettings.addEventListener("click", () => actions.settings());
+  toTeam.addEventListener("click", () => actions.team());
   toStation.addEventListener("click", () => actions.station());
 
   const show = (focus: HTMLElement) => {
@@ -107,11 +109,11 @@ export function createStartCard(layer: HTMLElement, actions: CardActions) {
       button.textContent = TEXT.resume;
       main = actions.resume;
       saveNote.hidden = toNew.hidden = confirm.hidden = true;
-      choices.hidden = toStation.hidden = false;
+      choices.hidden = toStation.hidden = toTeam.hidden = false;
       card.classList.remove("asking");
       show(button);
     },
-    /** Hiện lại thẻ sau khi đóng Cài đặt. */
-    back() { show(toSettings); },
+    /** Hiện lại thẻ sau khi đóng Cài đặt hoặc Đội hình. */
+    back(from: "settings" | "team" = "settings") { show(from === "team" ? toTeam : toSettings); },
   };
 }

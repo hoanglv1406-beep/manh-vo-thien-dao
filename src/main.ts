@@ -10,6 +10,7 @@ import { createStage, STEP } from "./core/stage";
 import { CAMERA } from "./data/camera";
 import { BOSS } from "./data/boss";
 import { COMBAT, ELEMENT_COLORS } from "./data/combat";
+import { HEROES } from "./data/characters";
 import { TEXT } from "./data/strings";
 import { SHADOW_AHEAD } from "./data/look";
 import { PLAYER } from "./data/player";
@@ -26,6 +27,7 @@ import { createNhien } from "./player/NhienModel";
 import { PlayerController } from "./player/PlayerController";
 import { createThach } from "./player/ThachModel";
 import { createVy } from "./player/VyModel";
+import { keyName } from "./settings/keys";
 import { settings } from "./settings/settings";
 import { Adventure } from "./adventure/Adventure";
 import { AdventureView } from "./adventure/AdventureView";
@@ -39,10 +41,11 @@ import { captureGame, restoreGrowth, restoreParty, restoreProgress } from "./sav
 import { createBossBar } from "./ui/BossBar";
 import { createCombatHud } from "./ui/CombatHud";
 import { createHud } from "./ui/Hud";
-import { createPicture, drawPortraits } from "./ui/portraits";
+import { createPicture, Faces } from "./ui/portraits";
 import { createQuestHud } from "./ui/QuestHud";
 import { createSettingsMenu } from "./ui/SettingsMenu";
 import { createStartCard } from "./ui/StartCard";
+import { createTeamMenu } from "./ui/TeamMenu";
 import { createSky } from "./world/Sky";
 import { CollisionWorld } from "./world/Collision";
 import { Regions } from "./world/regions/Regions";
@@ -51,7 +54,7 @@ import { updateViewInfo, windTime } from "./world/toon";
 import { VILLAGE } from "./world/Village";
 
 const layer = document.querySelector<HTMLElement>("#layer")!;
-const card = createStartCard(layer, { resume: play, continueGame: () => begin(true), newGame: () => begin(false), settings: openSettings, station: () => { toStation?.(); play(); } });
+const card = createStartCard(layer, { resume: play, continueGame: () => begin(true), newGame: () => begin(false), settings: openSettings, station: () => { toStation?.(); play(); }, team: () => openTeam(true) });
 const menu = createSettingsMenu(layer, () => card.back());
 /** Cầm vũ khí trên tay thêm chừng này giây sau khi hết đánh. */
 const COMBAT_READY = 3.5;
@@ -94,6 +97,14 @@ function openSettings() {
   card.hide();
   menu.show();
 }
+/** Mở từ thẻ tạm dừng thì đóng xong về lại thẻ, mở lúc đang chơi thì chơi tiếp ngay. */
+let teamMenu: ReturnType<typeof createTeamMenu> | undefined, teamFromCard = false;
+function openTeam(fromCard = false) {
+  teamFromCard = fromCard;
+  if (fromCard) card.hide();
+  else { stage.setPaused(true); input.setActive(false); }
+  teamMenu?.show();
+}
 /**
  * Đang khóa chuột thì trình duyệt nuốt phím Esc để nhả chuột, và menu mở theo pointerlockchange trong input.ts.
  * Ở đây lo các trường hợp còn lại. Vài trình duyệt gửi cả hai cho cùng một lần bấm, nên bỏ Esc đến ngay sau khi vừa dừng.
@@ -101,6 +112,7 @@ function openSettings() {
 addEventListener("keydown", event => {
   if (event.code !== "Escape" || event.repeat || performance.now() - pausedAt < 250) return;
   if (menu.isOpen) menu.close();
+  else if (teamMenu?.isOpen) teamMenu.close();
   else if (!stage.paused) pause();
   else if (started) play();
 });
@@ -169,9 +181,13 @@ async function build() {
   for (let i = 0; i < 30; i += 1) hero.step(STEP, idle, camera.angle);
   const cast = combat.party.roster.map(({ spec }) => ({ spec, model: heroes[spec.id], animator: new HeroAnimator(heroes[spec.id], spec.id) }));
   for (const { model, animator } of cast) { animator.update(1, hero, 0); model.group.visible = false; }
-  const sitters = cast.map(({ spec, model }) => ({ hero: model, back: ELEMENT_COLORS[spec.element], picture: createPicture() }));
-  const faceOf = (id: string) => sitters[cast.findIndex(({ spec }) => spec.id === id)].picture;
-  const combatHud = createCombatHud(layer, combat, input, combat.party.team.map(faceOf));
+  const faces = new Faces(cast.map(({ spec, model }) => ({ id: spec.id, hero: model, back: ELEMENT_COLORS[spec.element], picture: createPicture() })));
+  const combatHud = createCombatHud(layer, combat, input, faces);
+  teamMenu = createTeamMenu(layer, {
+    combat, growth, faces,
+    onChange: () => { adventure.applyRewards(); save(); },
+    onClose: () => { if (teamFromCard) card.back("team"); else play(); },
+  });
   const bossBar = createBossBar(layer, combat);
   const questHud = createQuestHud(layer, input, adventure, progress, ground);
   let stalePictures = true;
@@ -221,8 +237,9 @@ async function build() {
     bench?.step(dt);
   });
   stage.onFrame((dt, alpha) => {
-    if (stalePictures && !stage.renderer.getContext().isContextLost()) { stalePictures = false; drawPortraits(stage.renderer, sitters); }
+    if (stalePictures && !stage.renderer.getContext().isContextLost()) { stalePictures = false; faces.paint(stage.renderer); }
     time += dt;
+    if (input.takePress("team") && !stage.paused && !travelling) openTeam();
     windTime.value = time;
     hero.renderPosition(alpha, feet);
     const facing = hero.renderFacing(alpha);
@@ -242,6 +259,7 @@ async function build() {
       relics.handle(event);
       if (event.type === "chest") combatHud.say(`${TEXT.rewards[event.spec.kind]}. ${TEXT.chestCount(progress.chests.size, CHESTS.length)}.`, 3.6);
       if (event.type === "solved") combatHud.say(TEXT.solved[event.puzzle], 3.6);
+      if (event.type === "needs") combatHud.say(TEXT.needsHero(HEROES.find(({ id }) => id === event.hero)!.name, input.touch ? null : keyName(settings.value.controls.keys.team[0])), 4.5);
       if (event.type === "bridge") combatHud.say(TEXT.bridgeShown, 3);
       if (event.type === "lamp" && !event.right) combatHud.say(TEXT.lampWrong, 1.6);
       if (event.type === "gateShut") combatHud.say(TEXT.gateMissing(event.missing), 2.6);

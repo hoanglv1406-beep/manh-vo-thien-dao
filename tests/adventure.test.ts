@@ -240,3 +240,17 @@ test("nạp từ những việc đã làm: câu đố nào xong thì hiện như
   expect(adventure.pinwheels.solved && adventure.lamps.solved && adventure.bridge.shown).toBe(true);
   expect(adventure.drain()).toEqual([]);
 });
+
+test("tới gần câu đố mà đội thiếu người giải được thì nhắc một lần, đủ người thì thôi", () => {
+  const made = quest(), { combat, seen, put } = made, told = () => seen.filter(type => type === "needs").length;
+  put(33.6, 6, -4.5);
+  expect(told()).toBe(0);
+  put(0, 0.5, 20);
+  expect(combat.setTeam(["lam", "vy", "da"])).toBe(true);
+  put(33.6, 6, -5.5);
+  made.play(1);
+  expect(told()).toBe(1);
+  put(0, 0.5, 20);
+  put(33.6, 6, -5.5);
+  expect(told()).toBe(2);
+});

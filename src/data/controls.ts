@@ -1,8 +1,8 @@
-/** Các hành động có từ bước 1, chiến đấu thêm ở bước 2, tương tác thêm ở bước 3. */
+/** Các hành động có từ bước 1, chiến đấu thêm ở bước 2, tương tác thêm ở bước 3, bảng Đội hình ở bước 4. */
 const MOVES = ["up", "down", "left", "right", "jump"] as const;
 export const COMBAT_ACTIONS = ["attack", "dodge", "skill", "ultimate", "lock", "hero1", "hero2", "hero3"] as const;
 export type CombatAction = (typeof COMBAT_ACTIONS)[number];
-const WORLD_ACTIONS = ["interact"] as const;
+const WORLD_ACTIONS = ["interact", "team"] as const;
 export type Action = (typeof MOVES)[number] | CombatAction | (typeof WORLD_ACTIONS)[number];
 export const ACTIONS: readonly Action[] = [...MOVES, ...COMBAT_ACTIONS, ...WORLD_ACTIONS];
 /** Thêm sau bước 1: bảng phím cũ của người chơi có thể chưa có, và khi đó phải nhường phím họ đã gán. */
@@ -32,6 +32,7 @@ export const DEFAULT_KEYS: KeyMap = {
   hero2: ["Digit2", null],
   hero3: ["Digit3", null],
   interact: ["KeyE", null],
+  team: ["KeyC", null],
 };
 
 /** Phím thay thế cho hành động mới, khi người chơi đã dùng cả phím chính lẫn phím phụ mặc định vào việc khác từ trước. */
@@ -39,7 +40,7 @@ export const RESERVE_KEYS = ["KeyJ", "KeyK", "KeyL", "KeyU", "KeyI", "KeyO", "Ke
 
 /** Tay cầm: số nút theo bản đồ chuẩn của trình duyệt. */
 export const PAD_BUTTONS: Partial<Record<Action, number>> = {
-  jump: 0, dodge: 1, attack: 2, skill: 3, ultimate: 5, lock: 11, hero1: 14, hero2: 12, hero3: 15, interact: 4,
+  jump: 0, dodge: 1, attack: 2, skill: 3, ultimate: 5, lock: 11, hero1: 14, hero2: 12, hero3: 15, interact: 4, team: 8,
 };
 
 /** Phím không gán được: Esc mở menu, các phím còn lại trình duyệt hoặc hệ điều hành giữ. */

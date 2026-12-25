@@ -4,7 +4,9 @@ import type { GameInput } from "../core/input";
 import { COMBAT, ELEMENT_COLORS, type Element } from "../data/combat";
 import { HERO_ACTIONS, type CombatAction } from "../data/controls";
 import { TEXT } from "../data/strings";
+import { cached, make } from "./dom";
 import { ELEMENT_ICONS } from "./icons";
+import type { Faces } from "./portraits";
 import { keyName } from "../settings/keys";
 import { settings } from "../settings/settings";
 
@@ -17,14 +19,6 @@ const ICONS = {
   ultimate: { lam: "M3 8c5-5 13-4 14 2s-8 6-7 1M5 16c5 4 12 4 16-1", nhien: "M12 3c3 5-3 6 1 10 2-1 2-3 2-3 4 5 1 11-4 11S4 15 7 10c1 2 2 2 2 2-1-4 3-5 3-9z", moc: "M7 14a4 4 0 0 1 0-8 6 6 0 0 1 11 1 3.500 3.500 0 0 1 0 7zM8 17l-1 4M12.500 17l-1 4M17 17l-1 4", thach: "M5 20v-7a7 7 0 0 1 14 0v7zM12 20v-4M12 16c-2-1-2-3 0-5 2 2 2 4 0 5zM9 3v2M15 3v2", vy: "M6 3l1 5M12 3l1 5M18 3l1 5M5 13l2 1-1 2 2 1M13 13l1 2 2 0-1 2M10 19l.500 2M18 18l.500 2", da: "M12 3a9 9 0 1 0 9 9c-2 3-7 4-9 1s-2-7 0-10zM15 5l5 4M17 3l3 2" },
 };
 
-const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ""): HTMLElementTagNameMap[K] => {
-  const element = document.createElement(tag);
-  element.className = className;
-  element.textContent = text;
-  return element;
-};
-/** Chỉ ghi vào trang khi giá trị thật sự đổi. */
-const cached = (write: (value: string) => void) => { let last = ""; return (value: string) => { if (value !== last) { last = value; write(value); } }; };
 
 /** Dấu nguyên tố, ghi bằng tên cách nhau khoảng trắng. */
 export function showMarks(holder: HTMLElement, value: string) {
@@ -32,7 +26,7 @@ export function showMarks(holder: HTMLElement, value: string) {
 }
 
 /** Máu, chân dung ba người, hồi chiêu, số sát thương, thanh máu địch, và các nút chiến đấu cho điện thoại. */
-export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameInput, pictures: HTMLCanvasElement[]) {
+export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameInput, faces: Faces) {
   const { party } = combat, root = make("div", "combat-hud"), world = make("div", "combat-world");
 
   // --- Máu người đang ra sân ---
@@ -44,22 +38,28 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
   vitalHead.append(vitalName, vitalText);
   vital.append(vitalHead, bar);
 
-  // --- Chân dung ---
-  const team = make("div", "team"), mates = party.members.map((member, index) => {
+  // --- Chân dung. Đổi đội hình thì điền lại, xem fillTeam ---
+  const team = make("div", "team"), mates = HERO_ACTIONS.map(action => {
     const card = make("button", "mate"), key = make("span", "mate-key"), hp = make("i", "mate-hp"), energy = make("i", "mate-energy"), wait = make("span", "mate-wait");
     card.type = "button";
     card.tabIndex = -1;
-    card.setAttribute("aria-label", TEXT.switchTo(member.spec.name));
-    card.style.setProperty("--tone", ELEMENT_COLORS[member.spec.element]);
-    const face = make("span", "mate-face"), lines = make("span", "mate-lines"), track = make("b", ""), track2 = make("b", "");
+    const face = make("span", "mate-face"), lines = make("span", "mate-lines"), track = make("b", ""), track2 = make("b", ""), name = make("span", "mate-name"), picture = faces.canvas();
     track.append(hp);
     track2.append(energy);
-    lines.append(make("span", "mate-name", member.spec.name), track, track2);
-    face.append(pictures[index], wait);
+    lines.append(name, track, track2);
+    face.append(picture, wait);
     card.append(lines, face, key);
-    card.addEventListener("pointerdown", event => { event.preventDefault(); input.press(HERO_ACTIONS[index]); input.release(HERO_ACTIONS[index]); });
+    card.addEventListener("pointerdown", event => { event.preventDefault(); input.press(action); input.release(action); });
     team.append(card);
-    return { card, key, hp: cached(value => { hp.style.transform = value; }), energy: cached(value => { energy.style.transform = value; }), wait: cached(value => { wait.textContent = value; }) };
+    return { card, key, name, picture, hp: cached(value => { hp.style.transform = value; }), energy: cached(value => { energy.style.transform = value; }), wait: cached(value => { wait.textContent = value; }) };
+  });
+
+  const fillTeam = () => mates.forEach(({ card, name, picture }, index) => {
+    const { spec } = party.members[index];
+    card.setAttribute("aria-label", TEXT.switchTo(spec.name));
+    card.style.setProperty("--tone", ELEMENT_COLORS[spec.element]);
+    name.textContent = spec.name;
+    faces.put(picture, spec.id);
   });
 
   // --- Kỹ năng, và nút cho điện thoại ---
@@ -144,7 +144,8 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
     number.element.style.color = color;
   };
 
-  let shown = -1, ghostHp = 1;
+  /** Đội và người đang ra sân mà HUD đang vẽ. */
+  let shown = "", ghostHp = 1;
   const setFill = cached(value => { fill.style.transform = value; }), setGhost = cached(value => { ghost.style.transform = value; }), setText = cached(value => { vitalText.textContent = value; });
   const scale = (share: number) => `scaleX(${Math.max(0, share).toFixed(3)})`;
 
@@ -164,8 +165,10 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
 
     update(dt: number, camera: THREE.PerspectiveCamera) {
       const { active, index } = party, share = active.hp / active.maxHp;
-      if (shown !== index) {
-        shown = index;
+      const now = `${party.team} ${index}`;
+      if (shown !== now) {
+        shown = now;
+        fillTeam();
         ghostHp = share;
         vitalName.textContent = active.spec.name;
         root.style.setProperty("--tone", ELEMENT_COLORS[active.spec.element]);

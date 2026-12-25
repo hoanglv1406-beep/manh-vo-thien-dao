@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CHESTS, MIST_BRIDGE, MIST_ISLE, WIND_WAY } from "../data/adventure";
+import { GATE, TEMPLE_ISLE } from "../data/quest";
 import { VILLAGE_ISLAND } from "../data/world";
 import { groundHeight, insideRim } from "../world/Island";
 
@@ -25,10 +26,18 @@ export function mistBridgeEnds() {
   };
 }
 
-/** Khung đặt vật dọc theo cầu: trục z chạy từ from sang to, gốc ở from. */
-export function mistBridgeFrame() {
-  const { from, to } = mistBridgeEnds(), along = to.clone().sub(from), length = along.length();
+/** Khung đặt vật dọc theo cầu: trục z chạy từ from sang to, gốc ở from, y = 0 là mặt cầu. */
+export function mistBridgeFrame() { return spanFrame(mistBridgeEnds()); }
+
+export function spanFrame({ from, to }: { from: THREE.Vector3; to: THREE.Vector3 }) {
+  const along = to.clone().sub(from), length = along.length();
   along.normalize();
   const side = new THREE.Vector3(0, 1, 0).cross(along).normalize();
   return { frame: new THREE.Matrix4().makeBasis(side, along.clone().cross(side), along).setPosition(from), length };
+}
+
+/** Cầu đá từ sau cổng, trên đỉnh vách, sang đảo đền. */
+export function stoneBridgeFrame() {
+  const { x, y, bridge } = GATE;
+  return spanFrame({ from: new THREE.Vector3(x, y + 0.02, bridge.fromZ), to: new THREE.Vector3(x, TEMPLE_ISLE.y + 0.03, bridge.toZ) });
 }

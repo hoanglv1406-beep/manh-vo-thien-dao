@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CHEST, LAMPS, MIST_BRIDGE, PINWHEELS, type ChestKind, type Symbol } from "../data/adventure";
+import { NPCS } from "../data/quest";
 import { COLORS } from "../data/world";
 import type { Batch } from "../world/Batch";
 import { chestSpots, INTO_WIND } from "./layout";
@@ -72,6 +73,8 @@ export function addAdventureProps(batch: Batch, ground: (x: number, z: number) =
     // Ngọn lửa đỏ trên đỉnh bia: phải thắp bằng lửa
     batch.put(symbolGeometry("drop", 0.2).translate(0, 2.76, -0.02), "#ff7a35");
   }, stele.turn);
+
+  for (const { x, z } of NPCS) post(x, z, () => batch.ghost(new THREE.CylinderGeometry(0.33, 0.33, 1.6, 8).translate(0, 0.8, 0), THIN));
 
   const { basin } = MIST_BRIDGE;
   post(basin.x, basin.z, () => {

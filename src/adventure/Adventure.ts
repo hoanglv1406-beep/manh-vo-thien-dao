@@ -1,13 +1,16 @@
 import * as THREE from "three";
 import type { Blow, Combat } from "../combat/Combat";
 import { CHEST, CHESTS, LAMPS, PINWHEELS, REWARDS, type ChestKind, type ChestSpec, type PuzzleId } from "../data/adventure";
-import type { Action } from "../data/controls";
+import { ACTIONS, type Action } from "../data/controls";
+import { GATE, NPCS, TALK, TEMPLE, TEMPLE_ISLE, type NpcId } from "../data/quest";
 import type { CollisionWorld } from "../world/Collision";
+import { Gate } from "./Gate";
 import { chestSpots } from "./layout";
 import { Lamps } from "./Lamps";
 import { MistBridge } from "./MistBridge";
 import { Pinwheels } from "./Pinwheels";
 import type { Progress } from "./Progress";
+import { linesOf, questStep, sealsLeft } from "./Quest";
 
 /** Việc vừa xảy ra, để hình ảnh, HUD và phần lưu game đọc mỗi khung hình. */
 export type AdventureEvent =
@@ -15,23 +18,36 @@ export type AdventureEvent =
   | { type: "solved"; puzzle: PuzzleId }
   | { type: "turn"; index: number; right: boolean }
   | { type: "lamp"; index: number; right: boolean }
-  | { type: "bridge" };
+  | { type: "bridge" }
+  /** Vừa nói chuyện xong với Cụ Đạc lần đầu. */
+  | { type: "met" }
+  | { type: "gateShut"; missing: number }
+  | { type: "gate" }
+  | { type: "shard"; at: THREE.Vector3 };
 
-export type PromptKind = "chest" | "pinwheel";
+export type PromptKind = "chest" | "pinwheel" | "gate" | "gateShut" | "shard" | NpcId;
 /** Việc làm được ngay tại chỗ đứng khi bấm phím Tương tác. */
 export interface Prompt { kind: PromptKind; at: THREE.Vector3; use: () => void }
+
+export interface Talk { npc: NpcId; name: string; lines: readonly string[]; index: number }
 
 export interface AdventureInput { takePress(action: Action): boolean }
 export interface AdventureOptions { world: CollisionWorld; ground: (x: number, z: number) => number; combat: Combat; progress: Progress }
 
-/** Rương và câu đố. Chạy trong onStep, không đụng DOM hay hình ảnh. */
+/** Rương, câu đố, dân làng, cổng đền. Chạy trong onStep, không đụng DOM hay hình ảnh. */
 export class Adventure {
   readonly pinwheels = new Pinwheels();
   readonly lamps: Lamps;
   readonly bridge: MistBridge;
+  readonly gate: Gate;
+  readonly folk: { id: NpcId; name: string; at: THREE.Vector3 }[];
+  readonly shardAt = new THREE.Vector3(TEMPLE.court.x, TEMPLE_ISLE.y + TEMPLE.court.lift, TEMPLE.court.z);
+  /** Đang nói chuyện: nhân vật đứng yên, main.ts không đưa phím cho chiến đấu. */
+  talk: Talk | null = null;
   readonly chests: { spec: ChestSpec; at: THREE.Vector3 }[];
   readonly posts: THREE.Vector3[];
   prompt: Prompt | null = null;
+  private readonly gateAt = new THREE.Vector3(GATE.x, GATE.y, GATE.z);
   private events: AdventureEvent[] = [];
 
   constructor(private readonly options: AdventureOptions) {
@@ -40,6 +56,8 @@ export class Adventure {
     this.posts = PINWHEELS.posts.map(on);
     this.lamps = new Lamps(LAMPS.posts.map(on));
     this.bridge = new MistBridge(world);
+    this.gate = new Gate(world);
+    this.folk = NPCS.map(({ id, name, ...spot }) => ({ id, name, at: on(spot) }));
   }
 
   /** Độ cao chân đèn đá tại (x, z). */
@@ -53,7 +71,8 @@ export class Adventure {
 
   /** Dựng lại mọi thứ từ những việc đã làm. Gọi sau khi nạp bản lưu, trước khi đặt máu và chỗ đứng. */
   restore() {
-    const { puzzles } = this.options.progress;
+    const { puzzles, flags } = this.options.progress;
+    if (flags.has("gateOpen")) this.gate.finish();
     if (puzzles.has("chong-chong")) this.pinwheels.finish();
     if (puzzles.has("thap-den")) this.lamps.finish();
     if (puzzles.has("cau-suong")) this.bridge.finish();
@@ -71,10 +90,12 @@ export class Adventure {
   step(dt: number, input: AdventureInput) {
     const { combat } = this.options, { player } = combat;
     this.lamps.step(dt);
+    this.gate.step(dt);
     const bridge = this.bridge.step(dt, combat.zones, player.position, player.state === "ground");
     if (bridge === "shown") this.events.push({ type: "bridge" });
     if (bridge === "solved") this.solve("cau-suong");
 
+    if (this.talk) { this.prompt = null; this.stepTalk(input); return; }
     this.prompt = this.findPrompt();
     // Luôn đọc phím, để cú bấm lúc không có việc gì không dồn lại cho lần sau.
     if (input.takePress("interact") && this.prompt) {
@@ -93,6 +114,12 @@ export class Adventure {
     };
     for (const { spec, at } of this.chests) if (!progress.chests.has(spec.id)) offer("chest", at, CHEST.reach, () => this.open(spec, at));
     if (!progress.puzzles.has("chong-chong")) this.posts.forEach((at, index) => offer("pinwheel", at, PINWHEELS.reach, () => this.turn(index)));
+    for (const each of this.folk) offer(each.id, each.at, TALK.reach, () => this.speak(each));
+    if (!progress.flags.has("gateOpen")) {
+      const ready = questStep(progress) === "gate";
+      offer(ready ? "gate" : "gateShut", this.gateAt, GATE.reach, () => this.tryGate(ready));
+    }
+    if (questStep(progress) === "shard") offer("shard", this.shardAt, 2.2, () => this.takeShard());
     return found;
   }
 
@@ -102,6 +129,44 @@ export class Adventure {
     chests.add(spec.id);
     this.applyRewards();
     this.events.push({ type: "chest", spec, at });
+  }
+
+  // --- Dân làng ---
+
+  private speak({ id, name, at }: { id: NpcId; name: string; at: THREE.Vector3 }) {
+    const { combat: { player }, progress } = this.options, { position } = player;
+    player.facing = Math.atan2(at.x - position.x, at.z - position.z);
+    this.talk = { npc: id, name, lines: linesOf(id, progress), index: 0 };
+  }
+
+  private stepTalk(input: AdventureInput) {
+    const { combat: { player, party }, progress } = this.options, talk = this.talk!, spot = this.folk.find(({ id }) => id === talk.npc)!.at;
+    const next = input.takePress("interact") || input.takePress("attack") || input.takePress("jump");
+    // Phím khác bấm trong lúc nói chuyện thì bỏ, để nói xong không tự nhảy hay tung chiêu.
+    for (const action of ACTIONS) input.takePress(action);
+    if (party.wiped || spot.distanceTo(player.position) > TALK.leave) { this.talk = null; return; }
+    if (!next) return;
+    talk.index += 1;
+    if (talk.index < talk.lines.length) return;
+    this.talk = null;
+    if (talk.npc !== "elder" || progress.flags.has("metElder")) return;
+    progress.flags.add("metElder");
+    this.events.push({ type: "met" });
+  }
+
+  // --- Cổng và mảnh lõi ---
+
+  private tryGate(ready: boolean) {
+    const { progress } = this.options;
+    if (!ready) { this.events.push({ type: "gateShut", missing: sealsLeft(progress) }); return; }
+    progress.flags.add("gateOpen");
+    this.gate.open();
+    this.events.push({ type: "gate" });
+  }
+
+  private takeShard() {
+    this.options.progress.flags.add("shardTaken");
+    this.events.push({ type: "shard", at: this.shardAt });
   }
 
   private turn(index: number) {

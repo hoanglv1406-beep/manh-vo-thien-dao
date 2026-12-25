@@ -3,6 +3,7 @@ import { CAMERA } from "../data/camera";
 import { SHADOW_SIZES } from "../data/look";
 import { LOOK_OF_WORLD as LOOK } from "../data/world";
 import { settings } from "../settings/settings";
+import { shadowAcross, shadowAlong, toSun } from "../world/Shadows";
 
 export const STEP = 1 / 60;
 
@@ -45,16 +46,13 @@ export function createStage(parent: HTMLElement): Stage {
   sun.shadow.normalBias = 0.09;
   scene.add(sun, sun.target);
 
-  const toSun = new THREE.Vector3(...LOOK.sunFrom).normalize();
-  const across = new THREE.Vector3(0, 1, 0).cross(toSun).normalize();
-  const along = toSun.clone().cross(across);
   let pixel = (reach * 2) / LOOK.shadowMap;
   // Dời theo từng điểm ảnh bóng trọn vẹn, nếu không mép bóng sẽ bò khi nhân vật chạy.
   const whole = (value: number) => Math.round(value / pixel) * pixel;
   function focus(point: THREE.Vector3) {
     sun.target.position.set(0, 0, 0)
-      .addScaledVector(across, whole(point.dot(across)))
-      .addScaledVector(along, whole(point.dot(along)))
+      .addScaledVector(shadowAcross, whole(point.dot(shadowAcross)))
+      .addScaledVector(shadowAlong, whole(point.dot(shadowAlong)))
       .addScaledVector(toSun, point.dot(toSun));
     sun.position.copy(sun.target.position).addScaledVector(toSun, 80);
   }

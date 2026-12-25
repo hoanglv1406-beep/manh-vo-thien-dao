@@ -114,7 +114,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #a9dcea; ove
 .key-alarm p { flex: 1 1 100%; margin: 0; color: var(--lacquer-deep); }
 .touch-sample { display: grid; grid-template-columns: 1fr auto; align-items: center; min-height: 150px; padding: 6px 20px; border-radius: 10px; background: #8fbf62; font-size: 15px; }
 
-.fps { position: absolute; left: 12px; top: 10px; padding: 3px 8px; border-radius: 6px; background: rgb(40 28 36 / .55); color: var(--paper); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fps { position: absolute; right: 74px; top: 58px; padding: 3px 8px; border-radius: 6px; background: rgb(40 28 36 / .55); color: var(--paper); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .lock-hint { position: absolute; left: 50%; bottom: 96px; translate: -50% 0; margin: 0; max-width: calc(100vw - 32px); padding: 9px 16px; border-radius: 8px; background: rgb(40 28 36 / .72); color: var(--paper); font-size: 15px; opacity: 0; transition: opacity .3s; }
 .lock-hint.on { opacity: 1; }
 
@@ -203,9 +203,34 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #a9dcea; ove
 .number-pop.dodge { font-size: 22px; color: #fff8e6; }
 .number-pop.reaction { font-size: 46px; color: #fff; -webkit-text-stroke: 8px #c8402b; }
 
+/* Nhiệm vụ: mục tiêu ở góc trái, dấu chỉ hướng, hội thoại. */
+.quest-hud { position: absolute; inset: 0; opacity: 0; transition: opacity .2s; }
+.playing .quest-hud { opacity: 1; }
+.goal { position: absolute; left: max(16px, env(safe-area-inset-left)); top: max(16px, env(safe-area-inset-top)); max-width: min(290px, 58vw); padding: 9px 16px 10px 14px; border-left: 5px solid #f2b134; border-radius: 3px 10px 10px 3px; background: rgb(40 28 36 / .72); color: var(--paper); }
+.goal p { margin: 0; }
+.goal-text { font-size: 16px; line-height: 1.35; font-weight: 650; }
+.goal-count { margin-top: 2px; font-size: 14px; color: #f6dfa6; font-variant-numeric: tabular-nums; }
+.goal.fresh { animation: goal-fresh 1.4s ease-out; }
+@keyframes goal-fresh { 0% { background: #f2b134; color: var(--ink); translate: -10px 0; } 30% { translate: 0 0; } }
+.marker { position: absolute; left: 0; top: 0; visibility: hidden; will-change: transform; }
+.playing .marker.on { visibility: visible; }
+.marker-pin { position: absolute; left: -13px; top: -30px; width: 26px; height: 30px; background: #ffd447; clip-path: polygon(50% 100%, 0 38%, 22% 6%, 78% 6%, 100% 38%); filter: drop-shadow(0 0 1px #2b1b24) drop-shadow(0 1px 1px #2b1b24); }
+.marker-arrow { position: absolute; left: -17px; top: -13px; width: 34px; height: 26px; background: #ffd447; clip-path: polygon(100% 50%, 30% 0, 48% 50%, 30% 100%); filter: drop-shadow(0 0 2px #2b1b24); }
+.marker-away { position: absolute; top: 5px; left: 0; translate: -50% 0; font-size: 14px; font-weight: 750; white-space: nowrap; color: #fff3c9; font-variant-numeric: tabular-nums; -webkit-text-stroke: 3px #2b1b24; paint-order: stroke fill; }
+.marker:has(.marker-arrow:not([hidden])) .marker-away { top: 13px; }
+.talk { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); translate: -50% 0; width: min(680px, calc(100vw - 32px)); min-height: 128px; padding: 16px 24px 14px; border: 1px solid var(--edge); border-left: 7px solid var(--lacquer); border-radius: 4px 16px 16px 4px; background: var(--paper); color: var(--ink); box-shadow: 0 12px 36px rgb(40 60 60 / .3); visibility: hidden; cursor: pointer; }
+.playing.talking .talk { visibility: visible; pointer-events: auto; touch-action: none; }
+.talk h2 { margin: 0 0 4px; color: var(--lacquer); font-size: 17px; font-weight: 700; }
+.talk-line { margin: 0; min-height: 3em; font-size: 18px; line-height: 1.5; text-wrap: pretty; }
+.talk-next { margin: 4px 0 0; text-align: right; font-size: 14px; color: var(--ink-soft); }
+/* Đang nói chuyện thì cất nút và thanh máu để khung thoại không bị che. */
+.talking .pad, .talking .vital, .talking .prompt, .layer.talking > .touch-jump { visibility: hidden; }
+.touch-on .goal { top: calc(max(12px, env(safe-area-inset-top)) + 118px); left: max(12px, env(safe-area-inset-left)); max-width: 210px; padding: 7px 12px; }
+.touch-on .goal-text { font-size: 14.5px; }
+
 /* Lời nhắc Tương tác: chỉ hiện khi có việc làm được ngay. Là nút bấm thật trên điện thoại. */
 .prompt { position: absolute; left: 50%; bottom: 112px; translate: -50% 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 18px 6px 8px; border: 2px solid rgb(255 248 230 / .9); border-radius: 12px; background: rgb(40 28 36 / .84); color: var(--paper); font: inherit; font-size: 17px; font-weight: 650; white-space: nowrap; visibility: hidden; }
-.playing .prompt.on { visibility: visible; }
+.playing:not(.talking) .prompt.on { visibility: visible; }
 .prompt-key { display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 7px; border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 15px; font-weight: 750; }
 .touch-on .prompt { bottom: calc(34px + 278px * var(--touch-size, 1)); min-height: 52px; padding: 8px 22px; pointer-events: auto; touch-action: none; background: var(--lacquer); }
 .touch-on .prompt-key { display: none; }
@@ -224,7 +249,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #a9dcea; ove
 .touch-on .mate { pointer-events: auto; touch-action: none; }
 .touch-on .mate[aria-pressed="true"] { transform: none; }
 .touch-on .vital { left: max(12px, env(safe-area-inset-left)); top: calc(max(12px, env(safe-area-inset-top)) + 68px); bottom: auto; translate: none; width: 198px; }
-.touch-on .fps { top: auto; bottom: 10px; }
+.touch-on .fps { right: auto; left: 12px; top: auto; bottom: 10px; }
 
 /* Phím chia hai cột cho thẻ không cao quá màn hình. */
 @media (min-width: 800px) and (pointer: fine) {
@@ -261,4 +286,4 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #a9dcea; ove
   .settings { padding: 10px 0 0; }
   .settings-foot { padding-top: 8px; padding-bottom: 10px; }
 }
-@media (prefers-reduced-motion: reduce) { .card, .stamina, .switch, .switch::before, .lock-hint { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .card, .stamina, .switch, .switch::before, .lock-hint { transition: none; } .goal.fresh { animation: none; } }

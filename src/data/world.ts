@@ -1,4 +1,5 @@
 import type { Updraft } from "../player/PlayerController";
+import { TEMPLE } from "./quest";
 
 /** Bản đồ: mét, x sang đông, z xuống nam, y lên trời. Góc 0 nhìn về +z. */
 
@@ -92,7 +93,7 @@ export const KITE_TOWER = { x: 73, z: -3, size: 4.4, floor: 2.8, pole: 9 };
 export const LANTERN_POLES: { x: number; z: number }[] = [
   { x: -6.6, z: 8.5 }, { x: 6.6, z: 9.2 }, { x: 6.4, z: -1.6 }, { x: -6.6, z: -1.2 },
   { x: -2.4, z: 21 }, { x: 2.8, z: 14.5 }, { x: -3, z: -11 }, { x: 20, z: 5.8 }, { x: 31, z: 0.2 },
-  { x: 60.5, z: 4.6 }, { x: 66.5, z: 3.6 },
+  { x: 60.5, z: 4.6 }, { x: 66.5, z: 3.6 }, ...TEMPLE.poles,
 ];
 /** Dây đèn nối giữa các cột, theo thứ tự trong LANTERN_POLES. */
 export const LANTERN_STRINGS: [number, number][] = [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [9, 10]];

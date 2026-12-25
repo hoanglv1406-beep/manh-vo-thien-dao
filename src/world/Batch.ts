@@ -82,12 +82,13 @@ export class Batch {
     this.put(geometry, color, false, thickness * 2 >= OUTLINE.minPart);
   }
 
-  group(name: string) {
+  /** split = false: cả khối là một mesh, cho nơi luôn được nhìn trọn từ xa. */
+  group(name: string, split = true) {
     const cells = new Map<string, typeof this.parts>(), center = new THREE.Vector3(), group = new THREE.Group();
     for (const part of this.parts) {
       part.geometry.computeBoundingBox();
       part.geometry.boundingBox!.getCenter(center);
-      const key = `${Math.floor(center.x / CELL)},${Math.floor(center.z / CELL)}`, list = cells.get(key);
+      const key = split ? `${Math.floor(center.x / CELL)},${Math.floor(center.z / CELL)}` : "", list = cells.get(key);
       if (list) list.push(part); else cells.set(key, [part]);
     }
     for (const parts of cells.values()) {

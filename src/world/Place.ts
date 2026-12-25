@@ -41,3 +41,34 @@ export function drawNear(mesh: THREE.InstancedMesh, reach: number) {
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   };
 }
+
+/** Một món trong mesh gộp: chỗ đứng, số đỉnh, và xa hơn reach mét thì khỏi vẽ. */
+export interface MergedPiece { at: THREE.Vector3; count: number; reach: number }
+
+/**
+ * Như drawNear, cho mesh gộp nhiều món rải khắp bản đồ (pieces đúng thứ tự gộp, chưa có index).
+ * Món ở gần được xếp lên đầu index, phần còn lại không gửi lên GPU. Bóng chỉ vẽ cho món cách dưới shade mét.
+ */
+export function drawNearPieces(mesh: THREE.Mesh, pieces: readonly MergedPiece[], shade = 32) {
+  const total = pieces.reduce((sum, piece) => sum + piece.count, 0), index = new THREE.BufferAttribute(new Uint32Array(total), 1), last = new THREE.Vector3(Infinity, 0, 0), slack = 3;
+  let used = 0, shaded = 0, start = 0;
+  const placed = pieces.map(piece => ({ ...piece, start: (start += piece.count) - piece.count, far: 0 }));
+  mesh.geometry.setIndex(index);
+  mesh.onBeforeShadow = () => mesh.geometry.setDrawRange(0, shaded);
+  mesh.onAfterShadow = () => mesh.geometry.setDrawRange(0, used);
+  return (eye: THREE.Vector3) => {
+    if (eye.distanceTo(last) < slack) return;
+    last.copy(eye);
+    used = shaded = 0;
+    for (const piece of placed) piece.far = piece.at.distanceTo(eye) - slack;
+    placed.sort((a, b) => a.far - b.far);
+    for (const { count, reach, far, start } of placed) {
+      if (far >= reach) continue;
+      for (let i = 0; i < count; i += 1) index.array[used++] = start + i;
+      if (far < shade) shaded = used;
+    }
+    mesh.geometry.setDrawRange(0, used);
+    mesh.visible = used > 0;
+    index.needsUpdate = true;
+  };
+}

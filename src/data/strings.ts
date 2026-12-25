@@ -7,7 +7,7 @@ export const TEXT = {
   loading: "Đang dựng làng…",
   continueGame: "Chơi tiếp",
   newGame: "Chơi mới",
-  savedAt: (when: string) => `Lưu lần cuối ${when}`,
+  savedAt: (goal: string, when: string) => `${goal}. Lưu lần cuối ${when}.`,
   saveProblem: {
     broken: "Bản lưu cũ bị hỏng, không đọc được. Một bản sao đã được cất riêng.",
     newer: "Bản lưu này của phiên bản game mới hơn. Hãy tải lại trang để lấy bản mới.",
@@ -39,7 +39,16 @@ export const TEXT = {
   fallen: (name: string) => `${name} đã gục`,
   wiped: "Cả đội đã gục. Trở về trạm đèn lồng.",
   resting: "Đang nghỉ ở trạm đèn lồng",
-  prompts: { chest: "Mở rương", pinwheel: "Xoay chong chóng" },
+  prompts: {
+    chest: "Mở rương", pinwheel: "Xoay chong chóng", gate: "Mở cổng đền", gateShut: "Xem cổng đền", shard: "Nhận Mảnh Lõi Gió",
+    elder: "Nói chuyện với Cụ Đạc", lampwright: "Nói chuyện với Dì Thoa",
+  },
+  goal: "Mục tiêu",
+  seals: (have: number, all: number) => `Đã có ${have} trên ${all} ấn`,
+  talkNext: (key: string | null, last: boolean) => `${key ?? "Chạm"} để ${last ? "chào" : "nghe tiếp"}`,
+  gateMissing: (count: number) => (count > 0 ? `Cổng còn thiếu ${count} ấn` : "Ba ấn đã sáng. Hãy gặp Cụ Đạc trước khi mở cổng."),
+  gateOpened: "Cổng đền mở. Cầu đá đang trồi lên!",
+  shardTaken: "Đã nhận Mảnh Lõi Gió. Còn 4 mảnh nữa.",
   rewards: {
     common: "Máu tối đa của cả đội tăng 2%",
     hidden: "Rương ẩn: thể lực tối đa tăng 8",

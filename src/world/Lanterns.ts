@@ -57,12 +57,12 @@ function hang<T extends THREE.Material>(material: T): T {
 /** Tất cả đèn lồng: một lệnh vẽ, thêm một cho viền. Vật liệu tự sáng, không cần đèn điểm. */
 export function lanternMeshes(hooks: Hook[], fader: Fader) {
   const r = LANTERN.size, middle = -r * 1.12;
-  const lit = paint(new THREE.SphereGeometry(r, 14, 7).scale(1, 0.88, 1).translate(0, middle, 0), "#ffffff");
+  const lit = paint(new THREE.SphereGeometry(r, 12, 6).scale(1, 0.88, 1).translate(0, middle, 0), "#ffffff");
   // Giữa đèn sáng hơn hai đầu, thêm khía dọc như nan tre.
   const points = lit.getAttribute("position"), colors = lit.getAttribute("color");
   for (let i = 0; i < points.count; i += 1) {
     const mid = 1 - Math.abs(points.getY(i) - middle) / r;
-    const rib = Math.round((Math.atan2(points.getZ(i), points.getX(i)) / Math.PI) * 8) % 2 ? 0.92 : 1.05;
+    const rib = Math.round((Math.atan2(points.getZ(i), points.getX(i)) / Math.PI) * 6) % 2 ? 0.92 : 1.05;
     colors.setXYZ(i, (0.85 + mid * 0.5) * rib, (0.7 + mid * 0.6) * rib, (0.6 + mid * 0.6) * rib);
   }
   const solid = mergeGeometries([

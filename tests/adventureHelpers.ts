@@ -13,9 +13,9 @@ let last: Adventure | undefined;
 /** Bản đồ thật với chiến đấu, rương và câu đố; mặc định không có địch. */
 export function quest(at: [number, number, number] = [0, 0.5, 20], progress = new Progress(), options: Partial<Omit<CombatOptions, "player">> = {}) {
   let adventure: Adventure | undefined;
-  last?.bridge["toggle"] && (last.bridge["toggle"].on = false);
+  if (last) for (const toggle of [last.bridge["toggle"], last.gate["bridge"], last.gate["doors"]]) toggle.on = false;
   const made = arena([], {
-    world: village.world, at, ground, station: village.station, player: { killY: village.killY, updrafts: village.updrafts },
+    world: village.world, at, ground, station: village.station, stations: village.stations, player: { killY: village.killY, updrafts: village.updrafts },
     onBlow: blow => adventure?.blow(blow), ...options,
   });
   adventure = new Adventure({ world: village.world, ground, combat: made.combat, progress });

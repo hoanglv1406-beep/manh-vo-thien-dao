@@ -22,7 +22,9 @@ import { settings } from "./settings/settings";
 import { Adventure } from "./adventure/Adventure";
 import { AdventureView } from "./adventure/AdventureView";
 import { Progress } from "./adventure/Progress";
+import { questStep } from "./adventure/Quest";
 import { CHESTS } from "./data/adventure";
+import { STEP_TEXT } from "./data/quest";
 import { browserSlot, type SaveData } from "./save/save";
 import { captureGame, restoreParty, restoreProgress } from "./save/session";
 import { createCombatHud } from "./ui/CombatHud";
@@ -125,7 +127,7 @@ async function build() {
     if (graphics.shake && !shake) camera.shake(1);
     shake = graphics.shake;
   });
-  const combat = new Combat({ world: village.world, player: hero, ground, station: village.station, onBlow: blow => adventure.blow(blow), onRevive: () => camera.behind(hero.facing) });
+  const combat = new Combat({ world: village.world, player: hero, ground, station: village.station, stations: village.stations, onBlow: blow => adventure.blow(blow), onRevive: () => camera.behind(hero.facing) });
   const progress = new Progress(), adventure = new Adventure({ world: village.world, ground, combat, progress });
   const save = () => hud.saved(slot.write(captureGame(combat, progress)));
   enter = saved => {
@@ -145,16 +147,18 @@ async function build() {
   for (const { model, animator } of cast) { animator.update(1, hero, 0); model.group.visible = false; }
   const sitters = cast.map(({ spec, model }) => ({ hero: model, back: ELEMENT_COLORS[spec.element], picture: createPicture() }));
   const combatHud = createCombatHud(layer, combat, input, sitters.map(({ picture }) => picture));
-  const questHud = createQuestHud(layer, input);
+  const questHud = createQuestHud(layer, input, adventure, progress, ground);
   let stalePictures = true;
   stage.canvas.addEventListener("webglcontextrestored", () => { stalePictures = true; });
   const hud = createHud(layer), feet = new THREE.Vector3(), chest = new THREE.Vector3(), aim = new THREE.Vector3(), ahead = new THREE.Vector3(), still = { x: 0, y: 0 };
   const act: ActView = { name: "hit1", time: 0, windup: 0, active: 0, total: 1, stepBack: false };
   let time = 0, armed = 0, flick = 0;
 
+  /** Đang nói chuyện thì không phím nào tới được nhân vật. */
+  const quiet = { ...idle, held: () => false, takePress: () => false };
   stage.onStep(dt => {
     input.update(dt);
-    combat.step(dt, input, camera.angle);
+    combat.step(dt, adventure.talk ? quiet : input, camera.angle);
     adventure.step(dt, input);
   });
   stage.onFrame((dt, alpha) => {
@@ -178,7 +182,10 @@ async function build() {
       if (event.type === "solved") combatHud.say(TEXT.solved[event.puzzle], 3.6);
       if (event.type === "bridge") combatHud.say(TEXT.bridgeShown, 3);
       if (event.type === "lamp" && !event.right) combatHud.say(TEXT.lampWrong, 1.6);
-      if (event.type === "chest" || event.type === "solved") save();
+      if (event.type === "gateShut") combatHud.say(TEXT.gateMissing(event.missing), 2.6);
+      if (event.type === "gate") { combatHud.say(TEXT.gateOpened, 3.6); camera.shake(0.8); }
+      if (event.type === "shard") combatHud.say(TEXT.shardTaken, 5);
+      if (["chest", "solved", "met", "gate", "shard"].includes(event.type)) save();
     }
     const { fighter, party } = combat, { move } = fighter;
     armed = fighter.action || combat.fighting ? COMBAT_READY : Math.max(0, armed - live);
@@ -203,17 +210,17 @@ async function build() {
     if (started) camera.update(dt, feet, look, hero.state === "glide", target ? target.renderPosition(alpha, aim) : null);
     else camera.update(dt, feet, { x: dt * 0.05, y: 0 }, false);
     for (const camp of camps) camp.update(moving, alpha);
-    relics.update(live, feet);
+    relics.update(live, feet, stage.camera.position);
     vfx.update(live, alpha, feet);
 
     updateViewInfo(stage.camera, chest.set(feet.x, feet.y + 0.95, feet.z), stage.canvas.height / settings.value.graphics.resolution);
-    village.update(time, dt, stage.camera.position, chest);
-    sky.update(time, stage.camera);
     // Vùng bóng lệch về phía đang nhìn, vì sau lưng camera không cần bóng.
     stage.focus(ahead.set(feet.x - Math.sin(camera.angle) * SHADOW_AHEAD, feet.y, feet.z - Math.cos(camera.angle) * SHADOW_AHEAD));
+    village.update(time, dt, stage.camera.position, chest, ahead);
+    sky.update(time, stage.camera);
     const dark = THREE.MathUtils.clamp((FALL.fadeY - feet.y) / (FALL.fadeY - FALL.killY), 0, 1);
     combatHud.update(live, stage.camera);
-    questHud.update(adventure.prompt);
+    questHud.update(stage.camera, feet);
     hud.update(dt, stage.camera, feet, hero.stamina, Math.max(dark, combat.dark), !stage.paused && !input.locked && !input.touch);
     input.setJumpLabel(hero.state === "air" || hero.state === "glide" ? TEXT.touchGlide : TEXT.touchJump);
   });
@@ -225,9 +232,10 @@ async function build() {
   stage.renderer.render(stage.scene, stage.camera);
   for (const object of hidden) object.visible = false;
   stage.start();
-  const { found } = slot;
+  const { found } = slot, past = new Progress();
+  if (found.status === "ready") restoreProgress(found.data, past);
   card.ready({
-    journey: found.status === "ready" ? TEXT.savedAt(new Date(found.data.savedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })) : null,
+    journey: found.status === "ready" ? TEXT.savedAt(STEP_TEXT[questStep(past)].replace(/\.$/, ""), new Date(found.data.savedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })) : null,
     problem: found.status === "broken" || found.status === "newer" ? found.status : null,
   });
 

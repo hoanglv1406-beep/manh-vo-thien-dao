@@ -3,19 +3,26 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { CombatVfx } from "../combat/CombatVfx";
 import { angleDelta, smooth } from "../core/random";
 import { CHEST, LAMPS, MIST_BRIDGE, PINWHEELS, WIND_WAY } from "../data/adventure";
+import { GATE, NPCS, SEALS } from "../data/quest";
 import { COLORS } from "../data/world";
 import { skinLine, skinPieces, type Part, type RigPiece } from "../player/HeroRig";
 import { paint } from "../world/Batch";
-import { patch, toon } from "../world/toon";
+import { drawNearPieces } from "../world/Place";
+import { sealGeometry } from "../world/Temple";
+import { paintedMaterial, patch, toon } from "../world/toon";
 import type { Adventure, AdventureEvent } from "./Adventure";
-import { INTO_WIND, mistBridgeFrame } from "./layout";
+import { buildFolk, type FolkBones } from "./folk";
+import { INTO_WIND, mistBridgeFrame, stoneBridgeFrame } from "./layout";
 import type { Progress } from "./Progress";
+import { questStep } from "./Quest";
 import { CHEST_COLORS, GOLD, GOLD_DARK } from "./props";
 
 const HIDDEN = 1e-4, rand = (low: number, high: number) => low + Math.random() * (high - low);
 const { smoothstep, clamp } = THREE.MathUtils;
 /** Hạt gợi ý chỉ sinh khi người chơi ở gần hơn chừng này mét. */
 const HINT_REACH = 26;
+/** Xa hơn chừng này mét thì không vẽ nữa: món nào cũng chỉ còn vài điểm ảnh. Cánh cổng to nên luôn vẽ. */
+const DRAW_REACH = 48, LINE_REACH = 26;
 
 /** Phần động của rương và câu đố. Tất cả là một SkinnedMesh, nên bao nhiêu món cũng chỉ ba lệnh vẽ (thân, viền, bóng). */
 export class AdventureView {
@@ -23,7 +30,13 @@ export class AdventureView {
   private readonly lids: { bone: THREE.Bone; open: number }[];
   private readonly heads: { bone: THREE.Bone; rotor: THREE.Bone; spin: number }[];
   private readonly flames: { bone: THREE.Bone; size: number }[];
+  private readonly doors: THREE.Bone[];
+  private readonly seals: { bone: THREE.Bone; size: number }[];
+  private readonly folk: (FolkBones & { turn: number; look: number })[];
+  private readonly shard: THREE.Bone;
+  private readonly stones: THREE.Mesh;
   private readonly planks: THREE.Mesh;
+  private readonly sift: ((eye: THREE.Vector3) => void)[];
   private readonly plankMaterial: THREE.MeshToonMaterial;
   private readonly plankCount: number;
   private reveal = 0;
@@ -93,12 +106,54 @@ export class AdventureView {
       return { bone, size: 0 };
     });
 
+    // Cánh cổng đền và phần ấn phát sáng
+    const { x: gx, y: gy, z: gz, width: gateWidth, height: gateHeight } = GATE, leaf = gateWidth / 2;
+    this.doors = [-1, 1].map(side => {
+      const bone = joint(this.group, gx + side * leaf, gy, gz), mid = -side * leaf / 2;
+      attach(bone, [
+        [new THREE.BoxGeometry(leaf - 0.02, gateHeight, 0.14).translate(mid, gateHeight / 2 + 0.03, 0), "#b23a2a"],
+        ...[0.35, 1.35, 2.35].map(y => [new THREE.BoxGeometry(leaf - 0.02, 0.14, 0.2).translate(mid, y, 0), "#7c2a21"] as Part),
+        ...[0.85, 1.85].flatMap(y => [-0.36, 0, 0.36].map(x => [new THREE.SphereGeometry(0.055, 6, 4).translate(mid + x, y, 0.08), GOLD] as Part)),
+        [new THREE.TorusGeometry(0.11, 0.022, 5, 10).translate(-side * (leaf - 0.2), 1.35, 0.13), GOLD_DARK],
+      ]);
+      return bone;
+    });
+    this.seals = SEALS.map(({ symbol, color }, i) => {
+      const bone = joint(this.group, gx + (i - 1) * 0.95, gy + gateHeight + 0.42, gz + 0.4);
+      attach(bone, [[new THREE.CylinderGeometry(0.265, 0.265, 0.05, 14).rotateX(Math.PI / 2), color], [sealGeometry(symbol, 0.17).translate(0, 0, 0.02), "#fffbe8"]], { glow: 1, outline: false });
+      return { bone, size: 0 };
+    });
+    this.folk = NPCS.map(({ id, turn }, i) => ({ ...buildFolk(id, joint, attach, this.group, adventure.folk[i].at, turn), turn, look: 0 }));
+    this.shard = joint(this.group, adventure.shardAt.x, adventure.shardAt.y + 1.3, adventure.shardAt.z);
+    attach(this.shard, [
+      [new THREE.OctahedronGeometry(0.3, 0).scale(0.7, 1.7, 0.7), "#7ff0dc"], [new THREE.OctahedronGeometry(0.17, 0).scale(0.7, 1.8, 0.7).rotateZ(0.5).translate(0.24, -0.12, 0.05), "#b9fff0"],
+      [new THREE.OctahedronGeometry(0.15, 0).scale(0.7, 1.7, 0.7).rotateZ(-0.6).translate(-0.22, -0.16, -0.04), "#54d6c4"],
+    ], { glow: 0.75 });
+
     const body = patch(toon({ vertexColors: true, side: THREE.DoubleSide }), "vật khám phá", shader => {
       shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float glow;\nvarying float vGlow;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGlow = glow;");
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vGlow;")
         .replace("#include <opaque_fragment>", "outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.25, vGlow);\n#include <opaque_fragment>");
     });
-    skinPieces(this.group, bones, pieces, body, skinLine({ color: "#2b1b24" }));
+    this.group.updateMatrixWorld(true);
+    const placed = pieces.map(({ bone, geometry, outline }) => ({
+      at: new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld), count: geometry.getAttribute("position").count, reach: this.doors.includes(bone) ? Infinity : DRAW_REACH, outline,
+    }));
+    const [things, line] = skinPieces(this.group, bones, pieces, body, skinLine({ color: "#2b1b24" }));
+    this.sift = [drawNearPieces(things, placed), drawNearPieces(line, placed.filter(piece => piece.outline).map(piece => ({ ...piece, reach: LINE_REACH })))];
+
+    // Cầu đá sau cổng: các phiến lát và tảng đá treo bên dưới
+    const span = stoneBridgeFrame(), parts: THREE.BufferGeometry[] = [], tiles = 13, tile = span.length / tiles, deck = GATE.bridge.width;
+    for (let i = 0; i < tiles; i += 1) {
+      const z = (i + 0.5) * tile, tone = COLORS.rock[[2, 0, 2, 1][i % 4]];
+      parts.push(paint(new THREE.BoxGeometry(deck, 0.42, tile - 0.05).translate(0, -0.21, z), tone));
+      for (const side of [-1, 1]) if ((i + side) % 5) parts.push(paint(new THREE.BoxGeometry(0.26, 0.24, tile - 0.16).translate(side * (deck / 2 - 0.13), 0.1, z), COLORS.rock[1]));
+      parts.push(paint(new THREE.DodecahedronGeometry(0.75 + (i % 3) * 0.2, 0).scale(1.5, 0.9 + (i % 2) * 0.35, 0.9).rotateY(i * 1.7).translate((i % 2 ? 0.3 : -0.3), -0.75, z), COLORS.rock[(i * 3) % 4]));
+    }
+    this.stones = new THREE.Mesh(mergeGeometries(parts.map(part => (part.index ? part.toNonIndexed() : part))).applyMatrix4(span.frame), paintedMaterial);
+    this.stones.name = "cầu đá";
+    this.stones.castShadow = this.stones.receiveShadow = true;
+    this.group.add(this.stones);
 
     // Cầu sương: ván trong mờ, hiện dần từ phía làng sang đảo.
     const { frame, length } = mistBridgeFrame(), { width } = MIST_BRIDGE, count = this.plankCount = Math.round(length / 0.62), boards: THREE.BufferGeometry[] = [];
@@ -127,6 +182,12 @@ export class AdventureView {
     } else if (event.type === "lamp") {
       const { x, z } = LAMPS.posts[event.index], y = this.adventure.lampHeight(x, z) + 1.7;
       for (let i = 0; i < 12; i += 1) puffs.add(x, y, z, rand(-1.4, 1.4), rand(0.5, 2.8), rand(-1.4, 1.4), event.right ? { size: 0.09, life: 0.6, kind: "spark", color: "#ffb347", drag: 2 } : { size: rand(0.2, 0.4), life: rand(0.6, 1.1), color: "#5b4b4d", drag: 2 });
+    } else if (event.type === "gate") {
+      const { x, y, bridge } = GATE;
+      for (let i = 0; i < 40; i += 1) { const share = i / 40; puffs.add(x + rand(-2, 2), y + share * 3 - 0.4, bridge.fromZ + (bridge.toZ - bridge.fromZ) * share, rand(-1.6, 1.6), rand(0.3, 1.8), rand(-0.6, 0.6), { size: rand(0.4, 1), life: rand(0.9, 1.7), color: "#d9cdb8", drag: 1.6, delay: GATE.bridge.time * rand(0.55, 0.95) }); }
+    } else if (event.type === "shard") {
+      this.vfx.ring(event.at, 5, 1.1, "#7ff0dc");
+      for (let i = 0; i < 44; i += 1) { const a = rand(0, Math.PI * 2), v = rand(0.5, 3.4); puffs.add(event.at.x, event.at.y + 1.3, event.at.z, Math.sin(a) * v, rand(0.5, 5), Math.cos(a) * v, { size: rand(0.07, 0.17), life: rand(0.9, 1.9), kind: "spark", color: i % 3 ? "#9ff7e6" : "#ffffff", drag: 1.1 }); }
     } else if (event.type === "solved") {
       for (const at of this.spotsOf(event.puzzle)) {
         this.vfx.ring(at, 2.4, 0.9, "#c9fff2");
@@ -142,8 +203,9 @@ export class AdventureView {
     return bridge.solved ? [new THREE.Vector3(0, 0, 0).applyMatrix4(mistBridgeFrame().frame)] : [];
   }
 
-  /** dt = 0 khi tạm dừng. feet: chỗ vẽ người chơi. */
-  update(dt: number, feet: THREE.Vector3) {
+  /** dt = 0 khi tạm dừng. feet: chỗ vẽ người chơi. eye: camera. */
+  update(dt: number, feet: THREE.Vector3, eye: THREE.Vector3) {
+    for (const sift of this.sift) sift(eye);
     const { adventure, progress, vfx: { puffs } } = this, time = this.time += dt;
     this.emit += dt;
     const tick = this.emit > 0.11;
@@ -177,6 +239,35 @@ export class AdventureView {
       const flicker = 1 + Math.sin(time * 13 + index * 3) * 0.09 + Math.sin(time * 23 + index) * 0.06;
       flame.bone.scale.set(Math.max(HIDDEN, flame.size), Math.max(HIDDEN, flame.size * flicker), Math.max(HIDDEN, flame.size));
     });
+
+    const { gate, talk } = adventure, swing = smoothstep(gate.rise, 0.72, 1) * 1.8;
+    this.doors[0].rotation.y = swing;
+    this.doors[1].rotation.y = -swing;
+    this.stones.visible = gate.opened;
+    this.stones.position.y = -GATE.bridge.rise * (1 - smoothstep(gate.rise, 0, 0.95));
+    this.seals.forEach((seal, i) => {
+      seal.size += ((progress.puzzles.has(SEALS[i].puzzle) ? 1 : 0) - seal.size) * smooth(4, dt);
+      seal.bone.scale.setScalar(Math.max(HIDDEN, seal.size * (1 + Math.sin(time * 2.2 + i) * 0.03)));
+    });
+
+    this.folk.forEach((person, i) => {
+      const { root, torso, head, armL, armR, turn } = person, { at, id } = adventure.folk[i], old = id === "elder", speaking = talk?.npc === id, beside = near(at, 5.5);
+      const toward = Math.atan2(feet.x - at.x, feet.z - at.z);
+      // Đang nói thì quay cả người về phía Lam, đi ngang qua thì chỉ ngoái đầu.
+      root.rotation.y += angleDelta(root.rotation.y, speaking ? toward : turn) * smooth(5, dt);
+      person.look += ((beside ? clamp(angleDelta(root.rotation.y, toward), -0.9, 0.9) : Math.sin(time * 0.4 + i * 2) * 0.25) - person.look) * smooth(5, dt);
+      const breath = Math.sin(time * 1.7 + i), gesture = speaking ? Math.sin(time * 5.2) * 0.5 + 0.5 : 0;
+      torso.rotation.x = (old ? 0.2 : 0.04) + breath * 0.012;
+      head.rotation.set((old ? -0.16 : 0) + (speaking ? Math.sin(time * 6.5) * 0.045 : 0), person.look, 0);
+      armL.rotation.set(-0.15 - gesture * 0.75, 0, 0.16 + gesture * 0.2);
+      armR.rotation.set(old ? -0.34 : -0.75 + breath * 0.05, 0, old ? -0.12 : 0.1);
+    });
+
+    const ripe = questStep(progress) === "shard";
+    this.shard.scale.setScalar(ripe ? 1 : HIDDEN);
+    this.shard.position.y = adventure.shardAt.y + 1.3 + Math.sin(time * 1.6) * 0.12;
+    this.shard.rotation.y = time * 0.9;
+    if (tick && ripe && near(adventure.shardAt, 40)) puffs.add(adventure.shardAt.x + rand(-0.7, 0.7), adventure.shardAt.y + rand(0.2, 1.8), adventure.shardAt.z + rand(-0.7, 0.7), 0, rand(0.6, 1.5), 0, { size: rand(0.05, 0.1), life: 1.3, kind: "spark", color: "#9ff7e6", drag: 0.4 });
 
     const { bridge } = adventure;
     this.reveal += clamp((bridge.shown ? 1 : 0) - this.reveal, -dt * 1.5, dt * 0.9);

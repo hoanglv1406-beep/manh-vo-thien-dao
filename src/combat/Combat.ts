@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { seeded } from "../core/random";
-import type { Move, Zone } from "../data/characters";
+import type { Move, Shape, Zone } from "../data/characters";
 import { COMBAT, type Element, type ReactionSpec } from "../data/combat";
 import { HERO_ACTIONS, type CombatAction } from "../data/controls";
 import { CAMPS, type CampSpec } from "../data/enemies";
@@ -47,6 +47,8 @@ export type CombatEvent =
 /** Trạm đèn lồng: đứng gần thì hồi máu, gục thì về đây. */
 export interface Station { id?: string; point: THREE.Vector3; facing: number }
 
+export interface Blow { element: Element; shape: Shape; from: THREE.Vector3; facing: number }
+
 export interface CombatOptions {
   world: CollisionWorld;
   player: PlayerController;
@@ -55,6 +57,8 @@ export interface CombatOptions {
   /** Mọi trạm trên bản đồ. Trống thì chỉ có station. */
   stations?: readonly Station[];
   camps?: readonly CampSpec[];
+  /** Mỗi nhịp đòn chạm tới, dù có trúng địch hay không. Dùng cho đồ vật phản ứng với đòn đánh. */
+  onBlow?: (blow: Blow) => void;
   /** Gục cả đội rồi hồi sinh xong ở trạm. */
   onRevive?: () => void;
 }
@@ -266,6 +270,7 @@ export class Combat {
   private land(move: Move, name: ActionName, beat: number) {
     const { player, party } = this, { spec } = party.active, from = player.position.clone();
     this.events.push({ type: "beat", name, beat, facing: this.facing });
+    if (move.damage > 0) this.options.onBlow?.({ element: spec.element, shape: move.shape, from, facing: this.facing });
     let struck = 0;
     for (const foe of this.near) {
       if (!foe.alive || move.damage <= 0 || !inShape(move.shape, from, this.facing, foe.position, foe.spec.radius)) continue;

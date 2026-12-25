@@ -39,6 +39,16 @@ export const TEXT = {
   fallen: (name: string) => `${name} đã gục`,
   wiped: "Cả đội đã gục. Trở về trạm đèn lồng.",
   resting: "Đang nghỉ ở trạm đèn lồng",
+  prompts: { chest: "Mở rương", pinwheel: "Xoay chong chóng" },
+  rewards: {
+    common: "Máu tối đa của cả đội tăng 2%",
+    hidden: "Rương ẩn: thể lực tối đa tăng 8",
+    puzzle: "Rương câu đố: kỹ năng hồi nhanh hơn 10%",
+  },
+  chestCount: (opened: number, all: number) => `Đã mở ${opened} trên ${all} rương`,
+  solved: { "chong-chong": "Cả ba chong chóng đã đón gió", "thap-den": "Bốn ngọn đèn đã sáng đúng thứ tự", "cau-suong": "Cầu sương đã đọng lại, đi được mãi" },
+  lampWrong: "Sai thứ tự, đèn tắt hết",
+  bridgeShown: "Sương đọng thành cầu. Đi nhanh kẻo tan!",
   switchTo: (name: string) => `Đổi sang ${name}`,
   /** Người chơi đổi phím được nên tên phím truyền từ ngoài vào. */
   controlsDesktop: (key: Record<Action, string>) => [
@@ -51,6 +61,7 @@ export const TEXT = {
     [key.dodge, "Né, đúng lúc thì không trúng đòn"],
     [`${key.skill}, ${key.ultimate}`, "Kỹ năng, chiêu cuối"],
     [key.lock, "Khóa mục tiêu"],
+    [key.interact, "Mở rương, nói chuyện, xoay đồ vật"],
     [`${key.hero1} ${key.hero2} ${key.hero3}`, "Đổi Lam, Nhiên, Mộc"],
     ["Esc", "Tạm dừng"],
   ],
@@ -60,6 +71,7 @@ export const TEXT = {
     ["Nút Nhảy", "Nhảy, giữ trên không để lượn"],
     ["Nút Đánh", "Bấm liền để ra combo, giữ để ra đòn nặng"],
     ["Chạm chân dung", "Đổi Lam, Nhiên, Mộc"],
+    ["Chạm lời nhắc", "Mở rương, nói chuyện, xoay đồ vật"],
   ],
 } as const;
 
@@ -84,7 +96,7 @@ export const SETTINGS_TEXT = {
   actions: {
     up: "Tiến, leo lên", down: "Lùi, leo xuống", left: "Sang trái", right: "Sang phải", jump: "Nhảy, lượn",
     attack: "Đánh, giữ để đánh nặng", dodge: "Né", skill: "Kỹ năng", ultimate: "Chiêu cuối", lock: "Khóa mục tiêu",
-    hero1: "Đổi sang Lam", hero2: "Đổi sang Nhiên", hero3: "Đổi sang Mộc",
+    hero1: "Đổi sang Lam", hero2: "Đổi sang Nhiên", hero3: "Đổi sang Mộc", interact: "Tương tác",
   } satisfies Record<Action, string>,
   pressKey: "Nhấn phím…",
   waiting: "Nhấn phím muốn gán, hoặc bấm nút chuột ngay trên ô này. Esc để thôi.",

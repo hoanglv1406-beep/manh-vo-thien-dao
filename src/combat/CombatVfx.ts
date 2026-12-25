@@ -17,7 +17,8 @@ interface Ring { at: THREE.Vector3; radius: number; born: number; life: number; 
 export class CombatVfx {
   readonly group = new THREE.Group();
   private readonly slashes = new Slashes(32);
-  private readonly puffs = new Puffs(260);
+  /** Dùng chung cho cả hiệu ứng khám phá. */
+  readonly puffs = new Puffs(260);
   private readonly decals: Decals;
   private readonly balls: THREE.InstancedMesh;
   private rings: Ring[] = [];
@@ -117,7 +118,7 @@ export class CombatVfx {
     }
   }
 
-  private ring(at: THREE.Vector3, radius: number, life: number, color: string) { this.rings.push({ at: at.clone(), radius, life, color, born: vfxTime.value }); }
+  ring(at: THREE.Vector3, radius: number, life: number, color: string) { this.rings.push({ at: at.clone(), radius, life, color, born: vfxTime.value }); }
 
   private dust(at: THREE.Vector3, count: number, reach = 0.3) {
     for (let i = 0; i < count; i += 1) { const a = rand(0, TWO_PI); this.puffs.add(at.x + Math.sin(a) * reach, at.y + 0.12, at.z + Math.cos(a) * reach, Math.sin(a) * rand(0.6, 1.8), rand(0.3, 0.9), Math.cos(a) * rand(0.6, 1.8), { size: rand(0.14, 0.3), life: rand(0.3, 0.55), color: "#efe0bd", drag: 4 }); }

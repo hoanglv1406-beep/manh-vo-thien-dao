@@ -8,7 +8,7 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 | Lệnh | Việc |
 | --- | --- |
 | `npm run dev` | Chạy bản phát triển |
-| `npm test` | 105 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu, lưu game (Vitest, không cần trình duyệt, 5–20 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
+| `npm test` | 122 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu, lưu game, khám phá (Vitest, không cần trình duyệt, 5–20 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
 | `npm run typecheck` | Kiểm kiểu |
 | `npm run build`, `npm run preview` | Đóng gói vào `dist/` và chạy thử bản đóng gói |
 
@@ -17,14 +17,20 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 ```
 src/main.ts               ghép hệ thống, thứ tự cập nhật
 src/data/                 MỌI chỉ số: player, camera, world (bản đồ, màu, ánh sáng), look (viền, mờ dần, cỏ, sỏi), controls, strings,
-                          characters (đòn của ba người), combat (né, khựng, khóa, phản ứng), enemies (địch, vị trí trại)
+                          characters (đòn của ba người), combat (né, khựng, khóa, phản ứng), enemies (địch, vị trí trại),
+                          adventure (rương, câu đố, đảo nhỏ, phần thưởng)
 src/settings/
   settings.ts             MỌI cài đặt của người chơi: kiểu, mặc định, khoảng cho phép, ba mức hình ảnh, kiểm dữ liệu, tự lưu
   keys.ts                 tên phím, gán phím, báo trùng, đổi chỗ
 src/save/
   save.ts                 định dạng bản lưu, phiên bản, chuyển đổi, làm sạch, ô lưu trong trình duyệt
   session.ts              chụp hành trình thành bản lưu và áp ngược lại
-src/adventure/Progress.ts  những việc đã làm: rương, câu đố, cờ nhiệm vụ. Mọi thứ khác suy ra từ đây
+src/adventure/
+  Progress.ts             những việc đã làm: rương, câu đố, cờ nhiệm vụ. Mọi thứ khác suy ra từ đây
+  Adventure.ts            ghép luật rương và câu đố, lời nhắc phím E, phần thưởng. Phát sự kiện qua `drain()`
+  Pinwheels, Lamps, MistBridge   luật từng câu đố
+  layout.ts               chỗ đặt dùng chung cho luật, hình và va chạm
+  props.ts, AdventureView.ts   phần đứng yên gộp vào khối làng; phần động là một SkinnedMesh, cộng ván cầu sương
 src/audio/mixer.ts        kênh nhạc, hiệu ứng → âm lượng tổng. Chưa có nguồn âm nào nối vào
 src/core/                 stage (renderer, vòng lặp), input, models (GLB → instanced), random
 src/player/
@@ -56,13 +62,13 @@ src/world/
   Trees.ts, Vegetation.ts ba dáng cây tán lá; chọn chỗ trồng, tre
   Signs.ts                biển gỗ. Chữ cần canvas nên main.ts gọi riêng, test không dựng
   Island, Cliff, StiltHouse, Bridge, Lanterns, WindColumn, Kites, Sky, Place
-src/ui/                   Hud (thanh thể lực, màn mờ, FPS, lời nhắc khóa chuột), CombatHud (máu, chân dung, hồi chiêu, số sát thương, nút cảm ứng), portraits, StartCard (bắt đầu, tạm dừng), SettingsMenu (bảng Cài đặt), style.css
-tests/                    helpers = khu thử bằng khối, villageHelpers = bản đồ thật, combatHelpers = sàn đấu thử, run.mjs = cách `npm test` gọi Vitest
+src/ui/                   Hud (thanh thể lực, màn mờ, FPS, lời nhắc khóa chuột), QuestHud (lời nhắc Tương tác), CombatHud (máu, chân dung, hồi chiêu, số sát thương, nút cảm ứng), portraits, StartCard (bắt đầu, tạm dừng), SettingsMenu (bảng Cài đặt), style.css
+tests/                    helpers = khu thử bằng khối, villageHelpers = bản đồ thật, combatHelpers = sàn đấu thử, adventureHelpers = bản đồ thật kèm rương và câu đố, run.mjs = cách `npm test` gọi Vitest
 ```
 
 ## Thứ tự mỗi khung hình
 
-1. `onStep`, đúng 1/60 giây, có thể 0 hoặc nhiều lần: `input.update` → `combat.step(dt, input, camera.angle)`: đổi người, khóa → đòn của Fighter → `player.step` → tính trúng → vùng phép, cháy → địch → đạn. Đang khựng hình thì bỏ qua hết, chỉ gọi `settle()`.
+1. `onStep`, đúng 1/60 giây, có thể 0 hoặc nhiều lần: `input.update` → `combat.step(dt, input, camera.angle)`: đổi người, khóa → đòn của Fighter → `player.step` → tính trúng → vùng phép, cháy → địch → đạn. Đang khựng hình thì bỏ qua hết, chỉ gọi `settle()`. Sau cùng là `adventure.step`.
 2. `onFrame`, một lần: vị trí nhân vật nội suy theo `alpha` → sự kiện chiến đấu cho hiệu ứng và HUD → animator → camera → trại địch, hiệu ứng → `updateViewInfo` (Lam trong khung nhìn, cỡ điểm ảnh) → làng, trời → vùng bóng → HUD.
 3. Vẽ.
 
@@ -81,14 +87,18 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Khối va chạm phải kín, có bề dày, mặt trước quay ra ngoài. Không dùng mặt phẳng mỏng làm sàn.
 - Vật mảnh (cột, thân cây, lan can) thêm với `camera: false` để camera không nhảy khi lướt qua.
 - Chỉ vách đá có `climbable: true`.
-- Khối tĩnh có màu đi qua `Batch`; vật lặp lại dùng `InstancedMesh`. Trần: 100 lệnh vẽ, 450.000 tam giác, 9 ms GPU trên Intel UHD ở 1920×889 (đang ở 84, 449.760 và 7,3: tam giác đã sát trần, thêm gì trong làng thì phải bớt chỗ khác).
+- Khối tĩnh có màu đi qua `Batch`; vật lặp lại dùng `InstancedMesh`. Trần: 100 lệnh vẽ, 450.000 tam giác, 9 ms GPU trên Intel UHD ở 1920×889 (đang ở 90, 441.398 và 7,3–8,1: vẫn sát trần, thêm gì trong làng thì phải bớt chỗ khác). Mây chỉ gửi đám trong khung nhìn, sỏi và hoa chỉ gửi viên ở gần (`drawNear`).
 - `toonSteps` phải bắt đầu bằng hai số 0, nếu không mặt khuất nắng lộ sọc bóng.
 - Sửa shader của vật liệu có sẵn thì dùng `patch()`, không gán thẳng `onBeforeCompile`, nếu không đoạn sửa trước bị mất.
 - Vật có thể che Lam phải dùng vật liệu `fadeable`; tán cây, đèn đăng ký thêm vào `Fader`. Mờ bằng lưới chấm nên vật vẫn là vật đục.
 - Công thức có cả bản TypeScript và GLSL phải sửa cùng lúc: `edgeWobble` (Ground.ts), mật độ cỏ (Grass.ts, gồm cả hai số `grass` và `view` từ Cài đặt).
 - Biển nằm trong `SIGNS`; đinh và trang trí không để gần chữ, dễ nhầm thành dấu tiếng Việt.
 - Model ngoài: chỉ CC0, ghi vào `CREDITS.md` và `public/models/models.json`.
-- Phím dành cho bước sau (E, M) đang để trống, không gán việc khác.
+- Phím dành cho bước sau (M) đang để trống, không gán việc khác.
+- Khối phải bật tắt lúc chơi (cầu sương, cổng) dùng `CollisionWorld.addToggle`; ít tam giác thôi vì xét thẳng, không qua cây.
+- Phần thưởng rương tính lại từ `Progress` mỗi lần (`applyRewards`), không cộng dồn vào đâu khác.
+- Rương mới: một dòng trong `CHESTS`; độ cao `y` chỉ ghi khi nằm trên sàn, vách. Test canh chỗ đứng trước rương và khoảng cách tới cây.
+- Không thêm vùng cấm vào `open()` trong `Village.ts`: mọi cây sẽ đổi chỗ. Đặt đồ mới vào chỗ đang trống.
 - Nút chuột là mã phím (`Mouse0`, `Mouse1`, `Mouse2`), chỉ tính khi chuột đang khóa. Đánh có phím phụ J để chơi được khi không khóa chuột.
 - Luật chiến đấu không gọi thẳng hình ảnh hay HUD: đẩy `CombatEvent`, `main.ts` chia cho `CombatVfx` và `CombatHud`.
 - Khi `drive` trống, `PlayerController` phải chạy y như bước 1; `tests/unchanged.test.ts` canh việc này.
@@ -126,7 +136,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 | 1. Làng diều: chạy, nhảy, leo, lượn, thể lực, camera | Xong (2026-12-24): test tự động đạt, đã thử hết tiêu chí trong Chrome thật bằng phím giả lập. Đã nâng hình ảnh, ảnh trước và sau ở [docs](docs/so-sanh-hinh-anh-buoc-1.jpg). Chờ người dùng cảm nhận độ mượt |
 | Menu Cài đặt (ngoài lộ trình) | Xong (2026-12-24): Điều khiển, Hình ảnh, Âm thanh; tự lưu; đã thử từng mục, tải lại trang, khung điện thoại đứng và ngang |
 | 2. Chiến đấu, Nhiên và Mộc, đổi nhân vật, Nổ Hơi, 2 loại địch | Xong (2026-12-25): test đạt, đã thử hết tiêu chí trong Chrome bằng phím, chuột và cảm ứng giả lập, cả bản đóng gói. Chờ người dùng thử lực đòn, độ khó, độ dễ đọc của báo hiệu |
-| 3. Trùm, rương, câu đố, lưu game | Đang làm, chia 4 phần. Xong 3.1 lưu game (2026-12-25). Còn 3.2 khám phá, 3.3 nhiệm vụ, 3.4 trùm |
+| 3. Trùm, rương, câu đố, lưu game | Đang làm, chia 4 phần. Xong 3.1 lưu game, 3.2 rương và ba câu đố (2026-12-25). Còn 3.3 nhiệm vụ, 3.4 trùm |
 | 4. Nhân vật, phản ứng, vùng còn lại | Chưa làm |
 | 5. Âm thanh, hiệu ứng, cân bằng, tối ưu | Chưa làm |
 

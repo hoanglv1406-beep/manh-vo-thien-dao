@@ -127,6 +127,8 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
   const scale = (share: number) => `scaleX(${Math.max(0, share).toFixed(3)})`;
 
   return {
+    /** Hiện một dòng thông báo giữa màn hình. */
+    say,
     handle(event: CombatEvent) {
       if (event.type === "hit") pop(event.at, event.foe.spec.height * 0.85, String(event.damage), event.quiet ? "small" : event.heavy ? "big" : "", ELEMENT_COLORS[event.element]);
       else if (event.type === "reaction") pop(event.at, 2.5, event.spec.name, "reaction", "", 1.25);
@@ -164,7 +166,7 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
         mate.card.classList.toggle("charged", member.energy >= COMBAT.energyMax);
       });
       const [skill, ultimate] = spells;
-      skill.ring((1 - active.cooldown / active.spec.skill.cooldown).toFixed(3));
+      skill.ring((1 - active.cooldown / party.cooldownOf(active)).toFixed(3));
       skill.left(active.cooldown > 0 ? (active.cooldown < 1 ? active.cooldown.toFixed(1).replace(".", ",") : String(Math.ceil(active.cooldown))) : "");
       skill.made.classList.toggle("ready", active.cooldown <= 0);
       ultimate.ring((active.energy / COMBAT.energyMax).toFixed(3));

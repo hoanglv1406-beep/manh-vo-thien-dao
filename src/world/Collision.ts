@@ -10,6 +10,10 @@ export interface SolidOptions {
   camera?: boolean;
 }
 
+/** Khối bật tắt được lúc đang chơi: cầu ẩn, cổng. Ít tam giác nên xét thẳng, không cần cây. */
+export interface Toggle { on: boolean }
+interface ToggleShape extends Toggle { triangles: THREE.Triangle[]; box: THREE.Box3; camera: boolean }
+
 export interface Contacts {
   walkable: boolean;
   wall: boolean;
@@ -27,6 +31,20 @@ const one = new THREE.Vector3(1, 1, 1);
 
 type RayHit = { distance: number; triangle: THREE.Triangle; position: THREE.Vector3 };
 
+function trianglesOf(geometry: THREE.BufferGeometry) {
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry, points = flat.getAttribute("position"), list: THREE.Triangle[] = [];
+  for (let i = 0; i < points.count; i += 3) {
+    const triangle = new THREE.Triangle(
+      new THREE.Vector3().fromBufferAttribute(points, i),
+      new THREE.Vector3().fromBufferAttribute(points, i + 1),
+      new THREE.Vector3().fromBufferAttribute(points, i + 2),
+    );
+    // Tam giác dẹt không có pháp tuyến, sẽ làm hỏng phép đẩy ra.
+    if (triangle.getArea() >= 1e-6) list.push(triangle);
+  }
+  return list;
+}
+
 /**
  * Thế giới rắn: các khối kín, có bề dày, mặt trước quay ra ngoài.
  * Ba cây tam giác: mọi thứ chặn người, thứ leo được, thứ che camera.
@@ -35,22 +53,23 @@ export class CollisionWorld {
   private readonly solid = new Octree();
   private readonly climb = new Octree();
   private readonly sight = new Octree();
+  private readonly toggles: ToggleShape[] = [];
 
   constructor(private readonly walkableNormalY: number) {
     for (const tree of [this.solid, this.climb, this.sight]) tree.maxLevel = 9;
   }
 
+  /** Thêm khối bật tắt được, gọi được cả sau build(). Mặt trước vẫn phải quay ra ngoài như mọi khối khác. */
+  addToggle(geometry: THREE.BufferGeometry, { camera = true, on = false }: { camera?: boolean; on?: boolean } = {}): Toggle {
+    const triangles = trianglesOf(geometry), box = new THREE.Box3();
+    for (const { a, b, c } of triangles) box.expandByPoint(a).expandByPoint(b).expandByPoint(c);
+    const toggle = { on, triangles, box, camera };
+    this.toggles.push(toggle);
+    return toggle;
+  }
+
   add(geometry: THREE.BufferGeometry, { climbable = false, camera = true }: SolidOptions = {}) {
-    const flat = geometry.index ? geometry.toNonIndexed() : geometry;
-    const points = flat.getAttribute("position");
-    for (let i = 0; i < points.count; i += 3) {
-      const triangle = new THREE.Triangle(
-        new THREE.Vector3().fromBufferAttribute(points, i),
-        new THREE.Vector3().fromBufferAttribute(points, i + 1),
-        new THREE.Vector3().fromBufferAttribute(points, i + 2),
-      );
-      // Tam giác dẹt không có pháp tuyến, sẽ làm hỏng phép đẩy ra.
-      if (triangle.getArea() < 1e-6) continue;
+    for (const triangle of trianglesOf(geometry)) {
       this.solid.addTriangle(triangle);
       if (climbable) this.climb.addTriangle(triangle);
       if (camera) this.sight.addTriangle(triangle);
@@ -78,6 +97,7 @@ export class CollisionWorld {
     for (let round = 0; round < 8; round += 1) {
       triangles.length = 0;
       this.solid.getCapsuleTriangles(capsule, triangles);
+      for (const toggle of this.toggles) if (toggle.on && capsule.intersectsBox(toggle.box)) triangles.push(...toggle.triangles);
       let depth = 1e-4;
       let found = false;
       for (const triangle of triangles) {
@@ -111,7 +131,14 @@ export class CollisionWorld {
   private cast(tree: Octree, origin: THREE.Vector3, direction: THREE.Vector3, reach: number, normal?: THREE.Vector3): number {
     ray.origin.copy(origin);
     ray.direction.copy(direction);
-    const hit = tree.rayIntersect(ray) as RayHit | false | undefined;
+    let hit = tree.rayIntersect(ray) as RayHit | false | undefined;
+    if (tree !== this.climb) for (const toggle of this.toggles) {
+      if (!toggle.on || (tree === this.sight && !toggle.camera) || !ray.intersectsBox(toggle.box)) continue;
+      for (const triangle of toggle.triangles) {
+        const at = ray.intersectTriangle(triangle.a, triangle.b, triangle.c, true, edgeB), distance = at ? at.distanceTo(origin) : Infinity;
+        if (at && (!hit || distance < hit.distance)) hit = { distance, triangle, position: at };
+      }
+    }
     if (!hit || hit.distance > reach) return -1;
     if (normal) {
       edgeA.subVectors(hit.triangle.b, hit.triangle.a);

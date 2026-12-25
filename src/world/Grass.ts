@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { seeded } from "../core/random";
-import { GRASS, PEBBLES } from "../data/look";
+import { FLOWERS, GRASS, PEBBLES } from "../data/look";
 import { COLORS, VEGETATION } from "../data/world";
 import { paint } from "./Batch";
-import { placeAll, type Place } from "./Place";
+import { drawNear, placeAll, type Place } from "./Place";
 import { evenLeaves, patch, sway, toon, viewInfo } from "./toon";
 
 const { smoothstep, lerp } = THREE.MathUtils;
@@ -96,8 +96,9 @@ export function createGrass(fields: GrassField[]) {
     return { mesh, full: items.length, center: mesh.boundingSphere!.center, radius: mesh.boundingSphere!.radius };
   });
 
+  const flowers = flowerMesh(spots, random), nearFlowers = drawNear(flowers, FLOWERS.reach);
   return {
-    group, flowers: flowerMesh(spots, random),
+    group, flowers,
     /** Chọn số khóm cần vẽ cho từng ô theo khoảng cách gần nhất từ ô tới camera. */
     update(eye: THREE.Vector3) {
       for (const { mesh, full, center, radius } of patches) {
@@ -105,6 +106,7 @@ export function createGrass(fields: GrassField[]) {
         mesh.count = away >= GRASS.end || amount === 0 ? 0 : Math.ceil(full * Math.min(1, amount * density(away) + GROW));
         mesh.visible = mesh.count > 0;
       }
+      nearFlowers(eye, viewInfo.view.value);
     },
   };
 }
@@ -137,5 +139,6 @@ export function pebbleMesh(pick: (random: Random) => Spot, open: (x: number, z: 
   places.forEach((_, i) => mesh.setColorAt(i, color.set(COLORS.pebbles[i % COLORS.pebbles.length])));
   mesh.receiveShadow = true;
   mesh.name = "sỏi";
-  return mesh;
+  const near = drawNear(mesh, PEBBLES.reach);
+  return { mesh, update: (eye: THREE.Vector3) => near(eye, viewInfo.view.value) };
 }

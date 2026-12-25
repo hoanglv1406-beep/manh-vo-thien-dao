@@ -4,9 +4,12 @@ import { PLAYER } from "../data/player";
 export class Stamina {
   value: number = PLAYER.stamina.max;
   exhausted = false;
+  /** Phần thưởng cộng thêm vào mức tối đa. */
+  bonus = 0;
   private rest = 0;
 
-  get ratio() { return this.value / PLAYER.stamina.max; }
+  get max() { return PLAYER.stamina.max + this.bonus; }
+  get ratio() { return this.value / this.max; }
 
   /** Tốn dần theo giây. */
   drain(amount: number) {
@@ -25,12 +28,12 @@ export class Stamina {
   update(dt: number, resting: boolean) {
     this.rest = resting ? this.rest + dt : 0;
     if (this.rest < PLAYER.stamina.regenDelay) return;
-    this.value = Math.min(PLAYER.stamina.max, this.value + PLAYER.stamina.regen * dt);
+    this.value = Math.min(this.max, this.value + PLAYER.stamina.regen * dt);
     if (this.value >= PLAYER.stamina.recoverAt) this.exhausted = false;
   }
 
   refill() {
-    this.value = PLAYER.stamina.max;
+    this.value = this.max;
     this.exhausted = false;
     this.rest = 0;
   }

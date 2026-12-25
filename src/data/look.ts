@@ -29,6 +29,8 @@ export const FADE = {
 export const GRASS = {
   /** Số khóm. Chỉ khóm gần camera được vẽ đủ, xem density trong Grass.ts. */
   village: 34000, kite: 5200, cliff: 1700, edge: 3200,
+  /** Các đảo nhỏ: số khóm nhân với bình phương bán kính. */
+  perMeter: 20,
   height: 0.23, spread: 0.2, blades: 7, cell: 13,
   /** Thưa dần từ thinFrom tới thinTo còn thinShare, tắt hẳn ở end. Mặt đất cùng màu nên không thấy ranh giới. */
   thinFrom: 8, thinTo: 23, thinShare: 0.22, fadeFrom: 27, end: 47,
@@ -37,7 +39,9 @@ export const GRASS = {
 /** Các mức bóng đổ trong Cài đặt: cỡ tranh bóng, điểm ảnh. */
 export const SHADOW_SIZES = { low: 768, medium: 1024, high: LOOK_OF_WORLD.shadowMap };
 
-export const PEBBLES = { count: 600, small: 0.025, large: 0.1 };
+/** reach: xa camera hơn chừng này mét thì không vẽ. Ở đó chúng đã nhỏ hơn một, hai điểm ảnh. */
+export const PEBBLES = { count: 600, small: 0.025, large: 0.1, reach: 28 };
+export const FLOWERS = { reach: 44 };
 
 /** Mép đường: khoảng cách được ghi vào tranh nền trong tầm ±range mét. */
 export const PATH_EDGE = { range: 2.5, soil: 0.09, lip: 0.06 };

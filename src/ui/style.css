@@ -203,6 +203,13 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #a9dcea; ove
 .number-pop.dodge { font-size: 22px; color: #fff8e6; }
 .number-pop.reaction { font-size: 46px; color: #fff; -webkit-text-stroke: 8px #c8402b; }
 
+/* Lời nhắc Tương tác: chỉ hiện khi có việc làm được ngay. Là nút bấm thật trên điện thoại. */
+.prompt { position: absolute; left: 50%; bottom: 112px; translate: -50% 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 18px 6px 8px; border: 2px solid rgb(255 248 230 / .9); border-radius: 12px; background: rgb(40 28 36 / .84); color: var(--paper); font: inherit; font-size: 17px; font-weight: 650; white-space: nowrap; visibility: hidden; }
+.playing .prompt.on { visibility: visible; }
+.prompt-key { display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 7px; border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 15px; font-weight: 750; }
+.touch-on .prompt { bottom: calc(34px + 278px * var(--touch-size, 1)); min-height: 52px; padding: 8px 22px; pointer-events: auto; touch-action: none; background: var(--lacquer); }
+.touch-on .prompt-key { display: none; }
+
 /* Điện thoại: hai cột nút bên phải, chân dung và máu dời lên góc trái trên. */
 .touch-on .pad { --s: var(--touch-size, 1); opacity: var(--touch-opacity, 1); }
 .touch-on .pad-button { pointer-events: auto; touch-action: none; }
@@ -243,6 +250,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #a9dcea; ove
   .key { flex-basis: 84px; }
 }
 @media (max-height: 520px) {
+  /* Màn hình thấp: hai cột nút chiếm hết bên phải, nên lời nhắc xuống giữa đáy. */
+  .touch-on .prompt { bottom: 22px; left: 44%; }
   .card { padding: 14px 20px 16px; width: min(560px, calc(100vw - 32px)); }
   .card h1 { font-size: 23px; margin-bottom: 4px; }
   .card-note { margin-bottom: 8px; }

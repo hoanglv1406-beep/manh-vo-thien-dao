@@ -19,12 +19,16 @@ import { createMoc } from "./player/MocModel";
 import { createNhien } from "./player/NhienModel";
 import { PlayerController } from "./player/PlayerController";
 import { settings } from "./settings/settings";
+import { Adventure } from "./adventure/Adventure";
+import { AdventureView } from "./adventure/AdventureView";
 import { Progress } from "./adventure/Progress";
+import { CHESTS } from "./data/adventure";
 import { browserSlot, type SaveData } from "./save/save";
 import { captureGame, restoreParty, restoreProgress } from "./save/session";
 import { createCombatHud } from "./ui/CombatHud";
 import { createHud } from "./ui/Hud";
 import { createPicture, drawPortraits } from "./ui/portraits";
+import { createQuestHud } from "./ui/QuestHud";
 import { createSettingsMenu } from "./ui/SettingsMenu";
 import { createStartCard } from "./ui/StartCard";
 import { createSky } from "./world/Sky";
@@ -121,17 +125,19 @@ async function build() {
     if (graphics.shake && !shake) camera.shake(1);
     shake = graphics.shake;
   });
-  const combat = new Combat({ world: village.world, player: hero, ground, station: village.station, onRevive: () => camera.behind(hero.facing) });
-  const progress = new Progress();
+  const combat = new Combat({ world: village.world, player: hero, ground, station: village.station, onBlow: blow => adventure.blow(blow), onRevive: () => camera.behind(hero.facing) });
+  const progress = new Progress(), adventure = new Adventure({ world: village.world, ground, combat, progress });
   const save = () => hud.saved(slot.write(captureGame(combat, progress)));
   enter = saved => {
     if (saved) {
       restoreProgress(saved, progress);
+      adventure.restore();
       restoreParty(saved, combat, village.world);
     } else save();
   };
   const vfx = new CombatVfx(combat, ground), camps = combat.camps.map(camp => new CampView(camp));
-  stage.scene.add(vfx.group, ...camps.map(camp => camp.group));
+  const relics = new AdventureView(adventure, progress, vfx);
+  stage.scene.add(relics.group, vfx.group, ...camps.map(camp => camp.group));
   // Cho nhân vật đứng hẳn xuống đất trước khung hình đầu tiên.
   const idle = { x: 0, y: 0, jumpHeld: false, takeJumpPress: () => false };
   for (let i = 0; i < 30; i += 1) hero.step(STEP, idle, camera.angle);
@@ -139,6 +145,7 @@ async function build() {
   for (const { model, animator } of cast) { animator.update(1, hero, 0); model.group.visible = false; }
   const sitters = cast.map(({ spec, model }) => ({ hero: model, back: ELEMENT_COLORS[spec.element], picture: createPicture() }));
   const combatHud = createCombatHud(layer, combat, input, sitters.map(({ picture }) => picture));
+  const questHud = createQuestHud(layer, input);
   let stalePictures = true;
   stage.canvas.addEventListener("webglcontextrestored", () => { stalePictures = true; });
   const hud = createHud(layer), feet = new THREE.Vector3(), chest = new THREE.Vector3(), aim = new THREE.Vector3(), ahead = new THREE.Vector3(), still = { x: 0, y: 0 };
@@ -148,6 +155,7 @@ async function build() {
   stage.onStep(dt => {
     input.update(dt);
     combat.step(dt, input, camera.angle);
+    adventure.step(dt, input);
   });
   stage.onFrame((dt, alpha) => {
     if (stalePictures && !stage.renderer.getContext().isContextLost()) { stalePictures = false; drawPortraits(stage.renderer, sitters); }
@@ -163,6 +171,14 @@ async function build() {
       if (event.type === "station") save();
       if (event.type === "shake") camera.shake(event.power);
       if (event.type === "beat" || event.type === "hit" || event.type === "hurt") armed = COMBAT_READY;
+    }
+    for (const event of adventure.drain()) {
+      relics.handle(event);
+      if (event.type === "chest") combatHud.say(`${TEXT.rewards[event.spec.kind]}. ${TEXT.chestCount(progress.chests.size, CHESTS.length)}.`, 3.6);
+      if (event.type === "solved") combatHud.say(TEXT.solved[event.puzzle], 3.6);
+      if (event.type === "bridge") combatHud.say(TEXT.bridgeShown, 3);
+      if (event.type === "lamp" && !event.right) combatHud.say(TEXT.lampWrong, 1.6);
+      if (event.type === "chest" || event.type === "solved") save();
     }
     const { fighter, party } = combat, { move } = fighter;
     armed = fighter.action || combat.fighting ? COMBAT_READY : Math.max(0, armed - live);
@@ -187,15 +203,17 @@ async function build() {
     if (started) camera.update(dt, feet, look, hero.state === "glide", target ? target.renderPosition(alpha, aim) : null);
     else camera.update(dt, feet, { x: dt * 0.05, y: 0 }, false);
     for (const camp of camps) camp.update(moving, alpha);
+    relics.update(live, feet);
     vfx.update(live, alpha, feet);
 
     updateViewInfo(stage.camera, chest.set(feet.x, feet.y + 0.95, feet.z), stage.canvas.height / settings.value.graphics.resolution);
     village.update(time, dt, stage.camera.position, chest);
-    sky.update(time, stage.camera.position);
+    sky.update(time, stage.camera);
     // Vùng bóng lệch về phía đang nhìn, vì sau lưng camera không cần bóng.
     stage.focus(ahead.set(feet.x - Math.sin(camera.angle) * SHADOW_AHEAD, feet.y, feet.z - Math.cos(camera.angle) * SHADOW_AHEAD));
     const dark = THREE.MathUtils.clamp((FALL.fadeY - feet.y) / (FALL.fadeY - FALL.killY), 0, 1);
     combatHud.update(live, stage.camera);
+    questHud.update(adventure.prompt);
     hud.update(dt, stage.camera, feet, hero.stamina, Math.max(dark, combat.dark), !stage.paused && !input.locked && !input.touch);
     input.setJumpLabel(hero.state === "air" || hero.state === "glide" ? TEXT.touchGlide : TEXT.touchJump);
   });
@@ -214,7 +232,7 @@ async function build() {
   });
 
   // Cửa hậu cho kiểm thử tự động. Bản build không có.
-  if (import.meta.env.DEV) Object.assign(window, { game: { stage, player: hero, camera, village, settings, input, mixer, combat, progress, save, slot, vfx, cast, camps, THREE } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { stage, player: hero, camera, village, settings, input, mixer, combat, adventure, relics, progress, save, slot, vfx, cast, camps, THREE } });
 }
 
 build().catch(error => {

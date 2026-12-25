@@ -4,6 +4,7 @@ import type { CombatInput } from "../combat/Combat";
 import { settings } from "../settings/settings";
 
 export interface GameInput extends CombatInput {
+  takePress(action: Action): boolean;
   readonly touch: boolean;
   /** Chuột đang bị khóa vào game. */
   readonly locked: boolean;
@@ -206,7 +207,7 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
     get jumpHeld() { return down.has("jump") || padDown.has("jump"); },
     takeJumpPress() { return presses.delete("jump"); },
     held(action: CombatAction) { return down.has(action) || padDown.has(action); },
-    takePress(action: CombatAction) { return presses.delete(action); },
+    takePress(action: Action) { return presses.delete(action); },
     press,
     release(action) { down.delete(action); },
     update(dt) {

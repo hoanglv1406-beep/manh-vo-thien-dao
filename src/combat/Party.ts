@@ -8,10 +8,14 @@ export interface Member { spec: HeroSpec; hp: number; maxHp: number; cooldown: n
 export class Party {
   readonly members: Member[] = HEROES.map(spec => ({ spec, hp: spec.hp, maxHp: spec.hp, cooldown: 0, energy: 0 }));
   index = 0;
+  /** Phần thưởng: nhân vào thời gian hồi kỹ năng. */
+  cooldownScale = 1;
   private wait = 0;
 
   get active() { return this.members[this.index]; }
   get wiped() { return this.members.every(member => member.hp <= 0); }
+
+  cooldownOf(member: Member) { return member.spec.skill.cooldown * this.cooldownScale; }
 
   step(dt: number) {
     this.wait = Math.max(0, this.wait - dt);
@@ -58,7 +62,7 @@ export class Party {
     const { active } = this;
     if (what === "skill") {
       if (active.cooldown > 0) return false;
-      active.cooldown = active.spec.skill.cooldown;
+      active.cooldown = this.cooldownOf(active);
       return true;
     }
     if (active.energy < COMBAT.energyMax) return false;

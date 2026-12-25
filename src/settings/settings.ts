@@ -1,4 +1,4 @@
-import { ACTIONS, COMBAT_ACTIONS, DEFAULT_KEYS, FORBIDDEN_KEYS, RESERVE_KEYS, type KeyMap } from "../data/controls";
+import { ACTIONS, LATER_ACTIONS, DEFAULT_KEYS, FORBIDDEN_KEYS, RESERVE_KEYS, type KeyMap } from "../data/controls";
 import { CAMERA } from "../data/camera";
 
 /**
@@ -72,17 +72,17 @@ const usableKey = (code: unknown): code is string => typeof code === "string" &&
 
 /**
  * Hành động nào thiếu hoặc sai thì lấy phím mặc định. Sau đó còn trùng nhau thì bỏ cả bảng.
- * Riêng bảng phím lưu từ bản cũ chưa có hành động chiến đấu: phím người chơi đã gán được giữ, hành động mới phải nhường.
+ * Riêng bảng phím lưu từ bản cũ chưa có hành động chiến đấu hay tương tác: phím người chơi đã gán được giữ, hành động mới phải nhường.
  */
-function cleanKeys(raw: unknown, fallback: KeyMap): KeyMap {
+export function cleanKeys(raw: unknown, fallback: KeyMap): KeyMap {
   const keys = structuredClone(fallback), seen = new Set<string>();
   if (!isObject(raw)) return keys;
   for (const action of ACTIONS) {
     const pair = raw[action];
     if (Array.isArray(pair) && usableKey(pair[0]) && (pair[1] === null || usableKey(pair[1]))) keys[action] = [pair[0], pair[1]];
   }
-  const added = COMBAT_ACTIONS.filter(action => !(action in raw));
-  const taken = new Set(ACTIONS.filter(action => !(added as string[]).includes(action)).flatMap(action => keys[action]));
+  const added = LATER_ACTIONS.filter(action => !(action in raw));
+  const taken = new Set(ACTIONS.filter(action => !added.includes(action)).flatMap(action => keys[action]));
   for (const action of added) {
     const free = keys[action].filter(code => code !== null && !taken.has(code)) as string[];
     if (!free.length) free.push(RESERVE_KEYS.find(code => !taken.has(code) && !added.some(other => keys[other].includes(code)))!);

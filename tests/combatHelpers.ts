@@ -1,18 +1,18 @@
 import * as THREE from "three";
 import { Combat, type CombatEvent, type CombatInput, type CombatOptions } from "../src/combat/Combat";
-import type { CombatAction } from "../src/data/controls";
+import type { Action, CombatAction } from "../src/data/controls";
 import type { CampSpec, FoeKind } from "../src/data/enemies";
 import type { PlayerOptions } from "../src/player/PlayerController";
 import { DT, FakeInput, greybox, makePlayer } from "./helpers";
 
 export class FakeCombatInput extends FakeInput implements CombatInput {
   private readonly down = new Set<CombatAction>();
-  private readonly pressed = new Set<CombatAction>();
-  tap(action: CombatAction) { this.pressed.add(action); }
+  private readonly pressed = new Set<Action>();
+  tap(action: Action) { this.pressed.add(action); }
   hold(action: CombatAction) { this.tap(action); this.down.add(action); }
   letGo(action: CombatAction) { this.down.delete(action); }
   held(action: CombatAction) { return this.down.has(action); }
-  takePress(action: CombatAction) { return this.pressed.delete(action); }
+  takePress(action: Action) { return this.pressed.delete(action); }
 }
 
 /** Trại thử trên sàn phẳng, tâm ở (0, 15). */

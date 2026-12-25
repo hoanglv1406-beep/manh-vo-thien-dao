@@ -43,6 +43,7 @@ export function createSky() {
     puffs.push(new THREE.IcosahedronGeometry(r, 1).scale(1, 0.62, 0.9).translate(x, y, z).deleteAttribute("uv"));
   }
   const clouds = new THREE.InstancedMesh(mergeGeometries(puffs), toon({ color: COLORS.cloud, emissive: "#9fb8bd", emissiveIntensity: 0.55 }), CLOUDS.below + CLOUDS.above);
+  const drifts: { matrix: THREE.Matrix4; ball: THREE.Sphere }[] = [];
   const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   for (let i = 0; i < clouds.count; i += 1) {
     const low = i < CLOUDS.below, angle = random() * Math.PI * 2;
@@ -50,7 +51,7 @@ export function createSky() {
     matrix.compose(
       new THREE.Vector3(Math.cos(angle) * far, low ? -62 - random() * 26 : 38 + random() * 45, Math.sin(angle) * far),
       turn.setFromAxisAngle(up, random() * Math.PI * 2), new THREE.Vector3(size, size * (low ? 0.6 : 0.75), size));
-    clouds.setMatrixAt(i, matrix);
+    drifts.push({ matrix: matrix.clone(), ball: new THREE.Sphere(new THREE.Vector3().setFromMatrixPosition(matrix), size * 2.4) });
   }
   clouds.frustumCulled = false;
   group.add(clouds);
@@ -78,11 +79,19 @@ export function createSky() {
   });
   group.add(islets);
 
+  const frustum = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere();
   return {
     group,
-    update(time: number, eye: THREE.Vector3) {
-      dome.position.copy(eye);
+    /** Gọi sau khi camera đã ở vị trí mới. */
+    update(time: number, camera: THREE.PerspectiveCamera) {
+      dome.position.copy(camera.position);
       clouds.rotation.y = time * CLOUDS.spin;
+      clouds.updateMatrixWorld();
+      // Mây chiếm nhiều tam giác mà phần lớn ở sau lưng: chỉ gửi những đám trong khung nhìn.
+      frustum.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      clouds.count = 0;
+      for (const drift of drifts) if (frustum.intersectsSphere(ball.copy(drift.ball).applyMatrix4(clouds.matrixWorld))) clouds.setMatrixAt(clouds.count++, drift.matrix);
+      clouds.instanceMatrix.needsUpdate = true;
     },
   };
 }

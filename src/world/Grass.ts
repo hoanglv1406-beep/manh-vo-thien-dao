@@ -4,6 +4,7 @@ import { seeded } from "../core/random";
 import { FLOWERS, GRASS, PEBBLES } from "../data/look";
 import { COLORS, VEGETATION } from "../data/world";
 import { paint } from "./Batch";
+import type { Slices } from "../core/slices";
 import { drawNear, placeAll, type Place } from "./Place";
 import { evenLeaves, patch, sway, toon, viewInfo } from "./toon";
 
@@ -64,11 +65,14 @@ function grassMaterial() {
   });
 }
 
+export interface Grass { group: THREE.Group; flowers: THREE.InstancedMesh; update(eye: THREE.Vector3): void }
+
 /** Rải theo từng ô bản đồ. Mỗi ô một InstancedMesh; ô sau lưng hoặc ở xa gần như không tốn gì. */
-export function createGrass(fields: GrassField[]) {
+export function* createGrass(fields: GrassField[]): Slices<Grass> {
   const random = seeded(41), cells = new Map<string, { place: Place; color: THREE.Color }[]>(), spots: Place[] = [];
   for (const field of fields) {
     for (let made = 0, tries = 0; made < field.count && tries < field.count * 5; tries += 1) {
+      if (tries % 400 === 399) yield;
       const { x, z } = field.pick(random);
       if (!field.open(x, z)) continue;
       made += 1;
@@ -82,7 +86,10 @@ export function createGrass(fields: GrassField[]) {
   }
   const group = new THREE.Group(), tuft = tuftGeometry(), material = grassMaterial();
   group.name = "cỏ";
-  const patches = [...cells.values()].map(items => {
+  const patches: { mesh: THREE.InstancedMesh; full: number; center: THREE.Vector3; radius: number }[] = [];
+  let laid = 0;
+  for (const items of cells.values()) {
+    if ((laid += items.length) > 500) { laid = 0; yield; }
     const geometry = new THREE.BufferGeometry(), rank = new Float32Array(items.length).map((_, i) => i / items.length);
     // Xáo trộn để bớt khóm thì thưa đều cả ô.
     for (let i = items.length - 1; i > 0; i -= 1) { const j = Math.floor(random() * (i + 1)); [items[i], items[j]] = [items[j], items[i]]; }
@@ -93,8 +100,9 @@ export function createGrass(fields: GrassField[]) {
     items.forEach((item, i) => mesh.setColorAt(i, item.color));
     mesh.receiveShadow = true;
     group.add(mesh);
-    return { mesh, full: items.length, center: mesh.boundingSphere!.center, radius: mesh.boundingSphere!.radius };
-  });
+    patches.push({ mesh, full: items.length, center: mesh.boundingSphere!.center, radius: mesh.boundingSphere!.radius });
+  }
+  yield;
 
   const flowers = flowerMesh(spots, random), nearFlowers = drawNear(flowers, FLOWERS.reach);
   return {

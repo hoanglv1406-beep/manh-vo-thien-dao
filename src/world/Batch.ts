@@ -1,9 +1,9 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { OUTLINE } from "../data/look";
 import { addHull, buildingOutline } from "./Outline";
 import { buildingMaterial } from "./toon";
-import type { CollisionWorld, SolidOptions } from "./Collision";
+import type { SolidOptions, Solids } from "./Collision";
+import type { Slices } from "../core/slices";
 
 export interface PartOptions { rx?: number; ry?: number; rz?: number; solid?: SolidOptions | false }
 
@@ -23,6 +23,19 @@ export function paint(geometry: THREE.BufferGeometry, color: THREE.ColorRepresen
   return flat;
 }
 
+/** Như mergeGeometries cho các khối không có index và cùng ba số mỗi đỉnh, nghỉ sau từng thuộc tính. */
+function* mergeSlowly(parts: readonly THREE.BufferGeometry[], names: readonly string[]): Slices<THREE.BufferGeometry> {
+  const merged = new THREE.BufferGeometry(), count = parts.reduce((sum, part) => sum + part.getAttribute("position").count, 0);
+  for (const name of names) {
+    const all = new Float32Array(count * 3);
+    let at = 0;
+    for (const part of parts) { const { array } = part.getAttribute(name); all.set(array, at); at += array.length; }
+    merged.setAttribute(name, new THREE.BufferAttribute(all, 3));
+    yield;
+  }
+  return merged;
+}
+
 /**
  * Gom mọi khối tĩnh thành vài mesh theo ô bản đồ, kèm lớp viền. Khối nào có solid thì hình dạng của chính nó
  * cũng là khối va chạm, nên cái nhìn thấy và cái chạm vào luôn khớp nhau.
@@ -31,7 +44,7 @@ export class Batch {
   private readonly parts: { geometry: THREE.BufferGeometry; line: boolean }[] = [];
   private frame = new THREE.Matrix4();
 
-  constructor(private readonly world: CollisionWorld) {}
+  constructor(private readonly world: Solids) {}
 
   /** Mọi thứ thêm trong build được đặt theo gốc (x, y, z), xoay turn quanh trục đứng. */
   at(x: number, y: number, z: number, turn: number, build: () => void) {
@@ -83,7 +96,7 @@ export class Batch {
   }
 
   /** split = false: cả khối là một mesh, cho nơi luôn được nhìn trọn từ xa. */
-  group(name: string, split = true) {
+  *group(name: string, split = true): Slices<THREE.Group> {
     const cells = new Map<string, typeof this.parts>(), center = new THREE.Vector3(), group = new THREE.Group();
     for (const part of this.parts) {
       part.geometry.computeBoundingBox();
@@ -92,15 +105,24 @@ export class Batch {
       if (list) list.push(part); else cells.set(key, [part]);
     }
     for (const parts of cells.values()) {
-      const mesh = new THREE.Mesh(mergeGeometries(parts.map(part => part.geometry)), buildingMaterial);
+      const mesh = new THREE.Mesh(yield* mergeSlowly(parts.map(part => part.geometry), ["position", "normal", "color"]), buildingMaterial);
       mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh);
-      const lined = parts.filter(part => part.line).map(part => addHull(part.geometry));
+      yield;
+      const lined: THREE.BufferGeometry[] = [];
+      let fresh = 0;
+      for (const { geometry, line } of parts) {
+        if (!line) continue;
+        lined.push(addHull(geometry));
+        if ((fresh += geometry.getAttribute("position").count) > 1500) { fresh = 0; yield; }
+      }
       if (!lined.length) continue;
-      const outline = new THREE.Mesh(mergeGeometries(lined).deleteAttribute("normal"), buildingOutline);
+      yield;
+      const outline = new THREE.Mesh(yield* mergeSlowly(lined, ["position", "color", "hull"]), buildingOutline);
       // Cả khối đã xa hơn tầm có viền thì khỏi gửi lên GPU.
       outline.userData.reach = OUTLINE.to;
       group.add(outline);
+      yield;
     }
     group.name = name;
     return group;

@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { seeded } from "../core/random";
 import { COLORS } from "../data/world";
 import { paint } from "./Batch";
+import type { Slices } from "../core/slices";
 import type { Fader } from "./Fade";
 import { addHull, outlineMaterial } from "./Outline";
 import { placeAll, type Place } from "./Place";
@@ -130,11 +131,13 @@ const SHAPES: Record<"round" | "tiered" | "flame", TreeShape> = {
 };
 export type TreeName = keyof typeof SHAPES;
 
-function treeMesh(name: TreeName, places: readonly Place[], fader: Fader) {
+function* treeMesh(name: TreeName, places: readonly Place[], fader: Fader): Slices<THREE.InstancedMesh[]> {
   const { limbs, puffs, leaves, blossom, crown } = SHAPES[name], random = seeded(name.length * 31);
   const wood = limbs.map(({ points, radii }, i) => tube(points, radii, i ? 5 : 9, i ? COLORS.bark : COLORS.barkDark, i ? 0 : 0.42));
   const solid = mergeGeometries([...wood, ...puffs.map((puff, i) => puffGeometry(puff, leaves, i * 1.7, blossom))]);
+  yield;
   const full = mergeGeometries([solid, ...puffs.map(puff => leafFringe(puff, leaves, blossom, random))]);
+  yield;
   const mesh = new THREE.InstancedMesh(full, fadeable(evenLeaves(toon({ vertexColors: true, side: THREE.DoubleSide })), { each: true }), places.length);
   const line = new THREE.InstancedMesh(addHull(solid), outlineMaterial({ each: true }), places.length), tint = new THREE.Color();
   for (const copy of [mesh, line]) {
@@ -148,7 +151,9 @@ function treeMesh(name: TreeName, places: readonly Place[], fader: Fader) {
 }
 
 /** Chia đều các chỗ trồng cho ba dáng cây, mỗi cây một cỡ và độ cao riêng. */
-export function treeMeshes(places: readonly Place[], fader: Fader) {
+export function* treeMeshes(places: readonly Place[], fader: Fader): Slices<THREE.InstancedMesh[]> {
   const names = Object.keys(SHAPES) as TreeName[], varied = places.map((place, i) => ({ ...place, stretch: 0.92 + ((i * 7) % 5) * 0.055 }));
-  return names.flatMap((name, kind) => treeMesh(name, varied.filter((_, i) => i % names.length === kind), fader));
+  const meshes: THREE.InstancedMesh[] = [];
+  for (const [kind, name] of names.entries()) meshes.push(...yield* treeMesh(name, varied.filter((_, i) => i % names.length === kind), fader));
+  return meshes;
 }

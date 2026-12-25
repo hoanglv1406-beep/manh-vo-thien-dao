@@ -88,7 +88,8 @@ export class Combat {
   /** Trạm ghé gần nhất: gục cả đội thì về đây. */
   station: Station;
   readonly camps: Camp[];
-  readonly foes: Enemy[];
+  /** Địch của mọi trại, theo thứ tự trại. */
+  foes: Enemy[] = [];
   readonly duel: Duel | null;
   readonly zones: LiveZone[] = [];
   readonly shots: Shot[] = Array.from({ length: 8 }, () => ({ live: false, at: new THREE.Vector3(), before: new THREE.Vector3(), way: new THREE.Vector3(), speed: 0, radius: 0, left: 0, damage: 0, dodged: false }));
@@ -121,11 +122,22 @@ export class Combat {
     this.camps = (options.camps ?? CAMPS).map((spec, index) => new Camp(spec, options.world, options.ground, 7 + index));
     this.duel = options.boss ? new Duel(options.world, options.ground) : null;
     if (this.duel) this.camps.push(this.duel.guards);
-    this.foes = this.camps.flatMap(camp => camp.foes);
+    this.recount();
     this.falls = options.player.respawns;
     this.stations = options.stations ?? [options.station];
     this.station = options.station;
   }
+
+  /** Thêm và bớt trại lúc đang chơi (phòng thử nghiệm, vùng mới). */
+  addCamp(camp: Camp) { this.camps.push(camp); this.recount(); }
+  removeCamp(camp: Camp) {
+    const at = this.camps.indexOf(camp);
+    if (at < 0) return;
+    this.camps.splice(at, 1);
+    this.recount();
+    if ((camp.foes as Target[]).includes(this.targeting.target!)) this.targeting.target = null;
+  }
+  private recount() { this.foes = this.camps.flatMap(camp => camp.foes); }
 
   get player() { return this.options.player; }
   /** Cú né hiện tại là lùi lại, không phải lao tới. */

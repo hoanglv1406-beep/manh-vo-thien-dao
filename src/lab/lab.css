@@ -1,0 +1,15 @@
+/* Bảng điều khiển phòng thử nghiệm: chỉ có trong bản phát triển. */
+.lab { position: absolute; left: 10px; top: 70px; z-index: 30; width: 252px; max-height: calc(100% - 90px); min-height: 200px; display: flex; flex-direction: column; background: rgb(28 24 34 / .88); color: #f6f1e4; border-radius: 6px; font-size: 13px; pointer-events: auto; }
+.lab-fold { flex: none; padding: 7px 10px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.lab-body { overflow-y: auto; padding: 0 8px 8px; }
+.lab.shut { min-height: 0; } .lab.shut .lab-body { display: none; }
+.lab fieldset { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; padding: 0; border: 0; }
+.lab legend { padding: 4px 0 3px; color: #c9bfae; }
+.lab-body button { padding: 4px 7px; border: 1px solid rgb(255 255 255 / .22); border-radius: 4px; background: rgb(255 255 255 / .08); color: inherit; font: inherit; cursor: pointer; }
+.lab-body button:hover { background: rgb(255 255 255 / .2); }
+.lab-body button[aria-pressed="true"] { background: var(--tone, #ffd76a); border-color: transparent; color: #221a26; }
+.lab-body button svg { display: block; width: 20px; height: 20px; }
+.lab input[type="range"] { flex: 1; min-width: 120px; }
+.lab-meter { display: block; margin: 4px 0; line-height: 1.4; }
+/* Phòng thử không có nhiệm vụ. */
+.lab ~ .quest-hud, #layer:has(.lab) .goal, #layer:has(.lab) .marker { display: none !important; }

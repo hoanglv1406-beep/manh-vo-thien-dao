@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { PATH_EDGE } from "../data/look";
 import { COLORS, type IslandSpec } from "../data/world";
+import type { Slices } from "../core/slices";
 import { insideRim } from "./Island";
 import { patch, toon } from "./toon";
 
@@ -29,9 +30,10 @@ export function grassBytes(spec: IslandSpec, x: number, z: number, out: number[]
 }
 
 /** Tranh nền: màu cỏ ở RGB, khoảng cách tới mép đường ở A. Đường được vẽ trong shader nên luôn sắc nét. */
-function groundTexture(spec: IslandSpec, dirt: (x: number, z: number) => number, pixels: number) {
+function* groundTexture(spec: IslandSpec, dirt: (x: number, z: number) => number, pixels: number): Slices<THREE.DataTexture> {
   const data = new Uint8Array(pixels * pixels * 4), size = spec.radius * 2.4, color: number[] = [];
   for (let row = 0; row < pixels; row += 1) {
+    if (row % 8 === 7) yield;
     for (let column = 0; column < pixels; column += 1) {
       const x = spec.x + ((column + 0.5) / pixels - 0.5) * size, z = spec.z + ((row + 0.5) / pixels - 0.5) * size;
       const at = (row * pixels + column) * 4;
@@ -50,8 +52,8 @@ function groundTexture(spec: IslandSpec, dirt: (x: number, z: number) => number,
   return texture;
 }
 
-export function groundMaterial(spec: IslandSpec, dirt: (x: number, z: number) => number, pixels: number) {
-  const material = toon({ map: groundTexture(spec, dirt, pixels) });
+export function* groundMaterial(spec: IslandSpec, dirt: (x: number, z: number) => number, pixels: number): Slices<THREE.Material> {
+  const material = toon({ map: yield* groundTexture(spec, dirt, pixels) });
   return patch(material, "ground", shader => {
     const colors = { road: COLORS.dirt[0], roadDark: COLORS.dirt[1], roadSoil: COLORS.pathSoil, stone: COLORS.rock[2] };
     for (const [name, color] of Object.entries(colors)) shader.uniforms[name] = { value: new THREE.Color(color) };

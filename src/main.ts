@@ -5,15 +5,17 @@ import { FollowCamera } from "./camera/FollowCamera";
 import { Combat } from "./combat/Combat";
 import { CombatVfx } from "./combat/CombatVfx";
 import { createInput } from "./core/input";
-import { loadInstances } from "./core/models";
+import { loadModel } from "./core/models";
 import { createStage, STEP } from "./core/stage";
 import { CAMERA } from "./data/camera";
 import { BOSS } from "./data/boss";
 import { COMBAT, ELEMENT_COLORS } from "./data/combat";
 import { TEXT } from "./data/strings";
 import { SHADOW_AHEAD } from "./data/look";
-import { COLORS, FALL, VEGETATION } from "./data/world";
+import { PLAYER } from "./data/player";
+import { FALL } from "./data/world";
 import { BossView } from "./enemies/BossView";
+import type { Camp } from "./enemies/Camp";
 import { CampView } from "./enemies/CampView";
 import type { DuelNews } from "./enemies/Duel";
 import { HeroAnimator, type ActView } from "./player/HeroAnimator";
@@ -39,10 +41,11 @@ import { createQuestHud } from "./ui/QuestHud";
 import { createSettingsMenu } from "./ui/SettingsMenu";
 import { createStartCard } from "./ui/StartCard";
 import { createSky } from "./world/Sky";
-import { hideFar } from "./world/Place";
-import { signTexts } from "./world/Signs";
+import { CollisionWorld } from "./world/Collision";
+import { Regions } from "./world/regions/Regions";
+import { villageRegion } from "./world/regions/village";
 import { updateViewInfo, windTime } from "./world/toon";
-import { buildVillage, ground } from "./world/Village";
+import { VILLAGE } from "./world/Village";
 
 const layer = document.querySelector<HTMLElement>("#layer")!;
 const card = createStartCard(layer, { resume: play, continueGame: () => begin(true), newGame: () => begin(false), settings: openSettings, station: () => { toStation?.(); play(); } });
@@ -56,14 +59,16 @@ const input = createInput(stage.canvas, layer, pause);
 let started = false, pausedAt = 0;
 let toStation: (() => void) | undefined;
 const slot = browserSlot();
+/** Mở bằng ?phong-thu, chỉ trong bản phát triển: không bao giờ đọc hay ghi bản lưu. */
+const inLab = import.meta.env.DEV && new URLSearchParams(location.search).has("phong-thu");
 /** Áp bản lưu vào thế giới, hoặc bắt đầu bản lưu mới. Có sau khi dựng xong làng. */
 let enter: ((saved: SaveData | null) => void) | undefined;
 
 /** Từ menu chính vào game. Thế giới lúc này còn nguyên như mới dựng, nên Chơi mới không phải dọn gì. */
 function begin(again: boolean) {
   const { found } = slot;
-  if (!again) slot.startOver();
-  enter?.(again && found.status === "ready" ? found.data : null);
+  if (!again && !inLab) slot.startOver();
+  enter?.(again && !inLab && found.status === "ready" ? found.data : null);
   play();
 }
 
@@ -100,27 +105,32 @@ addEventListener("keydown", event => {
 let player: PlayerController | undefined;
 let view: FollowCamera | undefined;
 
+/** Chờ trang vẽ một nhịp. Dùng kênh tin nhắn vì setTimeout bị trình duyệt kéo dài khi gọi lồng nhau. */
+const breath = new MessageChannel();
+const breathe = () => new Promise<void>(resolve => { breath.port1.onmessage = () => resolve(); breath.port2.postMessage(null); });
+
 async function build() {
   // Nhường một nhịp để thẻ "Đang dựng làng" kịp hiện trước khi máy bận.
   await new Promise(resolve => setTimeout(resolve, 30));
-  const village = buildVillage(), sky = createSky(), heroes = { lam: createLam(), nhien: createNhien(), moc: createMoc() };
-  const texts = signTexts(ground), nearTexts = hideFar(texts);
-  stage.scene.add(village.group, sky.group, texts, ...Object.values(heroes).map(hero => hero.group));
-  const palm = { colors: { leafsGreen: COLORS.palmLeaf, woodBark: COLORS.bark }, tints: COLORS.palmTints, fader: village.fader, crown: { y: 0.8, r: 0.24 } };
-  stage.scene.add(...await Promise.all([
-    loadInstances("low-poly-curved-palm-tree.glb", village.trees.palms.filter((_, i) => i % 2 === 0), { height: VEGETATION.palms.height, ...palm }),
-    loadInstances("low-poly-tall-palm-tree.glb", village.trees.palms.filter((_, i) => i % 2 === 1), { height: VEGETATION.palms.height * 1.1, ...palm }),
-  ]));
+  const palms = await Promise.all([loadModel("low-poly-curved-palm-tree.glb"), loadModel("low-poly-tall-palm-tree.glb")]);
+  // Phòng thử nghiệm chỉ có trong bản phát triển, mở bằng ?phong-thu. Bản đóng gói không chứa dòng nào của nó.
+  const lab = inLab ? await import("./lab/lab") : null;
+  const world = new CollisionWorld(PLAYER.move.walkableNormalY), regions = new Regions([villageRegion(palms), ...lab ? [lab.LAB_REGION] : []], {
+    world, scene: stage.scene, prepare: mesh => stage.renderer.compileAsync(mesh, stage.camera, stage.scene),
+  });
+  const { ground } = regions, sky = createSky(), heroes = { lam: createLam(), nhien: createNhien(), moc: createMoc() };
+  stage.scene.add(sky.group, ...Object.values(heroes).map(hero => hero.group));
+  await regions.arrive(lab ? lab.LAB_REGION.id : "lang", breathe);
 
   const hero = player = new PlayerController({
-    world: village.world, spawn: village.spawn, facing: village.facing, killY: village.killY, updrafts: village.updrafts,
+    world, ...VILLAGE, ...lab?.LAB_START,
     onRespawn: () => camera.behind(hero.facing),
     onLand: speed => {
       const { landFrom, landFull } = CAMERA.shake;
       if (speed > landFrom) camera.shake(0.35 + 0.65 * (speed - landFrom) / (landFull - landFrom));
     },
   });
-  const camera = view = new FollowCamera(stage.camera, village.world);
+  const camera = view = new FollowCamera(stage.camera, world);
   camera.behind(hero.facing);
   toStation = () => {
     combat.rest();
@@ -134,20 +144,23 @@ async function build() {
     if (graphics.shake && !shake) camera.shake(1);
     shake = graphics.shake;
   });
-  const combat = new Combat({ world: village.world, player: hero, ground, station: village.station, stations: village.stations, boss: true, onBlow: blow => adventure.blow(blow), onSlain: foe => adventure.slain(foe), onBossDown: () => adventure.bossDown(), onRevive: () => camera.behind(hero.facing) });
-  const progress = new Progress(), growth = new Growth(progress), adventure = new Adventure({ world: village.world, ground, combat, progress, growth });
-  const save = () => hud.saved(slot.write(captureGame(combat, progress, growth)));
+  const combat = new Combat({ world, player: hero, ground, station: VILLAGE.station, stations: [...VILLAGE.stations, ...lab ? [lab.LAB_STATION] : []], boss: true, onBlow: blow => adventure.blow(blow), onSlain: foe => adventure.slain(foe), onBossDown: () => adventure.bossDown(), onRevive: () => camera.behind(hero.facing) });
+  const progress = new Progress(), growth = new Growth(progress), adventure = new Adventure({ world, ground, combat, progress, growth });
+  const save = () => inLab || hud.saved(slot.write(captureGame(combat, progress, growth)));
   enter = saved => {
     if (saved) {
       restoreProgress(saved, progress);
       restoreGrowth(saved, growth);
       adventure.restore();
-      restoreParty(saved, combat, village.world);
+      restoreParty(saved, combat, world);
     } else save();
   };
-  const vfx = new CombatVfx(combat, ground), camps = combat.camps.map(camp => new CampView(camp));
+  const vfx = new CombatVfx(combat, ground), camps = new Map<Camp, CampView>();
+  const showCamp = (camp: Camp) => { const view = new CampView(camp); camps.set(camp, view); stage.scene.add(view.group); };
+  const dropCamp = (camp: Camp) => { combat.removeCamp(camp); camps.get(camp)?.dispose(); camps.delete(camp); };
   const relics = new AdventureView(adventure, progress, vfx), duel = combat.duel!, giant = new BossView(duel.boss);
-  stage.scene.add(relics.group, giant.group, vfx.group, ...camps.map(camp => camp.group));
+  stage.scene.add(relics.group, giant.group, vfx.group);
+  combat.camps.forEach(showCamp);
   // Cho nhân vật đứng hẳn xuống đất trước khung hình đầu tiên.
   const idle = { x: 0, y: 0, jumpHeld: false, takeJumpPress: () => false };
   for (let i = 0; i < 30; i += 1) hero.step(STEP, idle, camera.angle);
@@ -180,10 +193,26 @@ async function build() {
 
   /** Đang nói chuyện thì không phím nào tới được nhân vật. */
   const quiet = { ...idle, held: () => false, takePress: () => false };
+  /** Đang chờ vùng mới sau màn mờ. */
+  let travelling = false;
+  /** Tới một chỗ ở vùng khác: tối màn hình, dựng xong mới đặt người. */
+  const travel = async (region: string, point: THREE.Vector3, facing: number) => {
+    if (travelling) return;
+    travelling = true;
+    await regions.arrive(region, breathe);
+    hero.teleport(point, facing);
+    camera.behind(facing);
+    travelling = false;
+  };
+  const bench = lab?.openLab({ layer, stage, combat, progress, growth, adventure, vfx, ground, world, regions, travel, showCamp, dropCamp, hero });
+
   stage.onStep(dt => {
+    if (travelling) return;
     input.update(dt);
     combat.step(dt, adventure.talk ? quiet : input, camera.angle);
     adventure.step(dt, input);
+    regions.hold(hero.position);
+    bench?.step(dt);
   });
   stage.onFrame((dt, alpha) => {
     if (stalePictures && !stage.renderer.getContext().isContextLost()) { stalePictures = false; drawPortraits(stage.renderer, sitters); }
@@ -196,6 +225,7 @@ async function build() {
     for (const event of combat.drain()) {
       vfx.handle(event, feet);
       combatHud.handle(event);
+      bench?.handle(event);
       if (event.type === "station") save();
       if (event.type === "duel") duelNews(event.what);
       if (event.type === "shake") camera.shake(event.power);
@@ -235,22 +265,25 @@ async function build() {
     } else flick = 0;
     if (started) camera.update(dt, feet, look, hero.state === "glide", target ? target.renderPosition(alpha, aim) : null);
     else camera.update(dt, feet, { x: dt * 0.05, y: 0 }, false);
-    for (const camp of camps) camp.update(moving, alpha);
+    for (const camp of camps.values()) camp.update(moving, alpha);
     giant.update(moving, alpha, feet);
-    relics.update(live, feet, stage.camera.position);
+    const home = regions.stateOf("lang") === "here";
+    relics.group.visible = home;
+    if (home) relics.update(live, feet, stage.camera.position);
     vfx.update(live, alpha, feet);
 
     updateViewInfo(stage.camera, chest.set(feet.x, feet.y + 0.95, feet.z), stage.canvas.height / settings.value.graphics.resolution);
     // Vùng bóng lệch về phía đang nhìn, vì sau lưng camera không cần bóng.
     stage.focus(ahead.set(feet.x - Math.sin(camera.angle) * SHADOW_AHEAD, feet.y, feet.z - Math.cos(camera.angle) * SHADOW_AHEAD));
-    village.update(time, dt, stage.camera.position, chest, ahead);
-    nearTexts(stage.camera.position);
+    if (!travelling) regions.update(feet);
+    regions.animate(time, dt, stage.camera.position, chest, ahead);
     sky.update(time, stage.camera);
     const dark = THREE.MathUtils.clamp((FALL.fadeY - feet.y) / (FALL.fadeY - FALL.killY), 0, 1);
     combatHud.update(live, stage.camera);
+    bench?.update();
     bossBar(live);
     questHud.update(stage.camera, feet);
-    hud.update(dt, stage.camera, feet, hero.stamina, Math.max(dark, combat.dark), !stage.paused && !input.locked && !input.touch);
+    hud.update(dt, stage.camera, feet, hero.stamina, Math.max(dark, combat.dark, travelling ? 1 : 0), !stage.paused && !input.locked && !input.touch);
     input.setJumpLabel(hero.state === "air" || hero.state === "glide" ? TEXT.touchGlide : TEXT.touchJump);
   });
 
@@ -268,8 +301,9 @@ async function build() {
     problem: found.status === "broken" || found.status === "newer" ? found.status : null,
   });
 
+  if (lab) begin(false);
   // Cửa hậu cho kiểm thử tự động. Bản build không có.
-  if (import.meta.env.DEV) Object.assign(window, { game: { stage, player: hero, camera, village, settings, input, mixer, combat, adventure, relics, progress, growth, save, slot, vfx, cast, camps, THREE } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { bench, stage, player: hero, camera, world, regions, travel, settings, input, mixer, combat, adventure, relics, progress, growth, save, slot, vfx, cast, camps, THREE } });
 }
 
 build().catch(error => {

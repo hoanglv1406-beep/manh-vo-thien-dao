@@ -10,6 +10,8 @@ import { settings } from "../settings/settings";
 
 /** Số trên đầu địch: bao lâu thì tan, giây. */
 const NUMBER_TIME = 0.85, NUMBERS = 28;
+/** Nhiều nhất bao nhiêu thanh máu địch cùng lúc. */
+const PLATES = 12;
 const ICONS = {
   skill: { lam: "M4 12 14 3l-2 7 8-1-10 12 2-8z", nhien: "M12 21 3 9c5-6 13-6 18 0zM12 21 8 7M12 21l4-14", moc: "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z" },
   ultimate: { lam: "M3 8c5-5 13-4 14 2s-8 6-7 1M5 16c5 4 12 4 16-1", nhien: "M12 3c3 5-3 6 1 10 2-1 2-3 2-3 4 5 1 11-4 11S4 15 7 10c1 2 2 2 2 2-1-4 3-5 3-9z", moc: "M7 14a4 4 0 0 1 0-8 6 6 0 0 1 11 1 3.500 3.500 0 0 1 0 7zM8 17l-1 4M12.500 17l-1 4M17 17l-1 4" },
@@ -90,13 +92,14 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
   // --- Số và thanh máu địch, đặt theo vị trí trong thế giới ---
   const numbers = Array.from({ length: NUMBERS }, () => ({ element: make("span", "number-pop"), at: new THREE.Vector3(), age: NUMBER_TIME, life: NUMBER_TIME, drift: 0, rise: 0 }));
   let nextNumber = 0;
-  const foes = combat.foes.map(foe => {
+  /** Thanh máu cấp cho con nào đang hiện, vì địch có thể thêm bớt lúc chơi. */
+  const plates = Array.from({ length: PLATES }, () => {
     const holder = make("div", "foe"), track = make("div", "foe-bar"), hp = make("i", ""), mark = make("span", "foe-marks");
     track.append(hp);
     holder.append(mark, track);
-    return { foe, holder, on: false, hp: cached(value => { hp.style.transform = value; }), mark: cached(value => showMarks(mark, value)), weak: cached(value => { holder.classList.toggle("weak", value !== ""); }) };
+    return { holder, on: false, hp: cached(value => { hp.style.transform = value; }), mark: cached(value => showMarks(mark, value)), weak: cached(value => { holder.classList.toggle("weak", value !== ""); }) };
   });
-  world.append(...foes.map(({ holder }) => holder), ...numbers.map(({ element }) => element));
+  world.append(...plates.map(({ holder }) => holder), ...numbers.map(({ element }) => element));
   root.append(sting, vital, team, pad, note);
   layer.prepend(world, root);
 
@@ -182,16 +185,18 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
       stingNow = Math.max(0, stingNow - dt * 2.6);
       sting.style.opacity = Math.max(stingNow * 0.8, share < 0.3 && share > 0 ? 0.22 : 0).toFixed(2);
 
-      for (const each of foes) {
-        const { foe, holder } = each, visible = foe.alive && (foe.awake || foe.hp < foe.spec.hp) && project(camera, foe.position, foe.spec.height + 0.3);
-        if (each.on !== visible) { each.on = visible; holder.classList.toggle("on", visible); }
-        if (!visible) continue;
+      let used = 0;
+      for (const foe of combat.foes) {
+        if (used === PLATES || !foe.alive || !(foe.awake || foe.hp < foe.spec.hp) || !project(camera, foe.position, foe.spec.height + 0.3)) continue;
+        const each = plates[used++], { holder } = each;
+        if (!each.on) { each.on = true; holder.classList.add("on"); }
         holder.style.transform = `translate(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px)`;
         holder.classList.toggle("locked", combat.targeting.target === foe);
         each.hp(scale(foe.hp / foe.spec.hp));
         each.mark(foe.marks.list.map(({ mark }) => mark).join(" "));
         each.weak(foe.weak.left > 0 ? "yếu" : "");
       }
+      for (const each of plates.slice(used)) if (each.on) { each.on = false; each.holder.classList.remove("on"); }
       for (const number of numbers) {
         if (number.age >= number.life) continue;
         number.age += dt;

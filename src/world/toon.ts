@@ -7,6 +7,7 @@ const steps = new Uint8Array(LOOK_OF_WORLD.toonSteps);
 const ramp = new THREE.DataTexture(steps, steps.length, 1, THREE.RedFormat);
 ramp.minFilter = ramp.magFilter = THREE.NearestFilter;
 ramp.needsUpdate = true;
+ramp.userData.shared = true;
 
 /** Đồng hồ chung cho mọi thứ lay theo gió. */
 export const windTime = { value: 0 };
@@ -81,10 +82,13 @@ export const evenLeaves = <T extends THREE.Material>(material: T) => patch(mater
   shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(vNormal);");
 });
 
+/** Vật liệu dùng chung cho mọi vùng: gỡ một vùng thì không được bỏ. */
+export function shared<T extends THREE.Material>(material: T): T { material.userData.shared = true; return material; }
+
 /** Đá, đảo: khối to, camera không chui vào được nên không cần mờ. */
-export const paintedMaterial = toon({ vertexColors: true });
+export const paintedMaterial = shared(toon({ vertexColors: true }));
 /** Nhà, cầu, cột, đồ gỗ. */
-export const buildingMaterial = fadeable(toon({ vertexColors: true }));
+export const buildingMaterial = shared(fadeable(toon({ vertexColors: true })));
 
 /** Cho vật instanced lay theo gió. Phần càng cao so với gốc càng lay nhiều. */
 export function sway<T extends THREE.Material>(material: T, strength: number): T {

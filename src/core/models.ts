@@ -21,9 +21,15 @@ export interface ModelOptions {
   crown: { y: number; r: number };
 }
 
-/** Nhiều bản của một model CC0: gộp mọi mảnh thành một lệnh vẽ và một lệnh viền, tô bóng hoạt hình cho hợp với làng. */
-export async function loadInstances(file: string, places: readonly Place[], { height, colors, tints, fader, crown }: ModelOptions) {
+/** Nạp một model, dùng lại được mỗi lần dựng vùng. */
+export async function loadModel(file: string): Promise<THREE.Object3D> {
   const { scene } = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${file}`);
+  scene.name = file;
+  return scene;
+}
+
+/** Nhiều bản của một model CC0: gộp mọi mảnh thành một lệnh vẽ và một lệnh viền, tô bóng hoạt hình cho hợp với làng. */
+export function instances(scene: THREE.Object3D, places: readonly Place[], { height, colors, tints, fader, crown }: ModelOptions) {
   scene.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(scene), scale = height / (box.max.y - box.min.y), middle = box.getCenter(new THREE.Vector3());
   // Gốc về giữa chân model, đúng cỡ thật.
@@ -44,7 +50,7 @@ export async function loadInstances(file: string, places: readonly Place[], { he
   }
   mesh.castShadow = mesh.receiveShadow = true;
   fader.add(places.map(({ x, y, z, scale: size }) => new THREE.Sphere(new THREE.Vector3(x, y + height * crown.y * size, z), height * crown.r * size)), 0.5, mesh, line);
-  group.name = file;
+  group.name = scene.name;
   group.add(mesh, line);
   return group;
 }

@@ -11,7 +11,8 @@ import { addAdventureProps } from "../adventure/props";
 import { Batch, paint } from "./Batch";
 import { addBridge, bridgeEnds } from "./Bridge";
 import { cliffGeometry, insideCliff, onCliffTop } from "./Cliff";
-import { CollisionWorld } from "./Collision";
+import { finish } from "../core/slices";
+import { CollisionLayer, CollisionWorld } from "./Collision";
 import { Fader } from "./Fade";
 import { createGrass, pebbleMesh, type GrassField } from "./Grass";
 import { edgeWobble, grassBytes, groundMaterial } from "./Ground";
@@ -103,12 +104,29 @@ function open(x: number, z: number, margin: number) {
 
 export type Village = ReturnType<typeof buildVillage>;
 
+// Id đi vào bản lưu nên không đổi. Trạm đầu là chỗ về khi chưa ghé trạm nào.
+const stations = ([["lang", LANTERN_STATION], ["den", TEMPLE.station]] as const).map(([id, { x, z, facing }]) => ({ id, point: new THREE.Vector3(x, ground(x, z) + 0.05, z), facing }));
+
+/** Phần của làng mà luật chơi cần, có ngay cả khi vùng chưa tải. */
+export const VILLAGE = {
+  updrafts: WINDS, killY: FALL.killY, facing: SPAWN.facing, spawn: new THREE.Vector3(SPAWN.x, village(SPAWN.x, SPAWN.z) + 0.05, SPAWN.z),
+  station: stations[0], stations,
+};
+
+/** Cả làng dựng liền một mạch cùng một thế giới riêng: cho test, vì trong game thì RegionManager lo việc này. */
+export function buildVillage() {
+  const world = new CollisionWorld(PLAYER.move.walkableNormalY), content = finish(raiseVillage());
+  world.attach(content.solids);
+  return { ...VILLAGE, ...content, world };
+}
+
 /**
  * Toàn bộ làng: hình ảnh và khối va chạm. Không cần trình duyệt, nên test chạy trên đúng bản đồ thật.
  * Cây CC0 được nạp riêng theo trees, nhưng thân cây đã có va chạm từ đây.
+ * Mỗi yield là một chỗ nghỉ: khi tải nền thì phần còn lại để khung hình sau.
  */
-export function buildVillage() {
-  const world = new CollisionWorld(PLAYER.move.walkableNormalY);
+export function* raiseVillage() {
+  const world = new CollisionLayer();
   const group = new THREE.Group();
   group.name = "làng diều";
   const fader = new Fader();
@@ -116,7 +134,7 @@ export function buildVillage() {
   // Đảo
   for (const [spec, pixels] of [[VILLAGE_ISLAND, 640], [KITE_ISLAND, 256]] as const) {
     const { top, under } = islandGeometry(spec);
-    const surface = new THREE.Mesh(top, groundMaterial(spec, dirtDistance, pixels));
+    const surface = new THREE.Mesh(top, yield* groundMaterial(spec, dirtDistance, pixels));
     const rock = new THREE.Mesh(under, paintedMaterial);
     surface.name = "mặt đảo";
     rock.name = "đá dưới đảo";
@@ -125,7 +143,9 @@ export function buildVillage() {
     surface.renderOrder = 1;
     group.add(surface, rock);
     world.add(top);
+    yield;
     world.add(under);
+    yield;
   }
 
   // Đảo nhỏ và đảo đền: tô màu theo đỉnh, tất cả là một mesh
@@ -139,6 +159,7 @@ export function buildVillage() {
   small.name = "đảo nhỏ";
   small.receiveShadow = true;
   group.add(small);
+  yield;
 
   // Vách đá
   const cliffShape = cliffGeometry();
@@ -147,25 +168,27 @@ export function buildVillage() {
   cliff.castShadow = cliff.receiveShadow = true;
   group.add(cliff);
   world.add(cliffShape, { climbable: true });
+  yield;
 
   // Nhà, cầu, tháp, đồ đạc
   const batch = new Batch(world), temple = new Batch(world), hooks: Hook[] = [];
   for (const house of houses) {
     batch.at(house.x, village(house.x, house.z), house.z, house.turn, () => { hooks.push(...addStiltHouse(batch, house.roof, COLORS.cloth[house.cloth])); });
+    yield;
   }
-  addBridge(batch);
-  addKiteTower(batch);
-  addProps(batch);
-  addSigns(batch, ground);
-  addAdventureProps(batch, ground);
-  addTempleGate(batch);
+  for (const add of [() => addBridge(batch), () => addKiteTower(batch), () => addProps(batch), () => addSigns(batch, ground), () => addAdventureProps(batch, ground), () => addTempleGate(batch)]) {
+    add();
+    yield;
+  }
   addTemple(temple);
+  yield;
   const lanterns = lanternMeshes(addLanternPoles(batch, ground, hooks), fader);
-  group.add(batch.group("nhà, cầu, đồ gỗ"), temple.group("đền", false), ...lanterns);
+  yield;
+  group.add(yield* batch.group("nhà, cầu, đồ gỗ"), yield* temple.group("đền", false), ...lanterns);
 
   // Cây cỏ
-  const trees = planTrees(open, world);
-  world.build();
+  const trees = yield* planTrees(open, world);
+  yield* world.build();
   const disc = (cx: number, cz: number, radius: number) => (random: () => number) => {
     const angle = random() * Math.PI * 2, far = Math.sqrt(random()) * radius;
     return { x: cx + Math.cos(angle) * far, z: cz + Math.sin(angle) * far };
@@ -188,29 +211,27 @@ export function buildVillage() {
     },
     {
       count: GRASS.cliff, pick: disc(CLIFF.x, CLIFF.z, CLIFF.radiusX), open: onCliffTop, color: () => cliffColor,
-      height: (x, z) => 20 - Math.max(0, world.solidRay(from.set(x, 20, z), down, 20)),
+      height: (x, z) => 20 - (world.hit("solid", from.set(x, 20, z), down)?.distance ?? 0),
     },
     // Cỏ lấn qua mép đường
     { count: GRASS.edge, pick: random => nearRoad(random, 0.5), height: ground, color: landColor, open: (x, z) => onLand(x, z) && roadEdge(x, z) > -0.13 && roadEdge(x, z) < 0.3 },
   ];
-  const grass = createGrass(fields);
+  const grass = yield* createGrass(fields);
   const pebbles = pebbleMesh(random => nearRoad(random, 0.75), (x, z) => onLand(x, z) && roadEdge(x, z) < 0.12, ground);
   group.add(grass.group, grass.flowers, pebbles.mesh);
-  const woods = [...bambooMeshes(trees.bamboo), ...treeMeshes(trees.oaks, fader)], shades = woods.filter(mesh => mesh.castShadow).map(castNear);
+  yield;
+  const bamboo = bambooMeshes(trees.bamboo);
+  yield;
+  const woods = [...bamboo, ...yield* treeMeshes(trees.oaks, fader)], shades = woods.filter(mesh => mesh.castShadow).map(castNear);
   group.add(...woods, ...shades.map(shade => shade.twin), windColumnGroup(WINDS));
 
   const kites = createFlyingKites((x, z, kind) => (kind === "tower" ? kiteIsle(x, z) + KITE_TOWER.floor + KITE_TOWER.pole : ground(x, z)) + (kind === "tower" ? 0 : 0.4));
   group.add(kites.group);
 
-  // Id đi vào bản lưu nên không đổi. Trạm đầu là chỗ về khi chưa ghé trạm nào.
-  const stations = ([["lang", LANTERN_STATION], ["den", TEMPLE.station]] as const).map(([id, { x, z, facing }]) => ({ id, point: new THREE.Vector3(x, ground(x, z) + 0.05, z), facing }));
+  yield;
   const nearOnly = hideFar(group);
   return {
-    group, world, trees, updrafts: WINDS, killY: FALL.killY, facing: SPAWN.facing,
-    spawn: new THREE.Vector3(SPAWN.x, village(SPAWN.x, SPAWN.z) + 0.05, SPAWN.z),
-    station: stations[0],
-    stations,
-    fader,
+    group, solids: world, trees, fader,
     /** eye là camera, lam là ngực Lam, shade là tâm vùng bóng. */
     update(time: number, dt: number, eye: THREE.Vector3, lam: THREE.Vector3, shade = lam) {
       for (const each of shades) each.update(shade);

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Octree } from "three/addons/math/Octree.js";
 import type { Capsule } from "three/addons/math/Capsule.js";
+import { finish, type Slices } from "../core/slices";
 import { capsuleTriangleDepth } from "./capsuleHit";
 
 export interface SolidOptions {
@@ -11,7 +12,11 @@ export interface SolidOptions {
 }
 
 /** Khối bật tắt được lúc đang chơi: cầu ẩn, cổng. Ít tam giác nên xét thẳng, không cần cây. */
-export interface Toggle { on: boolean }
+export interface Toggle {
+  on: boolean;
+  /** Dời khối tới khung mới, tính từ hình gốc lúc tạo. */
+  place(frame: THREE.Matrix4): void;
+}
 interface ToggleShape extends Toggle { triangles: THREE.Triangle[]; box: THREE.Box3; camera: boolean }
 
 export interface Contacts {
@@ -45,28 +50,42 @@ function trianglesOf(geometry: THREE.BufferGeometry) {
   return list;
 }
 
-/**
- * Thế giới rắn: các khối kín, có bề dày, mặt trước quay ra ngoài.
- * Ba cây tam giác: mọi thứ chặn người, thứ leo được, thứ che camera.
- */
-export class CollisionWorld {
-  private readonly solid = new Octree();
-  private readonly climb = new Octree();
-  private readonly sight = new Octree();
-  private readonly toggles: ToggleShape[] = [];
+/** Nơi nhận khối va chạm: cả thế giới, hoặc lớp riêng của một vùng. */
+export interface Solids { add(geometry: THREE.BufferGeometry, options?: SolidOptions): void }
+type Kind = "solid" | "climb" | "sight";
 
-  constructor(private readonly walkableNormalY: number) {
-    for (const tree of [this.solid, this.climb, this.sight]) tree.maxLevel = 9;
-  }
+/** Cây nhiều tam giác hơn chừng này thì chia từng lát. */
+const SLICE = 700;
 
-  /** Thêm khối bật tắt được, gọi được cả sau build(). Mặt trước vẫn phải quay ra ngoài như mọi khối khác. */
-  addToggle(geometry: THREE.BufferGeometry, { camera = true, on = false }: { camera?: boolean; on?: boolean } = {}): Toggle {
-    const triangles = trianglesOf(geometry), box = new THREE.Box3();
-    for (const { a, b, c } of triangles) box.expandByPoint(a).expandByPoint(b).expandByPoint(c);
-    const toggle = { on, triangles, box, camera };
-    this.toggles.push(toggle);
-    return toggle;
+/** Như Octree.split của Three.js, cùng thứ tự, nhưng dừng lại giữa chừng được. */
+function* splitSlowly(tree: Octree, level: number): Slices<void> {
+  const { box, triangles, trianglesPerLeaf, maxLevel } = tree as Octree & { box: THREE.Box3 };
+  if (triangles.length <= SLICE) { tree.split(level); return; }
+  const half = new THREE.Vector3().subVectors(box.max, box.min).multiplyScalar(0.5), parts: Octree[] = [];
+  for (let x = 0; x < 2; x += 1) for (let y = 0; y < 2; y += 1) for (let z = 0; z < 2; z += 1) {
+    const corner = box.min.clone().add(new THREE.Vector3(x, y, z).multiply(half)), part = new Octree(new THREE.Box3(corner, corner.clone().add(half)));
+    Object.assign(part, { trianglesPerLeaf, maxLevel });
+    parts.push(part);
   }
+  for (let triangle = triangles.pop(), count = 1; triangle; triangle = triangles.pop(), count += 1) {
+    for (const part of parts) if (part.box!.intersectsTriangle(triangle)) part.triangles.push(triangle);
+    if (count % SLICE === 0) yield;
+  }
+  for (const part of parts) {
+    const { length } = part.triangles;
+    if (length > trianglesPerLeaf && level < maxLevel) { yield* splitSlowly(part, level + 1); yield; }
+    if (length) tree.subTrees.push(part);
+  }
+}
+
+/** Khối tĩnh của một vùng: ba cây tam giác cho thứ chặn người, thứ leo được, thứ che camera. Gỡ vùng thì bỏ cả lớp. */
+export class CollisionLayer implements Solids {
+  readonly solid = new Octree();
+  readonly climb = new Octree();
+  readonly sight = new Octree();
+
+  constructor() { for (const tree of this.trees) tree.maxLevel = 9; }
+  private get trees() { return [this.solid, this.climb, this.sight]; }
 
   add(geometry: THREE.BufferGeometry, { climbable = false, camera = true }: SolidOptions = {}) {
     for (const triangle of trianglesOf(geometry)) {
@@ -83,9 +102,61 @@ export class CollisionWorld {
     this.add(geometry.applyMatrix4(matrix.compose(push.set(size.x, size.y + size.height / 2, size.z), turn, one)), options);
   }
 
-  build() {
-    for (const tree of [this.solid, this.climb, this.sight]) if (tree.triangles.length) tree.build();
+  *build(): Slices<void> {
+    for (const tree of this.trees) {
+      if (!tree.triangles.length) continue;
+      tree.calcBox();
+      yield* splitSlowly(tree, 0);
+      yield;
+    }
   }
+
+  /** Mặt gần nhất trên tia, null nếu không trúng. */
+  hit(kind: Kind, origin: THREE.Vector3, direction: THREE.Vector3): RayHit | null {
+    const tree = this[kind];
+    ray.origin.copy(origin);
+    ray.direction.copy(direction);
+    return tree.subTrees.length && ray.intersectsBox(tree.box!) ? (tree.rayIntersect(ray) as RayHit | false | undefined) || null : null;
+  }
+}
+
+/**
+ * Thế giới rắn: các khối kín, có bề dày, mặt trước quay ra ngoài.
+ * Mỗi vùng đang tải góp một lớp; khối bật tắt được nằm riêng, vì chúng thuộc về luật chơi chứ không thuộc vùng nào.
+ */
+export class CollisionWorld implements Solids {
+  private readonly base = new CollisionLayer();
+  private readonly layers: CollisionLayer[] = [this.base];
+  private readonly toggles: ToggleShape[] = [];
+
+  constructor(private readonly walkableNormalY: number) {}
+
+  attach(layer: CollisionLayer) { this.layers.push(layer); }
+  detach(layer: CollisionLayer) { const at = this.layers.indexOf(layer); if (at > 0) this.layers.splice(at, 1); }
+
+  /** Thêm khối bật tắt được, gọi được bất cứ lúc nào. Mặt trước vẫn phải quay ra ngoài như mọi khối khác. */
+  addToggle(geometry: THREE.BufferGeometry, { camera = true, on = false }: { camera?: boolean; on?: boolean } = {}): Toggle {
+    const local = trianglesOf(geometry), toggle: ToggleShape = {
+      on, camera, triangles: local.map(each => each.clone()), box: new THREE.Box3(),
+      place(frame) {
+        toggle.box.makeEmpty();
+        toggle.triangles.forEach(({ a, b, c }, i) => {
+          a.copy(local[i].a).applyMatrix4(frame);
+          b.copy(local[i].b).applyMatrix4(frame);
+          c.copy(local[i].c).applyMatrix4(frame);
+          toggle.box.expandByPoint(a).expandByPoint(b).expandByPoint(c);
+        });
+      },
+    };
+    toggle.place(new THREE.Matrix4());
+    this.toggles.push(toggle);
+    return toggle;
+  }
+
+  add(geometry: THREE.BufferGeometry, options?: SolidOptions) { this.base.add(geometry, options); }
+  box(size: Parameters<CollisionLayer["box"]>[0], options?: SolidOptions) { this.base.box(size, options); }
+  /** Chỉ cần khi thêm khối thẳng vào thế giới (khu thử bằng khối). Lớp của vùng thì tự dựng xong mới gắn vào. */
+  build() { finish(this.base.build()); }
 
   /**
    * Đẩy viên nang ra khỏi mọi thứ rắn và bỏ phần vận tốc đang đâm vào.
@@ -96,7 +167,7 @@ export class CollisionWorld {
     out.walkable = out.wall = false;
     for (let round = 0; round < 8; round += 1) {
       triangles.length = 0;
-      this.solid.getCapsuleTriangles(capsule, triangles);
+      for (const { solid } of this.layers) solid.getCapsuleTriangles(capsule, triangles);
       for (const toggle of this.toggles) if (toggle.on && capsule.intersectsBox(toggle.box)) triangles.push(...toggle.triangles);
       let depth = 1e-4;
       let found = false;
@@ -128,12 +199,17 @@ export class CollisionWorld {
     return out;
   }
 
-  private cast(tree: Octree, origin: THREE.Vector3, direction: THREE.Vector3, reach: number, normal?: THREE.Vector3): number {
-    ray.origin.copy(origin);
-    ray.direction.copy(direction);
-    let hit = tree.rayIntersect(ray) as RayHit | false | undefined;
-    if (tree !== this.climb) for (const toggle of this.toggles) {
-      if (!toggle.on || (tree === this.sight && !toggle.camera) || !ray.intersectsBox(toggle.box)) continue;
+  private cast(kind: Kind, origin: THREE.Vector3, direction: THREE.Vector3, reach: number, normal?: THREE.Vector3): number {
+    let hit: RayHit | null = null;
+    for (const layer of this.layers) {
+      const found = layer.hit(kind, origin, direction);
+      if (found && (!hit || found.distance < hit.distance)) hit = found;
+    }
+    if (kind !== "climb") for (const toggle of this.toggles) {
+      if (!toggle.on || (kind === "sight" && !toggle.camera)) continue;
+      ray.origin.copy(origin);
+      ray.direction.copy(direction);
+      if (!ray.intersectsBox(toggle.box)) continue;
       for (const triangle of toggle.triangles) {
         const at = ray.intersectTriangle(triangle.a, triangle.b, triangle.c, true, edgeB), distance = at ? at.distanceTo(origin) : Infinity;
         if (at && (!hit || distance < hit.distance)) hit = { distance, triangle, position: at };
@@ -150,12 +226,12 @@ export class CollisionWorld {
 
   /** Các hàm dò trả về khoảng cách, hoặc -1 nếu không trúng gì. direction phải dài 1. */
   solidRay(origin: THREE.Vector3, direction: THREE.Vector3, reach: number, normal?: THREE.Vector3) {
-    return this.cast(this.solid, origin, direction, reach, normal);
+    return this.cast("solid", origin, direction, reach, normal);
   }
   climbRay(origin: THREE.Vector3, direction: THREE.Vector3, reach: number, normal?: THREE.Vector3) {
-    return this.cast(this.climb, origin, direction, reach, normal);
+    return this.cast("climb", origin, direction, reach, normal);
   }
   sightRay(origin: THREE.Vector3, direction: THREE.Vector3, reach: number) {
-    return this.cast(this.sight, origin, direction, reach);
+    return this.cast("sight", origin, direction, reach);
   }
 }

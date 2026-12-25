@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { smooth } from "../core/random";
 import { FOE_RULES } from "../data/enemies";
+import { release } from "../world/regions/release";
 import type { Camp } from "./Camp";
 import type { Enemy } from "./Enemy";
 import { createFoes, type FoeBones } from "./FoeModel";
@@ -46,6 +47,8 @@ export class CampView {
       look.set(foe.flash, Math.max(0, now.glow), foe.marks.has("mist") || foe.slow > 0 ? 1 : 0, foe.marks.has("ember") || foe.burn.left > 0 ? 0.55 + Math.sin(t * 14) * 0.3 : 0);
     });
   }
+
+  dispose() { release(this.group); }
 
   private pose(foe: Enemy, { body, head, armL, armR, tail }: FoeBones, now: Pose, t: number) {
     body.rotation.set(now.lean, now.twist, now.tilt, "YXZ");

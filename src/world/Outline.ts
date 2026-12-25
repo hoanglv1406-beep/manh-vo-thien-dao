@@ -1,11 +1,13 @@
 import * as THREE from "three";
 import { OUTLINE } from "../data/look";
 import { settings } from "../settings/settings";
-import { fadeable, patch, viewInfo } from "./toon";
+import { fadeable, patch, shared, viewInfo } from "./toon";
 
 /** Tắt viền trong Cài đặt thì không gửi lớp viền lên GPU nữa. */
 export function hideWithoutOutline<T extends THREE.Material>(material: T): T {
-  settings.watch(({ graphics }) => { material.visible = graphics.outline > 0; });
+  const stop = settings.watch(({ graphics }) => { material.visible = graphics.outline > 0; });
+  // Gỡ vùng thì thôi nghe, nếu không vật liệu đã bỏ vẫn bị giữ lại mãi.
+  material.addEventListener("dispose", stop);
   return material;
 }
 
@@ -62,4 +64,4 @@ export function outlineMaterial({ each = false } = {}) {
   }), { each, line: true });
 }
 
-export const buildingOutline = outlineMaterial();
+export const buildingOutline = shared(outlineMaterial());

@@ -206,8 +206,9 @@ export class CombatVfx implements VfxKit {
     }
   }
 
-  ring(at: THREE.Vector3, radius: number, life: number, color: string) { this.stamp(at, radius, { kind: DECAL.ring, life, color }); }
-  stamp(at: THREE.Vector3, radius: number, stamp: Stamp) { this.stamps.push({ ...stamp, at: at.clone(), radius, born: vfxTime.value + (stamp.delay ?? 0) }); }
+  // Hàm mũi tên: các hiệu ứng trong reactionVfx lấy riêng ring, stamp ra dùng nên phải giữ được this.
+  readonly ring = (at: THREE.Vector3, radius: number, life: number, color: string) => { this.stamp(at, radius, { kind: DECAL.ring, life, color }); };
+  readonly stamp = (at: THREE.Vector3, radius: number, stamp: Stamp) => { this.stamps.push({ ...stamp, at: at.clone(), radius, born: vfxTime.value + (stamp.delay ?? 0) }); };
 
   /** Dấu hiệu kéo dài trên địch: vết nứt dưới chân khi đang yếu, lửa viền mực khi lửa còn lan được. */
   private afflicted(at: THREE.Vector3, { weak, burn, spec: { radius, height } }: Target, ticks: number) {

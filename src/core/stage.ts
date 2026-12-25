@@ -21,6 +21,8 @@ export interface Stage {
   start(): void;
   setPaused(value: boolean): void;
   readonly paused: boolean;
+  /** Tốc độ thời gian, 1 là bình thường. */
+  rate: number;
 }
 
 export function createStage(parent: HTMLElement): Stage {
@@ -108,7 +110,7 @@ export function createStage(parent: HTMLElement): Stage {
 
   function tick(now: number) {
     // Thẻ trình duyệt bị ẩn rồi mở lại không được làm game chạy bù cả phút.
-    const dt = Math.min((now - last) / 1000, 0.1);
+    const real = Math.min((now - last) / 1000, 0.1), dt = real * stage.rate;
     last = now;
     if (dt <= 0) return;
     if (!paused) {
@@ -123,7 +125,7 @@ export function createStage(parent: HTMLElement): Stage {
     renderer.render(scene, camera);
 
     // Quá nửa số khung chậm hơn 60 FPS thì mới giảm.
-    slow = dt > 0.0185 ? slow + 1 : Math.max(0, slow - 1);
+    slow = real > 0.0185 ? slow + 1 : Math.max(0, slow - 1);
     const chosen = finest * resolution;
     if (slow > 90 && chosen * relief > 0.8) {
       relief = Math.max(0.8 / chosen, relief * 0.9);
@@ -132,12 +134,13 @@ export function createStage(parent: HTMLElement): Stage {
     }
   }
 
-  return {
-    scene, camera, renderer, canvas, focus,
+  const stage: Stage = {
+    scene, camera, renderer, canvas, focus, rate: 1,
     onStep: step => { steps.push(step); },
     onFrame: frame => { frames.push(frame); },
     start() { last = performance.now(); renderer.setAnimationLoop(tick); },
     setPaused(value) { paused = value; },
     get paused() { return paused; },
   };
+  return stage;
 }

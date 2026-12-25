@@ -72,11 +72,13 @@ export function createSky() {
   }
   const islets = new THREE.Mesh(mergeGeometries(far), paintedMaterial);
   islets.name = "đảo xa";
-  settings.watch(({ graphics }) => {
-    // Lam đi xa tâm bản đồ được chừng 80 m, nên cộng thêm để không đảo nào biến mất khi còn thấy được.
-    const seen = ends.filter(({ away }) => away < LOOK.fogFar * graphics.view + 80);
+  // Đảo xếp theo khoảng cách tới tâm bản đồ, nên cộng thêm chừng nào người chơi ra xa tâm chừng ấy.
+  let roam = 80;
+  const range = () => {
+    const seen = ends.filter(({ away }) => away < LOOK.fogFar * settings.value.graphics.view + roam);
     islets.geometry.setDrawRange(0, seen.at(-1)?.vertices ?? 0);
-  });
+  };
+  settings.watch(range);
   group.add(islets);
 
   const frustum = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere();
@@ -85,6 +87,10 @@ export function createSky() {
     /** Gọi sau khi camera đã ở vị trí mới. */
     update(time: number, camera: THREE.PerspectiveCamera) {
       dome.position.copy(camera.position);
+      // Sang vùng khác thì mây dời theo từng bước dài, lúc đó đám cũ đã chìm trong sương.
+      const { x, z } = camera.position, out = Math.max(80, Math.ceil(Math.hypot(x, z) / 40) * 40);
+      if (out !== roam) { roam = out; range(); }
+      if (Math.hypot(x - clouds.position.x, z - clouds.position.z) > 240) clouds.position.set(Math.round(x / 80) * 80, 0, Math.round(z / 80) * 80);
       clouds.rotation.y = time * CLOUDS.spin;
       clouds.updateMatrixWorld();
       // Mây chiếm nhiều tam giác mà phần lớn ở sau lưng: chỉ gửi những đám trong khung nhìn.

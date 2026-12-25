@@ -3,7 +3,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { seeded } from "../core/random";
 import { COLORS, KITE_ISLAND, VEGETATION as PLAN, VILLAGE_ISLAND, type IslandSpec } from "../data/world";
 import { paint } from "./Batch";
-import type { CollisionWorld } from "./Collision";
+import type { Slices } from "../core/slices";
+import type { Solids } from "./Collision";
 import { groundHeight, insideRim } from "./Island";
 import { addHull, outlineMaterial } from "./Outline";
 import { placeAll, type Place } from "./Place";
@@ -27,11 +28,12 @@ function lowestAround(spec: IslandSpec, x: number, z: number, radius: number) {
 }
 
 /** Chọn chỗ trồng cây và dựng khối va chạm cho thân. Chưa cần model nên test dùng được. */
-export function planTrees(open: OpenGround, world: CollisionWorld): TreePlan {
+export function* planTrees(open: OpenGround, world: Solids): Slices<TreePlan> {
   const random = seeded(PLAN.seed), taken: { x: number; z: number; gap: number }[] = [];
-  const plant = ({ count, gap, trunk, foot, sink }: TreeKind, margin: number, tall: number, allowed: (spec: IslandSpec, x: number, z: number) => boolean) => {
+  const plant = function* ({ count, gap, trunk, foot, sink }: TreeKind, margin: number, tall: number, allowed: (spec: IslandSpec, x: number, z: number) => boolean): Slices<Place[]> {
     const places: Place[] = [];
     for (let tries = 0; places.length < count && tries < count * 200; tries += 1) {
+      if (tries % 300 === 299) yield;
       const spec = random() < 0.14 ? KITE_ISLAND : VILLAGE_ISLAND;
       const angle = random() * Math.PI * 2, far = Math.sqrt(random()) * spec.radius;
       const x = spec.x + Math.cos(angle) * far, z = spec.z + Math.sin(angle) * far;
@@ -45,9 +47,9 @@ export function planTrees(open: OpenGround, world: CollisionWorld): TreePlan {
   };
   const nearRim = (limit: number) => (spec: IslandSpec, x: number, z: number) => insideRim(spec, x, z) < limit;
   return {
-    bamboo: plant(PLAN.bamboo, 1.6, 4, nearRim(13)),
-    oaks: plant(PLAN.oaks, 2.6, 4, () => true),
-    palms: plant(PLAN.palms, 2, 5, nearRim(9)),
+    bamboo: yield* plant(PLAN.bamboo, 1.6, 4, nearRim(13)),
+    oaks: yield* plant(PLAN.oaks, 2.6, 4, () => true),
+    palms: yield* plant(PLAN.palms, 2, 5, nearRim(9)),
   };
 }
 

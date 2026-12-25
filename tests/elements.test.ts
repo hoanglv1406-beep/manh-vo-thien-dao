@@ -91,14 +91,14 @@ test("không quá hai dấu: dấu thứ ba đẩy dấu cũ nhất ra; đánh l
 
 const spec = (id: string) => REACTIONS.find(each => each.id === id)!;
 
-test("Rạn Vỡ: địch nhận thêm 35% sát thương trong 8 giây rồi thôi", () => {
+test("Rạn Vỡ: địch nhận thêm 25% sát thương trong 8 giây rồi thôi", () => {
   const { combat, play } = arena([camp(["scarecrow", 0, 12], ["scarecrow", 1.5, 11])]), [foe, other] = combat.foes;
   const lose = () => { const before = foe.hp = 9000; for (let i = 0; i < 40; i += 1) combat["wound"](foe, 100, "sound", 0, 0, { quiet: true }); return (before - foe.hp) / 40; };
   const plain = lose();
   combat["react"](spec("shatter"), foe);
   expect(other.weak.left).toBeGreaterThan(7);
-  expect(lose() / plain).toBeGreaterThan(1.3);
-  expect(lose() / plain).toBeLessThan(1.4);
+  expect(lose() / plain).toBeGreaterThan(1.2);
+  expect(lose() / plain).toBeLessThan(1.3);
   play(9, () => { for (const each of combat.foes) each.hp = 900; combat.party.active.hp = 900; });
   expect(lose() / plain).toBeLessThan(1.05);
 });

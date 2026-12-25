@@ -126,9 +126,9 @@ export const HEROES: readonly HeroSpec[] = [
       { windup: 0.16, active: 0.1, recover: 0.34, chain: 0.38, shape: { kind: "line", reach: 3.6, width: 1.5 }, hits: 1, damage: 72, lunge: 0.7, push: 3.4, energy: 4, freeze: 0.06, shake: 0.28 },
       { windup: 0.3, active: 0.1, recover: 0.5, chain: 0.66, shape: { kind: "circle", reach: 2.5, ahead: 1.8 }, hits: 1, damage: 112, lunge: 0.4, push: 4, stagger: true, mark: true, energy: 7, freeze: 0.085, shake: 0.46 },
     ],
-    heavy: { windup: 0.4, active: 0.1, recover: 0.48, chain: 0.76, shape: { kind: "circle", reach: 3, ahead: 2.1 }, hits: 1, damage: 176, lunge: 0.8, push: 5, stagger: true, mark: true, energy: 9, freeze: 0.095, shake: 0.55 },
-    skill: { name: "Màn Sương", cooldown: 10, windup: 0.3, active: 0.1, recover: 0.4, chain: 0.6, shape: { kind: "circle", reach: 0, ahead: 0 }, hits: 1, damage: 0, lunge: 0, push: 0, energy: 14, freeze: 0, shake: 0, heal: 0.08, zone: { look: "mist", element: "mist", radius: 4, time: 5, every: 1, damage: 34, slow: 0.45, heal: 0.03 }, zoneAhead: 4 },
-    ultimate: { name: "Mưa Sương", windup: 0.5, active: 0.1, recover: 0.5, chain: 0.95, shape: { kind: "circle", reach: 6, ahead: 0 }, hits: 1, damage: 140, lunge: 0, push: 2, stagger: true, mark: true, energy: 0, freeze: 0.06, shake: 0.4, heal: 0.4, zone: { look: "mist", element: "mist", radius: 6, time: 6, every: 1, damage: 40, slow: 0.45, heal: 0.05 }, zoneAhead: 0 },
+    heavy: { windup: 0.4, active: 0.1, recover: 0.48, chain: 0.76, shape: { kind: "circle", reach: 3, ahead: 2.1 }, hits: 1, damage: 135, lunge: 0.8, push: 5, stagger: true, mark: true, energy: 9, freeze: 0.095, shake: 0.55 },
+    skill: { name: "Màn Sương", cooldown: 10, windup: 0.3, active: 0.1, recover: 0.4, chain: 0.6, shape: { kind: "circle", reach: 0, ahead: 0 }, hits: 1, damage: 0, lunge: 0, push: 0, energy: 14, freeze: 0, shake: 0, heal: 0.08, zone: { look: "mist", element: "mist", radius: 4, time: 5, every: 1, damage: 28, slow: 0.45, heal: 0.03 }, zoneAhead: 4 },
+    ultimate: { name: "Mưa Sương", windup: 0.5, active: 0.1, recover: 0.5, chain: 0.95, shape: { kind: "circle", reach: 6, ahead: 0 }, hits: 1, damage: 110, lunge: 0, push: 2, stagger: true, mark: true, energy: 0, freeze: 0.06, shake: 0.4, heal: 0.4, zone: { look: "mist", element: "mist", radius: 6, time: 6, every: 1, damage: 32, slow: 0.45, heal: 0.05 }, zoneAhead: 0 },
   },
   {
     id: "thach", name: "Thạch", element: "clay", hp: 1150,
@@ -166,6 +166,6 @@ export const HEROES: readonly HeroSpec[] = [
     ],
     heavy: { windup: 0.2, active: 0.18, recover: 0.36, chain: 0.52, shape: { kind: "line", reach: 3.6, width: 1.8 }, hits: 3, damage: 58, lunge: 3.8, push: 2.4, stagger: true, mark: true, energy: 4, freeze: 0.05, shake: 0.32 },
     skill: { name: "Nét Mực", cooldown: 7, windup: 0.12, active: 0.08, recover: 0.3, chain: 0.34, shape: { kind: "circle", reach: 2.1, ahead: 0.8 }, hits: 1, damage: 135, lunge: 0, push: 1.4, stagger: true, mark: true, energy: 14, freeze: 0.07, shake: 0.4, blink: 8, zone: { look: "ink", element: "ink", radius: 2.6, time: 2, every: 0.5, damage: 20, slow: 0.3, heal: 0, blind: 3 } },
-    ultimate: { name: "Đêm Loang", windup: 0.35, active: 1.5, recover: 0.35, chain: 2, shape: { kind: "circle", reach: 6, ahead: 0 }, hits: 8, damage: 96, lunge: 0, push: 0.6, stagger: true, mark: true, energy: 0, freeze: 0.035, shake: 0.36, flurry: true, zone: { look: "ink", element: "ink", radius: 6, time: 2.4, every: 0.6, damage: 16, slow: 0.5, heal: 0 } },
+    ultimate: { name: "Đêm Loang", windup: 0.35, active: 1.5, recover: 0.35, chain: 2, shape: { kind: "circle", reach: 6, ahead: 0 }, hits: 8, damage: 112, lunge: 0, push: 0.6, stagger: true, mark: true, energy: 0, freeze: 0.035, shake: 0.36, flurry: true, zone: { look: "ink", element: "ink", radius: 6, time: 2.4, every: 0.6, damage: 40, slow: 0.5, heal: 0 } },
   },
 ];

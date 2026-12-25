@@ -77,7 +77,7 @@ export const TREES: Record<HeroId, Record<NodeId, SkillNode>> = {
     "don-1": { name: "Dây Cung Dẻo", text: "Kéo căng cung chỉ mất 0,55 giây.", change: ({ aim }) => { if (aim) aim.draw = 0.55; } },
     "don-2": { name: "Tên Xuyên", text: "Phát ngắm bắn xuyên qua mọi địch trên đường.", change: ({ heavy }) => { if (heavy.arrow) heavy.arrow.pierce = true; } },
     "ky-1": { name: "Rọi Rộng", text: "Tên Rọi nổ rộng hơn 1,2 mét.", change: ({ skill }) => { if (skill.arrow) skill.arrow.burst = 4.2; } },
-    "ky-2": { name: "Rọi Kỹ", text: "Điểm yếu lộ ra thêm 4 giây và rõ hơn: 40% thay vì 30%.", change: ({ skill }) => { skill.weaken = { more: 0.4, time: 12 }; } },
+    "ky-2": { name: "Rọi Kỹ", text: "Điểm yếu lộ ra thêm 4 giây và rõ hơn: 35% thay vì 30%.", change: ({ skill }) => { skill.weaken = { more: 0.35, time: 12 }; } },
     "chieu-1": { name: "Mưa Lâu", text: "Mưa Sao Đèn rơi thêm 1,2 giây.", change: ({ ultimate }) => { if (ultimate.zone) ultimate.zone.time += 1.2; } },
     "chieu-2": { name: "Trời Sao", text: "Mưa Sao Đèn phủ rộng hơn 1,5 mét.", change: ({ ultimate }) => { if (ultimate.zone) ultimate.zone.radius += 1.5; } },
   },

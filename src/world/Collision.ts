@@ -56,19 +56,51 @@ type Kind = "solid" | "climb" | "sight";
 
 /** Cây nhiều tam giác hơn chừng này thì chia từng lát. */
 const SLICE = 700;
+/** Nới khung bao tam giác chừng này mét, để sai số không loại nhầm tam giác chạm mép ô. */
+const SLACK = 1e-6;
 
-/** Như Octree.split của Three.js, cùng thứ tự, nhưng dừng lại giữa chừng được. */
-function* splitSlowly(tree: Octree, level: number): Slices<void> {
-  const { box, triangles, trianglesPerLeaf, maxLevel } = tree as Octree & { box: THREE.Box3 };
-  if (triangles.length <= SLICE) { tree.split(level); return; }
+/** Tám ô con của một ô, cùng thứ tự với Octree.split của Three.js. */
+function partsOf(tree: Octree): Octree[] {
+  const { box, trianglesPerLeaf, maxLevel } = tree as Octree & { box: THREE.Box3 };
   const half = new THREE.Vector3().subVectors(box.max, box.min).multiplyScalar(0.5), parts: Octree[] = [];
   for (let x = 0; x < 2; x += 1) for (let y = 0; y < 2; y += 1) for (let z = 0; z < 2; z += 1) {
     const corner = box.min.clone().add(new THREE.Vector3(x, y, z).multiply(half)), part = new Octree(new THREE.Box3(corner, corner.clone().add(half)));
     Object.assign(part, { trianglesPerLeaf, maxLevel });
     parts.push(part);
   }
+  return parts;
+}
+
+/** Bỏ tam giác vào mọi ô con nó chạm. Đa số nằm hẳn về một phía của ô, loại bằng vài phép so rồi mới tới phép thử đầy đủ. */
+function share(triangle: THREE.Triangle, parts: Octree[]) {
+  const { a, b, c } = triangle;
+  const lowX = Math.min(a.x, b.x, c.x) - SLACK, lowY = Math.min(a.y, b.y, c.y) - SLACK, lowZ = Math.min(a.z, b.z, c.z) - SLACK;
+  const topX = Math.max(a.x, b.x, c.x) + SLACK, topY = Math.max(a.y, b.y, c.y) + SLACK, topZ = Math.max(a.z, b.z, c.z) + SLACK;
+  for (const part of parts) {
+    const { min, max } = part.box!;
+    if (topX < min.x || lowX > max.x || topY < min.y || lowY > max.y || topZ < min.z || lowZ > max.z) continue;
+    if (part.box!.intersectsTriangle(triangle)) part.triangles.push(triangle);
+  }
+}
+
+/** Ra đúng cây mà Octree.split của Three.js dựng, chỉ nhanh hơn. */
+function split(tree: Octree, level: number) {
+  const { triangles, trianglesPerLeaf, maxLevel } = tree, parts = partsOf(tree);
+  for (let triangle = triangles.pop(); triangle; triangle = triangles.pop()) share(triangle, parts);
+  for (const part of parts) {
+    const { length } = part.triangles;
+    if (length > trianglesPerLeaf && level < maxLevel) split(part, level + 1);
+    if (length) tree.subTrees.push(part);
+  }
+}
+
+/** Như split, nhưng dừng lại giữa chừng được. */
+function* splitSlowly(tree: Octree, level: number): Slices<void> {
+  const { triangles, trianglesPerLeaf, maxLevel } = tree;
+  if (triangles.length <= SLICE) { split(tree, level); return; }
+  const parts = partsOf(tree);
   for (let triangle = triangles.pop(), count = 1; triangle; triangle = triangles.pop(), count += 1) {
-    for (const part of parts) if (part.box!.intersectsTriangle(triangle)) part.triangles.push(triangle);
+    share(triangle, parts);
     if (count % SLICE === 0) yield;
   }
   for (const part of parts) {

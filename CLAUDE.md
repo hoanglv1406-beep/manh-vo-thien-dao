@@ -9,7 +9,7 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 | --- | --- |
 | `npm run dev` | Chạy bản phát triển |
 | `npm run dev` rồi mở `/?phong-thu` | Phòng thử nghiệm: gọi địch, hình nộm, đặt dấu, gây phản ứng, chỉnh cấp, đo sát thương. Chỉ có ở bản dev, không ghi bản lưu |
-| `npm test` | 218 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu, sáu nhân vật, phản ứng, lên cấp, lưu game, khám phá, nhiệm vụ, trùm, tải vùng (Vitest, không cần trình duyệt, 10–30 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
+| `npm test` | 219 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu, sáu nhân vật, phản ứng, lên cấp, lưu game, khám phá, nhiệm vụ, trùm, tải vùng (Vitest, không cần trình duyệt, 10–30 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
 | `npm run typecheck` | Kiểm kiểu |
 | `npm run build`, `npm run preview` | Đóng gói vào `dist/` và chạy thử bản đóng gói |
 
@@ -168,6 +168,10 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Laptop nóng thì CPU tụt còn khoảng 40% xung, FPS cả hai bản giảm 30–40%. Trước khi đo, xem `Get-Counter '\Processor Information(_Total)\% Processor Performance'`, và chỉ so các lượt đo sát nhau.
 - Khung hình tự hạ độ phân giải khi máy chậm (`relief` trong `stage.ts`): lúc đo phải ghi cả bề ngang canvas, khác 1920 thì bỏ lượt đo.
 
+- Test hết giờ chờ thường là do máy bận chứ không phải test sai: đóng trang game đang chạy rồi thử lại. Khoảng mười file test dựng cả làng, nên `maxWorkers` để 50%: tổng thời gian như cũ mà từng test nhanh hơn khoảng 40%.
+- Hàm chạy cho từng điểm ảnh, từng tam giác lúc dựng làng (`dirtDistance`, `share` trong Collision.ts) không dùng `Math.hypot`: chậm hơn khai căn thường nhiều lần. Sửa chúng thì so lại hình và cây va chạm trước, sau: phải giống hệt.
+- Các trận của người chơi máy dùng chung một bản đồ: hết trận phải dọn khối bật tắt (tường gốm), nếu không nó chắn mọi trận sau.
+
 ## Tiến độ
 
 | Bước | Trạng thái |
@@ -176,7 +180,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 | Menu Cài đặt (ngoài lộ trình) | Xong (2026-12-24): Điều khiển, Hình ảnh, Âm thanh; tự lưu; đã thử từng mục, tải lại trang, khung điện thoại đứng và ngang |
 | 2. Chiến đấu, Nhiên và Mộc, đổi nhân vật, Nổ Hơi, 2 loại địch | Xong (2026-12-25): test đạt, đã thử hết tiêu chí trong Chrome bằng phím, chuột và cảm ứng giả lập, cả bản đóng gói. Chờ người dùng thử lực đòn, độ khó, độ dễ đọc của báo hiệu |
 | 3. Trùm, rương, câu đố, lưu game | Xong cả 4 phần (2026-12-25): 3.1 lưu game, 3.2 rương và ba câu đố, 3.3 dân làng, nhiệm vụ, đảo đền, 3.4 trùm. Test đạt, đã chơi trọn chuỗi bằng phím giả lập trên bản đóng gói, tải lại ở từng mốc lưu; đã chơi trọn một mạch từ Chơi mới trong Chrome thật (đi bộ hết đường, tải lại 4 lần, thua rồi đánh lại, hạ trùm); đã đi lại bước 1, 2, Cài đặt, khung điện thoại. Chờ người dùng thử độ khó trùm, độ dễ hiểu của gợi ý, điện thoại thật |
-| 4A. Thạch, Vy, Dạ, Đội hình, đủ phản ứng, lên cấp, tải vùng, phòng thử nghiệm | Xong (2026-12-25): 218 test đạt; đã chơi trọn một mạch từ Chơi mới trong Chrome thật (8 rương, 3 câu đố, 2 trại, cổng, hạ trùm bằng đội Dạ, Vy, Thạch trong 107 giây), tải lại trang ở 6 mốc, kể cả lúc bảng Nâng cấp đang mở; cả bản đóng gói; bản lưu bước 3 mở được. Chờ người dùng thử lực đòn của ba người mới, ngắm bằng Vy, điện thoại thật |
+| 4A. Thạch, Vy, Dạ, Đội hình, đủ phản ứng, lên cấp, tải vùng, phòng thử nghiệm | Xong (2026-12-25): 219 test đạt; đã chơi trọn một mạch từ Chơi mới trong Chrome thật (8 rương, 3 câu đố, 2 trại, cổng, hạ trùm bằng đội Dạ, Vy, Thạch trong 107 giây), tải lại trang ở 6 mốc, kể cả lúc bảng Nâng cấp đang mở; cả bản đóng gói; bản lưu bước 3 mở được. Chờ người dùng thử lực đòn của ba người mới, ngắm bằng Vy, điện thoại thật |
 | 4B. Vùng còn lại, địch mới, cốt truyện ba người mới, bơi, bản đồ | Chưa làm |
 | 5. Âm thanh, hiệu ứng, cân bằng, tối ưu | Chưa làm |
 
@@ -216,5 +220,34 @@ Còn nợ từ bước 4A:
 - Hai góc ở bước 3 thật ra đã quá trần tam giác (đỉnh vách 461.069, trạm làng 451.656). Giờ dưới 450.000 ở cả 88 góc đã quét, nhờ cỏ thưa sớm hơn 1 m và chỉ gửi đảo xa trong khung nhìn.
 - Mở trang lần đầu trong Chrome mất khoảng 10 giây, bằng bản bước 3; phần lớn là dựng làng bằng CPU. Để bước 5.
 - Khóa chuột chưa thử được trong Chrome do công cụ điều khiển; cần thử bằng tay.
-- Người chơi máy đánh trùm (4 trận mỗi đội): đội cũ cấp 1 98–107 giây, đội Thạch, Vy, Dạ 94–106, cấp 7 khoảng 80. Đội không có phản ứng và không ai hồi máu (Vy, Lam, Nhiên) thua 3 trên 4: giữ nguyên luật, màn Đội hình ghi rõ đội có phản ứng nào.
+- Sát thương mỗi giây, đo trong phòng thử bằng máy bấm phím, hình nộm ghim tại chỗ, lấy kiểu đánh tốt nhất, có Q và R. Ba số là 1 con / cụm 3 con / hàng 5 con. Mức vai trò (đơn / nhóm) tự đặt theo game.md; lệch là so với trung vị sáu người sau khi chia cho mức đó, nhóm gộp cụm 3 và hàng 5:
+
+  | Người | Mức vai trò | Cấp 1, vũ khí gốc | Cấp 20, vũ khí bậc 5, đủ cây | Lệch đơn, cấp 1 / 20 | Lệch nhóm, cấp 1 / 20 |
+  | --- | --- | --- | --- | --- | --- |
+  | Lam | 1,00 / 1,00 | 251 / 752 / 560 | 710 / 2130 / 1739 | −12% / −6% | −1% / −3% |
+  | Nhiên | 0,90 / 1,25 | 257 / 771 / 796 | 768 / 2300 / 2788 | 0 / +13% | −4% / +2% |
+  | Mộc | 0,65 / 0,70 | 185 / 547 / 528 | 500 / 1497 / 1611 | 0 / +2% | +17% / +11% |
+  | Thạch | 0,75 / 0,85 | 213 / 634 / 682 | 552 / 1659 / 1774 | 0 / −2% | +18% / +1% |
+  | Vy | 0,85 / 0,90 | 272 / 462 / 606 | 819 / 1473 / 2127 | +13% / **+28%** | −10% / −1% |
+  | Dạ | 1,05 / 0,80 | 294 / 680 / 408 | 761 / 1790 / 1005 | −1% / −4% | +1% / −16% |
+
+  Vy còn lệch khi đủ cây kỹ năng: kéo cung 0,6 thay cho 0,55 giây thì còn +23%. Chờ người dùng quyết định, chưa sửa.
+- Người chơi máy đánh trùm, 24 trận mỗi đội (`BOT=1 SEEDS=24`), cấp 1 trừ khi ghi khác. Thời gian chỉ tính trận thắng:
+
+  | Đội | Thắng | Trung bình | Ngắn nhất – dài nhất |
+  | --- | --- | --- | --- |
+  | Dạ, Nhiên, Mộc | 24/24 | 88 giây | 83–96 |
+  | Vy, Dạ, Nhiên | 19/24 | 93 | 90–98 |
+  | Dạ, Nhiên, Thạch | 24/24 | 104 | 97–116 |
+  | Dạ, Lam, Nhiên | 19/24 | 106 | 102–113 |
+  | Thạch, Vy, Dạ | 24/24 | 94 | 90–108 |
+  | Lam, Nhiên, Mộc (phối Nổ Hơi) | 24/24 | 105 | 101–107 |
+  | Lam, Nhiên, Mộc (ai hồi chiêu xong thì ra), ba thứ tự | 72/72 | 96–109 | 93–116 |
+  | Thạch, Lam, Nhiên | 23/24 | 113 | 106–130 |
+  | Lam, Thạch, Mộc | 24/24 | 124 | 116–132 |
+  | Vy, Lam, Nhiên | 0/24 | | |
+  | Lam, Nhiên, Mộc cấp 7 | 24/24 | 86 | 83–89 |
+  | Thạch, Vy, Dạ cấp 7 | 24/24 | 70 | 66–81 |
+
+  Nhịp vũng mực của Đêm Loang 40 hay 30 thì thời gian hạ trùm như nhau. Vy, Lam, Nhiên không có phản ứng và không ai hồi máu nên thua hết: giữ nguyên luật, màn Đội hình ghi rõ đội có phản ứng nào.
 - Địch chưa mạnh lên theo cấp của đội. Tính khi có vùng mới.

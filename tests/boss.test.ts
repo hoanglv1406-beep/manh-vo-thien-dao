@@ -387,6 +387,8 @@ function bot(miss: number, seed: number, { team = DEFAULT_TEAM, xp = 0, weapon =
     else input.tap("attack");
   });
   const hp = combat.party.members.reduce((sum, member) => sum + member.hp / member.maxHp, 0) / 3;
+  // Mọi trận dùng chung một bản đồ: tường gốm còn đứng lúc hết trận sẽ chắn đường các trận sau.
+  combat.wall.clear();
   return { won: boss.state === "gone", time, hp, left: boss.hp / BOSS.hp, news, taken, booms };
 }
 
@@ -410,7 +412,7 @@ describe("độ khó", () => {
   const teams: Record<string, Parameters<typeof bot>[2]> = {
     "đội cũ": {}, "đội cũ cấp 7": { xp: 1200, weapon: 1 },
     "Thạch Vy Dạ": { team: ["thach", "vy", "da"] }, "Thạch Vy Dạ cấp 7": { team: ["thach", "vy", "da"], xp: 1200, weapon: 1 },
-    "Lam Thạch Mộc": { team: ["lam", "thach", "moc"] }, "Vy Dạ Nhiên": { team: ["vy", "da", "nhien"] },
+    "Lam Thạch Mộc": { team: ["lam", "thach", "moc"] }, "Vy Dạ Nhiên": { team: ["vy", "da", "nhien"] }, "Dạ Nhiên Mộc": { team: ["da", "nhien", "moc"] }, "Dạ Nhiên Thạch": { team: ["da", "nhien", "thach"] },
     ...Object.fromEntries((["lam", "nhien", "moc", "thach", "vy", "da"] as const).map(id => [`có ${id}`, { team: [id, ...(["lam", "nhien", "moc"] as const).filter(other => other !== id).slice(0, 2)] as HeroId[] }])),
   };
   test.runIf(process.env.BOT).each(Object.entries(teams).filter(([name]) => name.includes(process.env.TEAMS ?? "")))("bảng cân bằng: %s", (name, options) => {

@@ -101,7 +101,7 @@ export interface ReactionSpec {
 /** Một dấu mới khớp với hai dấu cũ cùng lúc thì lấy phản ứng đứng trước trong bảng. */
 export const REACTIONS: readonly ReactionSpec[] = [
   { id: "steam", pair: ["ember", "mist"], name: "Nổ Hơi", element: "mist", radius: 4, damage: 260, push: 9.5, lift: 6.5, stun: 1.3, rest: 1, energy: 18, crack: 1 },
-  { id: "shatter", pair: ["sound", "clay"], name: "Rạn Vỡ", element: "clay", radius: 3, damage: 180, push: 2, lift: 0, stun: 0, rest: 1, energy: 16, crack: 1, weaken: { more: 0.35, time: 8 } },
+  { id: "shatter", pair: ["sound", "clay"], name: "Rạn Vỡ", element: "clay", radius: 3, damage: 150, push: 2, lift: 0, stun: 0, rest: 1, energy: 16, crack: 1, weaken: { more: 0.25, time: 8 } },
   { id: "eclipse", pair: ["light", "ink"], name: "Nhật Thực", element: "ink", radius: 4, damage: 150, push: 0, lift: 0, stun: 2, rest: 2.5, energy: 16, crack: 0, daze: 2 },
   { id: "rainbow", pair: ["mist", "light"], name: "Cầu Vồng", element: "light", radius: 3, damage: 110, push: 1.5, lift: 0, stun: 0, rest: 1.5, energy: 14, crack: 0, heal: { share: 0.1, every: 6 } },
   { id: "wildfire", pair: ["ink", "ember"], name: "Cháy Loang", element: "ember", radius: 1.5, damage: 90, push: 0, lift: 0, stun: 0, rest: 1.5, energy: 14, crack: 0, burn: { damage: 60, time: 5, spread: 3, hops: 2 } },

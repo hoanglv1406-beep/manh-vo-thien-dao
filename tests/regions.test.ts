@@ -112,19 +112,23 @@ describe("tải và gỡ vùng", () => {
 describe("làng là một vùng", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("dựng từng lát ra đúng mặt đất, gỡ rồi dựng lại vẫn thế", () => {
-    const { regions, world } = setup([{ id: "lang", ...VILLAGE_REGION, ground, *raise() { const { group, solids } = yield* raiseVillage(); return { group, solids }; } }]);
-    const spots = [[0, 8], [-12, 4], [14, -6]] as const;
-    let first: (number | null)[] | null = null;
-    for (let i = 0; i < 2; i += 1) {
-      regions.hold({ x: 0, z: 0 });
-      const floors = spots.map(([x, z]) => floorAt(world, x, z));
-      expect(floors.every(floor => floor !== null)).toBe(true);
-      first ??= floors;
-      expect(floors).toEqual(first);
-      regions.update({ x: 600, z: 0 });
-      expect(floorAt(world, 0, 8)).toBeNull();
-    }
+  // Mỗi lượt dựng trọn cả làng mất vài giây, nên hai lượt là hai test nối nhau trên cùng một thế giới.
+  const { regions, world } = setup([{ id: "lang", ...VILLAGE_REGION, ground, *raise() { const { group, solids } = yield* raiseVillage(); return { group, solids }; } }]);
+  const raiseAndLeave = () => {
+    regions.hold({ x: 0, z: 0 });
+    const floors = ([[0, 8], [-12, 4], [14, -6]] as const).map(([x, z]) => floorAt(world, x, z));
+    expect(floors.every(floor => floor !== null)).toBe(true);
+    regions.update({ x: 600, z: 0 });
+    expect(floorAt(world, 0, 8)).toBeNull();
+    return floors;
+  };
+  let first: (number | null)[] = [];
+
+  it("dựng từng lát ra đúng mặt đất, gỡ thì hết đất", () => { first = raiseAndLeave(); }, 30_000);
+
+  it("gỡ rồi dựng lại vẫn đúng mặt đất đó", () => {
+    expect(first).toHaveLength(3);
+    expect(raiseAndLeave()).toEqual(first);
   }, 30_000);
 
   it("nhìn từ xa dưới 6.000 tam giác", () => {

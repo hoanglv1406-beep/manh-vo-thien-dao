@@ -58,12 +58,14 @@ const roadParts = paths.flatMap(path => path.slice(1).map(([bx, bz], i) => {
 const roadLength = roadParts.reduce((sum, part) => sum + part.long, 0);
 
 function dirtDistance(x: number, z: number) {
-  let near = Math.hypot(x - PLAZA.x, z - PLAZA.z) - PLAZA.radius;
+  // Chạy cho từng điểm ảnh của tranh nền, nên so bình phương rồi mới khai căn một lần: Math.hypot chậm hơn nhiều.
+  let least = Infinity;
   for (const { ax, az, dx, dz, long } of roadParts) {
-    const t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (long * long), 0, 1);
-    near = Math.min(near, Math.hypot(x - ax - dx * t, z - az - dz * t) - PATH_WIDTH);
+    const px = x - ax, pz = z - az, along = (px * dx + pz * dz) / (long * long), t = along < 0 ? 0 : along > 1 ? 1 : along;
+    const ox = px - dx * t, oz = pz - dz * t, away = ox * ox + oz * oz;
+    if (away < least) least = away;
   }
-  return near;
+  return Math.min(Math.hypot(x - PLAZA.x, z - PLAZA.z) - PLAZA.radius, Math.sqrt(least) - PATH_WIDTH);
 }
 
 /** Khoảng cách tới mép đường nhìn thấy, đã tính chỗ lồi lõm. */

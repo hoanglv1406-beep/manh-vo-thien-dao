@@ -48,6 +48,8 @@ export const BULL_DUEL = {
   bed: { ...spot(180, 10.4), facing: Math.PI },
   shard: spot(180, 6.4),
   roam: 12,
+  /** Chiêu dịch chuyển dừng trong vòng này, sát chân vòng đá: trâu hay đứng ở mép, ra sau lưng nó là ra ngoài đầm. */
+  fence: 16,
   /** Vòng đá quanh đầm bắt đầu ở 16,7 m: trèo lên đó hay ra lối vào đều là bỏ chạy. */
   leave: 16.8, clear: CHARGE.ahead + CHARGE.reach + 0.8, wait: 1.5, pushed: 2.5,
 };

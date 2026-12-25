@@ -456,12 +456,14 @@ export class Combat {
   /** Dịch chuyển: ra sau lưng địch đang nhắm, không có ai thì lướt thẳng tới trước. */
   private leap(reach: number) {
     const { player } = this, from = player.position.clone(), foe = this.targeting.aim(this.near, from, this.facing, reach), to = from.clone();
-    const away = foe ? Math.hypot(foe.position.x - from.x, foe.position.z - from.z) : 0;
+    const away = foe ? Math.hypot(foe.position.x - from.x, foe.position.z - from.z) : 0, fence = this.fight?.fence;
+    const inside = (at: { x: number; z: number }) => !fence || Math.hypot(at.x - fence.x, at.z - fence.z) <= fence.radius, held = inside(from);
+    const go = (at: { x: number; z: number }, turn: number, far: number) => { to.x = at.x + Math.sin(turn) * far; to.z = at.z + Math.cos(turn) * far; return !held || inside(to); };
     if (foe && away < reach + foe.spec.radius) {
-      const turn = angleTo(from, foe.position), far = away + foe.spec.radius + 1;
-      to.x += Math.sin(turn) * far;
-      to.z += Math.cos(turn) * far;
-    } else { to.x += Math.sin(this.facing) * reach; to.z += Math.cos(this.facing) * reach; }
+      // Sau lưng nó là ngoài sân thì vòng dần sang hai bên sườn, tới chỗ đầu tiên còn trong sân.
+      const turn = angleTo(from, foe.position), far = foe.spec.radius + 1;
+      for (let i = 0; i <= 24 && !go(foe.position, turn + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * (Math.PI / 12), far); i += 1);
+    } else for (let far = reach; far > 0 && !go(from, this.facing, far); far -= 0.25);
     player.blink(to);
     if (foe) this.facing = angleTo(player.position, foe.position);
     player.facing = this.facing;

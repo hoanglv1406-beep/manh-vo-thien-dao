@@ -27,6 +27,8 @@ export interface Fight {
   /** Trạm hồi sinh nếu thua. */
   readonly station: string;
   readonly active: boolean;
+  /** Vòng chắn quanh sân, nếu có: chiêu dịch chuyển không đưa người chơi ra ngoài vòng này giữa trận. */
+  readonly fence?: { x: number; z: number; radius: number };
   /** Trùm về chỗ cũ, đầy máu. Đã hạ rồi thì không đánh lại. */
   reset(): void;
   /** Nạp bản lưu mà trùm đã bị hạ. */

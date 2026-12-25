@@ -149,7 +149,10 @@ export class Bull implements Chief {
     } else if (state === "walk" && this.dazed <= 0) {
       face = Math.atan2(dx, dz);
       const speed = BULL.speed * (this.second ? BULL.second.speed : 1) * (1 - this.slow * 0.5);
-      if (view.open && far > BULL.stopAt) { this.walk((dx / far) * speed * dt, (dz / far) * speed * dt, BULL_DUEL.roam); view.around(position); }
+      const ox = position.x - center.x, oz = position.z - center.z, out = Math.hypot(ox, oz);
+      // Người chơi ở giữa trâu và vòng đá: lùi vào trong, để không ép người ta kẹt vào đá hay cửa nước.
+      if (view.open && out > BULL_DUEL.roam && Math.hypot(view.player.x - center.x, view.player.z - center.z) > out) this.walk((-ox / out) * speed * dt, (-oz / out) * speed * dt, BULL_DUEL.roam);
+      else if (view.open && far > BULL.stopAt) { this.walk((dx / far) * speed * dt, (dz / far) * speed * dt, BULL_DUEL.roam); view.around(position); }
       if (view.open && this.rest <= 0 && Math.abs(angleDelta(this.facing, face)) < 0.6 && this.choose(far)) { this.enter("windup"); view.news("windup"); }
     } else if (state === "windup") {
       // Mù thì đòn chốt hướng ngay từ lúc vung.

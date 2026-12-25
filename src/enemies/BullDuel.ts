@@ -21,6 +21,7 @@ const { floor, center } = BULL_DUEL, away = (a: { x: number; z: number }, b: { x
 export class BullDuel implements Fight {
   readonly boss: Bull;
   readonly station = "dam-trau";
+  readonly fence = { x: center.x, z: center.z, radius: BULL_DUEL.fence };
   readonly pillars: Pillar[];
   readonly sluices: Sluice[] = SLUICE.angles.map(angle => { const { x, z } = spot(angle, SLUICE.out); return { at: new THREE.Vector3(x, floor, z), turn: outward(angle) + Math.PI, left: 0 }; });
   readonly waves: Wave[] = Array.from({ length: 4 }, () => ({ live: false, at: new THREE.Vector3(), radius: 0, before: 0, wait: 0, spent: false }));

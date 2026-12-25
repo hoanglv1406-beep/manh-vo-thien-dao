@@ -282,6 +282,77 @@ describe("bắt đầu, thua, thắng", () => {
     }
   });
 
+  test("trâu đứng sát mép: Nét Mực của Dạ không đưa người chơi ra khỏi đầm, ở giữa đầm thì vẫn ra sau lưng", () => {
+    for (const [out, side] of [[CHARGE.roam, 0], [CHARGE.roam, 0.8], [CHARGE.roam, -1.6], [2, 0]]) {
+      const made = fight(), { boss, combat, player } = made;
+      combat.party.choose(["lam", "moc", "da"]);
+      made.wake();
+      const x = Math.sin(side), z = Math.cos(side);
+      boss.position.set(center.x + x * out, floor, center.z + z * out);
+      Object.assign(boss, { state: "recover", time: -30, facing: side });
+      made.stand(x * (out - 4), z * (out - 4));
+      player.facing = side;
+      made.input.tap("hero3");
+      made.play(0.8);
+      expect(combat.party.active.spec.id).toBe("da");
+      made.input.tap("skill");
+      made.play(1.5);
+      const blink = made.events.find(event => event.type === "blink");
+      if (blink?.type !== "blink") throw new Error("Dạ chưa dịch chuyển");
+      const at = Math.hypot(blink.to.x - center.x, blink.to.z - center.z), from = Math.hypot(blink.to.x - boss.position.x, blink.to.z - boss.position.z);
+      expect(at).toBeLessThan(BULL_DUEL.fence + 0.3);
+      expect(from).toBeLessThan(BULL.radius + 1.6);
+      if (out < 5) expect(blink.to.z).toBeGreaterThan(boss.position.z + 1);
+      made.play(BULL_DUEL.wait + 1);
+      expect(boss.state).toBe("recover");
+      expect(made.news()).not.toContain("reset");
+    }
+  });
+
+  test("lỡ văng qua vòng đá thì nhảy một cái là vào lại, từ hướng nào cũng kịp trước khi trận đặt lại", () => {
+    const made = fight(), { boss } = made;
+    made.wake();
+    Object.assign(boss, { state: "recover", time: -1000 });
+    boss.position.set(center.x, floor, center.z);
+    const stuck: number[] = [];
+    for (let angle = 15; angle < 360; angle += 15) {
+      // Hai cửa nước chắn ngay chính đông và chính tây.
+      if (angle % 180 === 90) continue;
+      const turn = (angle * Math.PI) / 180, x = Math.sin(turn), z = -Math.cos(turn);
+      made.stand(x * 18.6, z * 18.6);
+      made.input.x = -x; made.input.y = z;
+      made.play(BULL_DUEL.wait, time => { if (time > 0.1) made.input.press(); return Math.hypot(made.player.position.x - center.x, made.player.position.z - center.z) > 16; });
+      made.input.x = made.input.y = 0;
+      made.input.release();
+      if (boss.state !== "recover" || Math.hypot(made.player.position.x - center.x, made.player.position.z - center.z) > 16.3) stuck.push(angle);
+      if (boss.state !== "recover") break;
+    }
+    expect(stuck).toEqual([]);
+  });
+
+  test("trâu ép người chơi vào vòng đá hay cửa nước thì tự lùi ra, không ai bị kẹt", () => {
+    for (const [bx, bz, x, y, z] of [[-14.8, 2.1, -16.8, 1.4, 0.3], [14.9, 1.8, 16.6, 1.1, 1.3], [0.5, 15, 0, 0.1, 16.4]]) {
+      const made = fight(), { boss, player } = made;
+      made.wake();
+      boss.position.set(center.x + bx, floor, center.z + bz);
+      Object.assign(boss, { state: "recover", time: 0, facing: Math.atan2(x - bx, z - bz) });
+      player.teleport(new THREE.Vector3(center.x + x, floor + y, center.z + z), 0);
+      let inside = false;
+      // Như người chơi thật: vòng qua mé cửa nước không có trâu rồi chạy vào giữa đầm, vướng thì nhảy.
+      made.play(12, time => {
+        made.heal();
+        const px = player.position.x - center.x, pz = player.position.z - center.z, gate = Math.abs(px) > 15 && Math.abs(pz) < 1.9;
+        made.input.x = gate ? 0 : -Math.sign(px) * 0.8;
+        made.input.y = gate ? 1 : bz > 10 ? 0.6 : 0;
+        if (Math.round(time * 60) % 40 < 25) made.input.press(); else made.input.release();
+        inside ||= Math.hypot(player.position.x - center.x, player.position.z - center.z) < 13 && player.state === "ground";
+        return !inside;
+      });
+      expect([x, inside]).toEqual([x, true]);
+      expect(made.news()).not.toContain("reset");
+    }
+  });
+
   test("cả đội gục thì về trạm trước đầm, trâu đầy máu và ngủ lại", () => {
     const made = fight(), { boss, combat, player } = made;
     made.wake();
@@ -346,7 +417,7 @@ describe("bắt đầu, thua, thắng", () => {
 function bot(miss: number, seed: number, options: BotOptions = {}) {
   const made = fight(7), { boss, duel, player, input } = made, news: BullDuelNews[] = [], stuns: number[] = [];
   equip(made.combat, options);
-  let post: Pillar | null = null, side = 1, planned = "";
+  let post: Pillar | null = null, side = 1, planned = "", climbing = false;
   const beat = () => `${boss.state} ${boss.move} ${boss["repeats"]}`;
   const result = autoplay(made, {
     boss, waves: duel.waves, miss, seed, beat,
@@ -355,6 +426,9 @@ function bot(miss: number, seed: number, options: BotOptions = {}) {
     dodge: ({ dx, dz, far, reacts, go, random }) => {
       const { position } = player, left = boss.windup - boss.time, limit = (x: number, z: number) => Math.hypot(position.x + x - center.x, position.z + z - center.z) < 15.5;
       const toward = (x: number, z: number) => { const way = Math.hypot(x, z) || 1; go(x / way, z / way); };
+      // Lỡ ra ngoài vòng đá thì chạy vào và nhảy qua, trước khi trận bị đặt lại.
+      if (Math.hypot(position.x - center.x, position.z - center.z) > 16.6) { toward(center.x - position.x, center.z - position.z); input.press(); return climbing = true; }
+      if (climbing) { climbing = false; input.release(); }
       if (boss.state === "windup" && boss.move === "stomp") {
         if (left > 0.08 || far > 3.6 || !reacts) return false;
         hop(input);

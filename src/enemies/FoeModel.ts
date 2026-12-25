@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { FoeKind } from "../data/enemies";
 import { limb, lock, skinLine, skinPieces, stick, type Part, type RigPiece } from "../player/HeroRig";
 import { paint } from "../world/Batch";
+import { DOLL, strawDoll } from "../world/terraces/strawDoll";
 import { patch, toon } from "../world/toon";
 
 const STRAW = "#e3bf6b", STRAW_BURNT = "#9a7440", CHAR = "#2d2527", CHAR_LIGHT = "#4a3d3f", RAG = "#6b4a66", RAG_DARK = "#54394f", ROPE = "#8f7a55", IRON = "#8b8f98", EMBER = "#ff8a3a", EMBER_HOT = "#ffd27a";
@@ -25,8 +26,10 @@ export function foeMaterial() {
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec4 vLook;\nvarying float vEmber;")
       .replace("#include <opaque_fragment>", /* glsl */ `
-        outgoingLight = mix(outgoingLight, diffuseColor.rgb * (0.45 + 1.1 * vLook.y), vEmber);
-        outgoingLight = mix(outgoingLight, vec3(1.0, 0.32, 0.08), max(0.0, vLook.y - 0.5) * 0.62 * (1.0 - vEmber));
+        // ember = 2: mắt bù nhìn giả, tắt thì sẫm như cúc áo
+        vec3 lit = vEmber > 1.5 ? mix(vec3(0.03, 0.02, 0.024), diffuseColor.rgb * 1.2, clamp(vLook.y * 1.6, 0.0, 1.0)) : diffuseColor.rgb * (0.45 + 1.1 * vLook.y);
+        outgoingLight = mix(outgoingLight, lit, min(vEmber, 1.0));
+        outgoingLight = mix(outgoingLight, vec3(1.0, 0.32, 0.08), max(0.0, vLook.y - 0.5) * 0.62 * (1.0 - min(vEmber, 1.0)));
         outgoingLight = mix(outgoingLight, vec3(0.66, 0.86, 1.0), vLook.z * 0.4);
         outgoingLight = mix(outgoingLight, vec3(1.0, 0.5, 0.15), vLook.w * 0.35);
         outgoingLight = mix(outgoingLight, vec3(1.0, 0.97, 0.9), vLook.x * 0.85);
@@ -55,7 +58,7 @@ export function createFoes(kinds: readonly FoeKind[]) {
       geometry.setAttribute("ember", new THREE.BufferAttribute(new Float32Array(count).fill(ember), 1));
       pieces.push({ bone, geometry, outline });
     };
-    return (kind === "scarecrow" ? scarecrow : lantern)(group, joint, attach);
+    return BUILDS[kind](group, joint, attach);
   });
   const meshes = skinPieces(group, bones, pieces, body, skinLine({ color: "#1c1216" }));
   return { group, foes, looks, meshes };
@@ -143,3 +146,56 @@ function lantern(group: THREE.Group, joint: Joint, attach: Attach): FoeBones {
   ]);
   return { root, body, head, armL, armR, tail };
 }
+
+/** Bù Nhìn Rơm: đúng khối của bù nhìn giữ ruộng. Mắt và miệng là phần rực: tắt thì thành cúc áo, tỉnh dậy thì cháy lên. */
+function strawman(group: THREE.Group, joint: Joint, attach: Attach): FoeBones {
+  const root = joint(group, 0, 0, 0), body = joint(root, 0, DOLL.hip, 0), head = joint(body, 0, DOLL.neck, 0), { x, y } = DOLL.shoulder;
+  const armL = joint(body, x, y, 0), armR = joint(body, -x, y, 0), tail = joint(body, 0, 0, 0), doll = strawDoll();
+  attach(tail, doll.pole);
+  attach(body, doll.body);
+  attach(head, doll.head);
+  attach(head, doll.face.map(([shape], i) => [shape, i < 2 ? EMBER_HOT : EMBER]), { ember: 2, outline: false });
+  attach(armL, doll.arm());
+  attach(armR, doll.arm());
+  return { root, body, head, armL, armR, tail };
+}
+
+const MUD = "#6e5340", MUD_LIGHT = "#8d6d52", MUD_DARK = "#4e3a2f", SHELL = "#c9643c", SHELL_DARK = "#9c4629", PALE = "#f3cda4";
+
+/** Cua Giáp Bùn: hai càng to, mai đỏ gạch, phía trước đắp tấm bùn khô. tail là tấm bùn: vỡ thì lộ bụng nhạt. */
+function crab(group: THREE.Group, joint: Joint, attach: Attach): FoeBones {
+  const root = joint(group, 0, 0, 0), body = joint(root, 0, 0.42, 0), head = joint(body, 0, 0.3, 0.34);
+  const armL = joint(body, 0.52, 0.02, 0.3), armR = joint(body, -0.52, 0.02, 0.3), tail = joint(body, 0, 0.02, 0.36);
+  attach(body, [
+    [new THREE.SphereGeometry(0.62, 12, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1.16, 0.8, 0.86), SHELL],
+    [new THREE.SphereGeometry(0.6, 12, 4, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5).scale(1.14, 0.42, 0.84), PALE],
+    // Gai hai bên mai
+    ...[-1, 1].flatMap(side => [0, 1].map(i => [new THREE.ConeGeometry(0.075, 0.19, 4).rotateZ(-side * 1.35).translate(side * (0.72 - i * 0.05), 0.1, 0.12 - i * 0.26), SHELL_DARK] as Part)),
+    // Bùn khô bám trên lưng
+    ...([[0.2, 0.44, -0.12, 0.2], [-0.26, 0.38, 0.02, 0.17], [-0.05, 0.43, -0.3, 0.14]] as const).map(([x, y, z, r]) => [new THREE.DodecahedronGeometry(r, 0).scale(1, 0.42, 1).translate(x, y, z), MUD_LIGHT] as Part),
+    // Sáu chân gập
+    ...[-1, 1].flatMap(side => [0, 1, 2].flatMap(i => {
+      const z = 0.12 - i * 0.24, turn = side * (0.25 - i * 0.3);
+      return [[new THREE.CylinderGeometry(0.055, 0.045, 0.42, 4).rotateZ(-side * 1.15).rotateY(-turn).translate(side * 0.72, 0.02, z), SHELL_DARK], [new THREE.ConeGeometry(0.05, 0.5, 4).rotateX(Math.PI).rotateZ(side * 0.28).translate(side * 0.95, -0.17, z - i * 0.05), SHELL_DARK]] as Part[];
+    })),
+  ]);
+  attach(head, [
+    ...[-1, 1].map(side => [new THREE.CylinderGeometry(0.03, 0.04, 0.26, 5).rotateZ(-side * 0.22).translate(side * 0.15, 0.1, 0), SHELL_DARK] as Part),
+    ...[-1, 1].map(side => [new THREE.SphereGeometry(0.075, 7, 5).translate(side * 0.18, 0.26, 0), "#fff1d6"] as Part),
+  ]);
+  attach(head, [-1, 1].map(side => [new THREE.SphereGeometry(0.044, 6, 4).translate(side * 0.18, 0.26, 0.05), EMBER] as Part), { ember: 1, outline: false });
+  // Tấm bùn cong ôm mặt trước, có đường nứt
+  attach(tail, [
+    [new THREE.CylinderGeometry(0.62, 0.7, 0.52, 9, 1, false, -1.05, 2.1).scale(1.05, 1, 0.62).translate(0, 0.04, -0.16), MUD],
+    ...([[-0.34, 0.1, 0.16, 0.2], [0.02, 0.2, 0.27, 0.23], [0.36, 0.06, 0.15, 0.2], [0.18, -0.1, 0.26, 0.17], [-0.17, -0.09, 0.26, 0.18]] as const).map(([x, y, z, r], i) => [new THREE.DodecahedronGeometry(r, 0).scale(1, 0.9, 0.5).rotateY(x * 1.1).translate(x, y, z), i % 2 ? MUD_LIGHT : MUD_DARK] as Part),
+  ]);
+  for (const [arm, side] of [[armL, 1], [armR, -1]] as const) attach(arm, [
+    [new THREE.CylinderGeometry(0.075, 0.095, 0.4, 6).rotateX(Math.PI / 2).rotateY(side * 0.5).translate(side * 0.1, 0, 0.16), SHELL_DARK],
+    [new THREE.SphereGeometry(0.23, 8, 5).scale(0.72, 0.95, 1.15).translate(side * 0.17, 0.02, 0.46), SHELL],
+    // Hai ngón càng
+    [new THREE.ConeGeometry(0.115, 0.44, 5).scale(0.8, 1, 1).rotateX(Math.PI / 2 - 0.32).translate(side * 0.17, 0.14, 0.78), SHELL], [new THREE.ConeGeometry(0.085, 0.36, 5).scale(0.8, 1, 1).rotateX(Math.PI / 2 + 0.28).translate(side * 0.17, -0.09, 0.74), PALE],
+  ]);
+  return { root, body, head, armL, armR, tail };
+}
+
+const BUILDS: Record<FoeKind, (group: THREE.Group, joint: Joint, attach: Attach) => FoeBones> = { scarecrow, lantern, crab, strawman };

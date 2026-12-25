@@ -10,6 +10,12 @@ import { CHEST_COLORS, GOLD, GOLD_DARK } from "./props";
 /** Xa hơn chừng này mét thì không vẽ nữa: món nào cũng chỉ còn vài điểm ảnh. */
 const DRAW_REACH = 48, LINE_REACH = 26;
 
+/** Nắp rương bật mở, quá đà một chút rồi về. */
+export function moveLid(lid: { bone: THREE.Bone; open: number }, opened: boolean, dt: number) {
+  lid.open = opened ? Math.min(1, lid.open + dt / CHEST.openTime) : 0;
+  lid.bone.rotation.x = -(1.85 * THREE.MathUtils.smoothstep(lid.open, 0, 0.7) - 0.2 * THREE.MathUtils.smoothstep(lid.open, 0.7, 1));
+}
+
 /** Gom mọi món động của một vùng thành một SkinnedMesh: bao nhiêu món cũng chỉ ba lệnh vẽ (thân, viền, bóng). */
 export class PropRig {
   private readonly bones: THREE.Bone[] = [];
@@ -61,8 +67,8 @@ export class PropRig {
     return bone;
   }
 
-  /** Gộp hết. always: món to, luôn vẽ dù ở xa. Trả về hàm gọi mỗi khung để chỉ gửi món ở gần. */
-  finish(always: readonly THREE.Bone[] = []) {
+  /** Gộp hết. always: món to, luôn vẽ dù ở xa. roving: món biết đi, kèm chỗ hiện tại của nó. Trả về hàm gọi mỗi khung để chỉ gửi món ở gần. */
+  finish(always: readonly THREE.Bone[] = [], roving = new Map<THREE.Bone, THREE.Vector3>()) {
     const { group, bones, pieces } = this;
     const body = patch(toon({ vertexColors: true, side: THREE.DoubleSide }), "vật khám phá", shader => {
       shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float glow;\nvarying float vGlow;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGlow = glow;");
@@ -71,7 +77,7 @@ export class PropRig {
     });
     group.updateMatrixWorld(true);
     const placed = pieces.map(({ bone, geometry, outline }) => ({
-      at: new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld), count: geometry.getAttribute("position").count, reach: always.includes(bone) ? Infinity : DRAW_REACH, outline,
+      at: roving.get(bone) ?? new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld), count: geometry.getAttribute("position").count, reach: always.includes(bone) ? Infinity : DRAW_REACH, outline,
     }));
     const [things, line] = skinPieces(group, bones, pieces, body, skinLine({ color: "#2b1b24" }));
     const sift = [drawNearPieces(things, placed), drawNearPieces(line, placed.filter(piece => piece.outline).map(piece => ({ ...piece, reach: LINE_REACH })))];

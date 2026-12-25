@@ -3,6 +3,12 @@ import { Adventure } from "../src/adventure/Adventure";
 import { Progress } from "../src/adventure/Progress";
 import type { CombatOptions } from "../src/combat/Combat";
 import { ground } from "../src/world/Village";
+import { PUZZLES } from "../src/data/adventure";
+import type { CampSpec } from "../src/data/enemies";
+import { Growth } from "../src/growth/Growth";
+import { Water } from "../src/water/Water";
+import { spot, terraceGround } from "../src/world/terraces/shape";
+import { buildTerraces, terraceStations } from "../src/world/terraces/Terraces";
 import { arena } from "./combatHelpers";
 import { DT } from "./helpers";
 import { village } from "./villageHelpers";
@@ -10,15 +16,44 @@ import { village } from "./villageHelpers";
 /** Các test dùng chung một bản đồ, nên cầu của lần trước phải tắt đi. */
 let last: Adventure | undefined;
 
+function tidy() {
+  if (!last) return;
+  const { bridge, gate, fields } = last;
+  for (const toggle of [bridge["toggle"], gate["bridge"], gate["doors"], fields["rubble"], fields["potter"], fields.raft["toggle"], ...fields["late"].map(({ box }) => box)]) toggle.on = false;
+}
+
 /** Bản đồ thật với chiến đấu, rương và câu đố; mặc định không có địch. */
 export function quest(at: [number, number, number] = [0, 0.5, 20], progress = new Progress(), options: Partial<Omit<CombatOptions, "player">> = {}) {
   let adventure: Adventure | undefined;
-  if (last) for (const toggle of [last.bridge["toggle"], last.gate["bridge"], last.gate["doors"]]) toggle.on = false;
+  tidy();
   const made = arena([], {
     world: village.world, at, ground, station: village.station, stations: village.stations, player: { killY: village.killY, updrafts: village.updrafts },
     onBlow: blow => adventure?.blow(blow), onBossDown: () => adventure?.bossDown(), ...options,
   });
   adventure = new Adventure({ world: village.world, ground, combat: made.combat, progress });
+  return drive(made, adventure, progress);
+}
+
+let terraces: ReturnType<typeof buildTerraces> | undefined;
+/** Ruộng Bậc Thang thật, đã xong làng; mặc định không có địch. */
+export function fieldQuest(at: { angle: number; out: number }, progress = afterVillage(), camps: CampSpec[] = []) {
+  terraces ??= buildTerraces();
+  tidy();
+  const { world } = terraces, { x, z } = spot(at.angle, at.out), water = new Water(progress), growth = new Growth(progress);
+  let adventure: Adventure | undefined;
+  const made = arena(camps, { world, at: [x, terraceGround(x, z) + 0.05, z], ground: terraceGround, stations: terraceStations, water, player: { water }, onSlain: foe => adventure?.slain(foe) });
+  adventure = new Adventure({ world, ground: terraceGround, combat: made.combat, progress, water, growth });
+  adventure.restore();
+  return { ...drive(made, adventure, progress), water, growth, world };
+}
+export function afterVillage() {
+  const progress = new Progress();
+  for (const id of PUZZLES) progress.puzzles.add(id);
+  for (const flag of ["metElder", "gateOpen", "bossDown", "shardTaken"] as const) progress.flags.add(flag);
+  return progress;
+}
+
+function drive(made: ReturnType<typeof arena>, adventure: Adventure, progress: Progress) {
   const main = last = adventure, input = made.input, seen: string[] = [];
   const play = (seconds: number, each?: (time: number) => boolean | void, view = 0) => made.play(seconds, time => {
     main.step(DT, made.input);

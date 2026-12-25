@@ -26,7 +26,8 @@ export const SEALS: { puzzle: PuzzleId; symbol: "wind" | "fire" | "mist"; color:
   { puzzle: "cau-suong", symbol: "mist", color: "#a9dcff" },
 ];
 
-export type NpcId = "elder" | "lampwright";
+/** Ba người sau ở Ruộng Bậc Thang, xem fieldQuest.ts. */
+export type NpcId = "elder" | "lampwright" | "damkeeper" | "potter" | "duckgirl";
 export const NPCS: { id: NpcId; name: string; x: number; z: number; turn: number }[] = [
   { id: "elder", name: "Cụ Đạc", x: -2, z: 7, turn: 0.25 },
   { id: "lampwright", name: "Dì Thoa", x: -4, z: 2, turn: 0.9 },
@@ -55,7 +56,7 @@ export const ELDER_LINES: Record<StepId, string[]> = {
   gate: ["Đủ ba ấn rồi! Cổng đền ở đầu bắc đỉnh vách, con lên mà mở."],
   boss: ["Tượng ấy bọc giáp gốm dày lắm. Gốm đang nóng mà gặp sương thì phải nứt.", "Nghe chuông ngân thì nhảy lên, đừng đứng yên."],
   shard: ["Chuông im rồi! Mảnh lõi còn trong sân đền, con lên nhận đi."],
-  done: ["Gió về rồi, con nghe không? Diều cả làng lại căng dây.", "Còn bốn mảnh nữa ở những đảo xa. Nghỉ cho khỏe đã rồi hẵng đi."],
+  done: ["Gió về rồi, con nghe không? Diều cả làng lại căng dây.", "Còn bốn mảnh nữa ở những đảo xa. Cầu dây phía nam vừa thả xuống, sang bên ruộng mà hỏi Bà Mẫn."],
 };
 
 /** Dì Thoa gợi ý câu đố đang dở, theo thứ tự này, rồi tới rương ẩn. */

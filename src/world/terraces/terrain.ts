@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { toSun } from "../Shadows";
 import { seeded } from "../../core/random";
 import { PADDIES, SUMMIT, TERRACE_COLORS, TERRACE_ISLAND, TIERS } from "../../data/terraces";
 import { COLORS } from "../../data/world";
@@ -34,6 +35,16 @@ function rings(spacing: number, exact: boolean) {
   return list;
 }
 
+/** Xếp những mặt quay lưng lại nắng lên đầu. Tranh bóng chỉ vẽ mặt sau, nên lượt vẽ bóng chỉ cần gửi chừng đó. dark: số đỉnh của phần này. */
+function shadedFirst(points: readonly number[], index: readonly number[]) {
+  const dark: number[] = [], lit: number[] = [], [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < index.length; i += 3) {
+    a.fromArray(points, index[i] * 3); b.fromArray(points, index[i + 1] * 3).sub(a); c.fromArray(points, index[i + 2] * 3).sub(a);
+    (b.cross(c).dot(toSun) <= 0 ? dark : lit).push(index[i], index[i + 1], index[i + 2]);
+  }
+  return { dark: dark.length, order: [...dark, ...lit] };
+}
+
 /**
  * Mặt ruộng và phần đá bên dưới, dùng chung đúng một vành mép nên khối kín.
  * Mỗi mặt một pháp tuyến, nên mép bờ sắc và bờ dốc không bị lem sáng tối.
@@ -62,7 +73,8 @@ export function terraceGeometry(step = 1.1, spacing = 2, exact = true) {
   }
   const shape = new THREE.BufferGeometry();
   shape.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
-  shape.setIndex(index);
+  const { dark, order } = shadedFirst(points, index);
+  shape.setIndex(order);
   const top = shape.toNonIndexed(), place = top.getAttribute("position"), uv = new Float32Array(place.count * 2);
   top.computeVertexNormals();
   for (let i = 0; i < place.count; i += 1) { uv[i * 2] = (place.getX(i) - TERRACE_ISLAND.x) / size + 0.5; uv[i * 2 + 1] = (place.getZ(i) - TERRACE_ISLAND.z) / size + 0.5; }
@@ -78,7 +90,7 @@ export function terraceGeometry(step = 1.1, spacing = 2, exact = true) {
     }));
   }
   const under = facets(loops, (_, layer) => { const list = layer === 0 ? COLORS.soil : COLORS.rock; return list[Math.floor(random() * list.length)]; });
-  return { top, under };
+  return { top, under, dark };
 }
 
 /** Màu mặt đất tại một điểm, sRGB 0-255. */

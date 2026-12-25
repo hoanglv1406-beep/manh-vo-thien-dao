@@ -28,12 +28,16 @@ export interface Target {
   readonly airborne: boolean;
   /** Phần sát thương lọt qua giáp. 0 là lúc này không đánh được. Không có thì coi như 1. */
   readonly armor?: number;
+  /** Phần sát thương lọt qua khi đòn đẩy về hướng (x, z), ngoài giáp ở trên. (0, 0) là không có hướng. Không có thì coi như 1. */
+  through?(x: number, z: number): number;
+  /** Đang giả làm cảnh vật: không khóa, không tự nhắm vào được. */
+  readonly hidden?: boolean;
   /** Đứng yên như tượng: người chơi phải nhường chỗ chứ không đẩy nó đi. */
   readonly heavy?: boolean;
   /** Trúng đòn. (x, z) là hướng đẩy, dài 1. Trả về true nếu vừa chết. */
   hit(damage: number, x: number, z: number, push: number, options?: HitOptions): boolean;
   /** Giáp nứt thêm chừng này vết: phản ứng nổ sát người, hoặc trúng đòn nặng. */
-  crack?(count: number): void;
+  crack?(count: number): boolean | void;
   nudge(x: number, z: number): void;
   renderPosition(alpha: number, target: THREE.Vector3): THREE.Vector3;
 }

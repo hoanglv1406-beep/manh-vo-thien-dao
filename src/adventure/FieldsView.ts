@@ -1,18 +1,31 @@
 import * as THREE from "three";
 import type { CombatVfx } from "../combat/CombatVfx";
+import { DAM, FIELD_CHESTS, FLOCK, FLOCKS } from "../data/fieldQuest";
 import { CRANK, LAKE, LAKES, RAFT, TIERS, WHEELS } from "../data/terraces";
 import { COLORS } from "../data/world";
 import type { Part } from "../player/HeroRig";
 import { PLAYER } from "../data/player";
 import type { PlayerController } from "../player/PlayerController";
-import { edgeAt, outward, rad, spot, terraceGround, tierY } from "../world/terraces/shape";
+import { edgeAt, groundInfo, outward, rad, spot, steps, terraceGround, tierY } from "../world/terraces/shape";
 import type { Adventure, AdventureEvent } from "./Adventure";
 import type { Progress } from "./Progress";
-import { PropRig } from "./propRig";
+import { buildFolk, moveFolk, type Actor } from "./folk";
+import { moveLid, PropRig } from "./propRig";
 import { GOLD } from "./props";
 
 const HIDDEN = 1e-4, HINT_REACH = 26, rand = (low: number, high: number) => low + Math.random() * (high - low);
-const FOAM = "#f4fffb";
+const FOAM = "#f4fffb", LIM = "#7a4630", CLAY = "#b9603c";
+
+interface Duck { bone: THREE.Bone; at: THREE.Vector3; flock: number; /** Chỗ quanh tâm đàn. */ x: number; z: number; beat: number }
+/** Vịt cỏ: thân nâu nhạt, đầu xanh hoặc nâu. */
+const duckParts = (drake: boolean): Part[] => [
+  [new THREE.SphereGeometry(0.17, 8, 6).scale(0.85, 0.74, 1.3).translate(0, 0.15, 0), drake ? "#efe6d2" : "#c79a63"],
+  [new THREE.ConeGeometry(0.09, 0.2, 5).rotateX(-Math.PI / 2 - 0.5).translate(0, 0.22, -0.23), drake ? "#4a3a34" : "#9c7244"],
+  ...[-1, 1].map(side => [new THREE.SphereGeometry(0.11, 6, 4).scale(0.35, 0.62, 1.25).translate(side * 0.13, 0.18, -0.03), drake ? "#b9a88a" : "#a87d4c"] as Part),
+  [new THREE.CylinderGeometry(0.05, 0.065, 0.2, 6).rotateX(0.25).translate(0, 0.3, 0.17), drake ? "#2f7d5c" : "#c79a63"],
+  [new THREE.SphereGeometry(0.085, 7, 5).translate(0, 0.41, 0.21), drake ? "#2f7d5c" : "#b0824d"],
+  [new THREE.BoxGeometry(0.075, 0.03, 0.12).translate(0, 0.39, 0.32), "#f2a33a"],
+];
 
 /** Phần động của Ruộng Bậc Thang: tay quay, thước nước, bè, đồ nhặt, bọt nước. Một SkinnedMesh. */
 export class FieldsView {
@@ -26,6 +39,15 @@ export class FieldsView {
   private time = 0;
   private emit = 0;
   private wasSwimming = false;
+  private readonly lids: { bone: THREE.Bone; box: THREE.Object3D; open: number; size: number }[];
+  private readonly folk: Actor[];
+  private readonly ducks: Duck[] = [];
+  /** Mỗi đàn vịt đang chạy về được bao lâu rồi; vô cùng là đã về. */
+  private readonly running = FLOCKS.map(() => Infinity);
+  private readonly rubble: THREE.Bone;
+  private readonly mended: THREE.Bone;
+  /** 0 còn đổ, 1 đã kè xong. */
+  private repaired: number;
 
   constructor(private readonly adventure: Adventure, private readonly progress: Progress, private readonly vfx: CombatVfx) {
     this.group.name = "đồ ở ruộng";
@@ -62,12 +84,64 @@ export class FieldsView {
       ...[-0.22, 0.22].map(z => [new THREE.CylinderGeometry(0.2, 0.21, 1.6, 9).rotateZ(Math.PI / 2).translate(0, 0.2, z), "#7a4630"] as Part), [new THREE.CylinderGeometry(0.19, 0.2, 1.5, 9).rotateZ(Math.PI / 2).translate(0, 0.54, 0), "#8d5338"],
       ...[-0.5, 0.5].map(x => [new THREE.TorusGeometry(0.42, 0.035, 5, 12).scale(1, 0.82, 1).rotateY(Math.PI / 2).translate(x, 0.32, 0), GOLD] as Part),
     ]);
-    this.sift = rig.finish();
+
+    this.lids = fields.chests.map(chest => { const bone = rig.chest(chest); return { bone, box: bone.parent!, open: 0, size: 1 }; });
+    this.folk = fields.folk.map(({ id, at, turn }) => ({ ...buildFolk(id, joint, attach, this.group, at, turn), turn, look: 0 }));
+
+    const roving = new Map<THREE.Bone, THREE.Vector3>();
+    FLOCKS.forEach((_, flock) => {
+      for (let i = 0; i < FLOCK.ducks; i += 1) {
+        const a = i * 2.4 + flock, far = i === 0 ? 0 : 0.62 + (i % 2) * 0.3, bone = joint(this.group, 0, 0, 0, a), at = new THREE.Vector3();
+        attach(bone, duckParts(i % 3 === 0));
+        this.ducks.push({ bone, at, flock, x: Math.sin(a) * far, z: Math.cos(a) * far, beat: i * 1.3 + flock });
+        roving.set(bone, at);
+      }
+    });
+
+    // Đập: đống đất đá lấp bậc, và phần kè mới gồm đá, cột gỗ lim, vữa đất sét
+    const { angle, top } = steps[5], middle = spot(angle, top + DAM.long / 2 - 0.3), base = fields.damAt.y;
+    this.rubble = joint(this.group, middle.x, base, middle.z, outward(angle));
+    const pile: Part[] = [];
+    for (let i = 0; i < 26; i += 1) {
+      const deep = (i % 5) / 4 - 0.5, row = Math.floor(i / 5), wide = (((i * 7) % 5) / 4 - 0.5) * (DAM.width - 0.9), size = 0.62 + ((i * 13) % 7) * 0.05;
+      // Phía đầm cao hơn phía chân bậc
+      pile.push([new THREE.DodecahedronGeometry(size, 0).scale(1.1, 0.85, 1).rotateY(i * 1.9).translate(wide, 0.25 + row * 0.52 - Math.max(0, deep) * row * 0.35, deep * (DAM.long - 1.1)), i % 4 === 3 ? "#7d5f48" : COLORS.rock[i % 4]]);
+    }
+    for (const [x, y, z, rx, rz] of [[-0.8, 2.3, 0.9, 0.9, 0.35], [0.9, 1.9, 1.3, 1.2, -0.4], [0.1, 3, -0.6, 0.5, 1.1]]) pile.push([new THREE.CylinderGeometry(0.13, 0.15, 2.5, 7).rotateX(rx).rotateZ(rz).translate(x, y, z), LIM]);
+    attach(this.rubble, pile);
+
+    const head = spot(angle, top + 0.25);
+    this.mended = joint(this.group, head.x, steps[5].y, head.z, outward(angle));
+    attach(this.mended, [
+      ...[-1, 1].flatMap(side => [
+        [new THREE.CylinderGeometry(0.2, 0.23, 4.1, 9).translate(side * 1.36, 1.7, 0.62), LIM], [new THREE.CylinderGeometry(0.3, 0.33, 0.7, 8).translate(side * 1.36, -0.05, 0.62), COLORS.rock[2]],
+        ...[0.7, 1.6, 2.5].map((y, i) => [new THREE.BoxGeometry(0.56, 0.62, 0.5).rotateY(side * (i - 1) * 0.06).translate(side * 1.42, y, 0.2), COLORS.rock[(i + (side > 0 ? 1 : 0)) % 3]] as Part),
+        ...[1.15, 2.05].map(y => [new THREE.BoxGeometry(0.6, 0.12, 0.54).translate(side * 1.42, y, 0.2), CLAY] as Part),
+      ] as Part[]),
+      [new THREE.CylinderGeometry(0.19, 0.19, 3.9, 9).rotateZ(Math.PI / 2).translate(0, 3.5, 0.62), LIM], [new THREE.BoxGeometry(3.3, 0.34, 0.4).translate(0, 3.05, 0.5), "#8d5338"],
+      // Tấm gốm men của Thạch gắn giữa xà
+      [new THREE.CylinderGeometry(0.34, 0.34, 0.08, 14).rotateX(Math.PI / 2).translate(0, 3.12, 0.76), "#3c8f8a"], [new THREE.TorusGeometry(0.2, 0.035, 5, 12, Math.PI * 1.5).translate(0, 3.12, 0.81), "#f0c257"],
+      ...[-1, 1].map(side => [new THREE.BoxGeometry(0.34, 0.5, 0.03).translate(side * 1.36, 2.75, 0.86), COLORS.cloth[side > 0 ? 0 : 1]] as Part),
+    ]);
+    this.repaired = progress.flags.has("damFixed") ? 1 : 0;
+    this.sift = rig.finish([this.rubble, this.mended], roving);
+  }
+
+  /** Chỗ một con vịt đứng hoặc nổi. */
+  private wade(x: number, z: number) {
+    const { y, wet, tier } = groundInfo(x, z), pool = this.adventure.fields.water.surface(x, z);
+    return Math.max(y, (wet > 0.3 ? tierY(tier) + TIERS.water : pool ?? -1000) - 0.07);
   }
 
   handle(event: AdventureEvent) {
     const { puffs } = this.vfx, { fields } = this.adventure;
     if (event.type === "raft") { const { at } = fields.raft; this.splash(at.x, at.y - 0.2, at.z, 14, 1.4); }
+    if (event.type === "flock") this.running[event.index] = 0;
+    if (event.type === "damFixed") {
+      const { x, y, z } = fields.damAt;
+      for (let i = 0; i < 46; i += 1) puffs.add(x + rand(-2, 2), y + rand(0, 3), z + rand(-0.5, 3.6), rand(-1.6, 1.6), rand(0.4, 2), rand(-1, 1), { size: rand(0.5, 1.1), life: rand(0.9, 1.8), color: i % 3 ? "#d9cdb8" : "#b98f6d", drag: 1.6, delay: DAM.time * rand(0, 0.85) });
+      this.vfx.ring(fields.damAt, 4, 1.2, GOLD);
+    }
     if (event.type !== "solved") return;
     const spots = event.puzzle === "bac-nuoc" ? [fields.stoneAt] : event.puzzle === "be-tre" ? [fields.timberAt] : event.puzzle === "ba-guong" ? WHEELS.slice(0, 3).map(({ angle, out }) => { const { x, z } = spot(angle, out); return new THREE.Vector3(x, terraceGround(x, z) + 1, z); }) : [];
     for (const at of spots) {
@@ -82,8 +156,9 @@ export class FieldsView {
 
   /** dt = 0 khi tạm dừng. feet: chỗ vẽ người chơi. eye: camera. */
   update(dt: number, alpha: number, player: PlayerController, feet: THREE.Vector3, eye: THREE.Vector3) {
+    this.moveDucks(dt, feet);
     this.sift(eye);
-    const { adventure: { fields }, progress, vfx: { puffs }, at } = this, { water, raft } = fields, time = this.time += dt;
+    const { adventure: { fields, talk }, progress, vfx: { puffs }, at } = this, { water, raft } = fields, time = this.time += dt;
     this.emit += dt;
     const tick = this.emit > 0.1;
     if (tick) this.emit = 0;
@@ -120,11 +195,57 @@ export class FieldsView {
       puffs.add(x, tierY(2) + water.level(0) + 0.04, z, 0, rand(0.1, 0.35), 0, { size: rand(0.06, 0.13), life: 0.8, color: FOAM, drag: 1 });
     }
 
+    fields.chests.forEach(({ spec, at }, index) => {
+      const lid = this.lids[index], opened = progress.chests.has(spec.id), shown = fields.chestShown(index);
+      moveLid(lid, opened, dt);
+      lid.size = FIELD_CHESTS[index].after ? THREE.MathUtils.clamp(lid.size + (shown ? dt * 1.6 : -1), 0, 1) : 1;
+      lid.box.scale.setScalar(Math.max(HIDDEN, lid.size));
+      if (tick && shown && !opened && Math.random() < 0.4 && near(at, 18)) puffs.add(at.x + rand(-0.5, 0.5), at.y + rand(0.3, 0.8), at.z + rand(-0.4, 0.4), 0, rand(0.4, 0.9), 0, { size: 0.06, life: 1.1, kind: "spark", color: "#ffe08a", drag: 0.5 });
+    });
+    this.folk.forEach((person, i) => {
+      const { at, id } = fields.folk[i];
+      moveFolk(person, id, i + 3, { at, feet, speaking: talk?.npc === id, beside: near(at, 5.5), time, dt });
+      if (id === "potter") person.root.scale.setScalar(fields.potterHere ? 1.08 : HIDDEN);
+    });
+    this.repaired = THREE.MathUtils.clamp(this.repaired + (progress.flags.has("damFixed") ? dt / DAM.time : -1), 0, 1);
+    this.rubble.scale.set(1, Math.max(HIDDEN, 1 - this.repaired * 1.25), 1);
+    const rise = THREE.MathUtils.smoothstep(this.repaired, 0.35, 1);
+    this.mended.scale.set(1, Math.max(HIDDEN, rise), 1);
+
     const swimming = player.state === "swim";
     if (swimming !== this.wasSwimming) { if (dt > 0) this.splash(feet.x, feet.y + (swimming ? PLAYER.swim.float : 0.3), feet.z, swimming ? 16 : 7, 1); this.wasSwimming = swimming; }
     if (swimming && tick) {
       const pace = Math.hypot(player.velocity.x, player.velocity.z), y = feet.y + PLAYER.swim.float + 0.02;
       for (const side of [-1, 1]) puffs.add(feet.x + Math.cos(player.facing) * 0.3 * side, y, feet.z - Math.sin(player.facing) * 0.3 * side, Math.cos(player.facing) * side * 0.6, 0.05, -Math.sin(player.facing) * side * 0.6, { size: 0.1 + pace * 0.03, life: 0.7, color: FOAM, alpha: 0.75, drag: 1.4 });
+    }
+  }
+
+  /** Đàn còn lạc thì quanh quẩn tại chỗ; gọi rồi thì chạy một đoạn, sau đó bơi trong thửa ruộng cạnh Bé Nếp. */
+  private moveDucks(dt: number, feet: THREE.Vector3) {
+    const { fields } = this.adventure, home = spot(FLOCK.home.angle, FLOCK.home.out);
+    FLOCKS.forEach(({ id }, i) => { if (!this.progress.flocks.has(id)) this.running[i] = Infinity; else if (this.running[i] < FLOCK.time) this.running[i] += dt; });
+    for (const duck of this.ducks) {
+      const { bone, at, flock, x, z, beat } = duck, lost = fields.flocks[flock], back = this.progress.flocks.has(FLOCKS[flock].id), run = this.running[flock], running = back && run < FLOCK.time;
+      let px: number, pz: number, y = 0, turn = bone.rotation.y, size = 1;
+      if (running) {
+        const dx = home.x - lost.x, dz = home.z - lost.z, far = Math.hypot(dx, dz), gone = Math.max(0, run - (beat % 0.5)) * 3.6;
+        px = lost.x + x + (dx / far) * gone; pz = lost.z + z + (dz / far) * gone;
+        turn = Math.atan2(dx, dz) + Math.sin(this.time * 9 + beat) * 0.2;
+        y = Math.abs(Math.sin(this.time * 13 + beat)) * 0.1;
+        size = 1 - THREE.MathUtils.smoothstep(run, FLOCK.time - 0.4, FLOCK.time);
+      } else {
+        // Bơi vòng quanh chậm rãi, mỗi đàn ở nhà một góc
+        const drift = this.time * 0.22 + beat, cx = back ? home.x + (flock - 1) * 1.5 : lost.x, cz = back ? home.z + (flock === 1 ? 0.9 : -0.3) : lost.z;
+        px = cx + x + Math.sin(drift) * 0.4; pz = cz + z + Math.cos(drift * 0.8) * 0.4;
+        turn = Math.atan2(Math.cos(drift), -Math.sin(drift * 0.8));
+        // Có người tới gần thì nhìn theo, đầu gật gù
+        if (!back && Math.hypot(feet.x - px, feet.z - pz) < 7) turn = Math.atan2(feet.x - px, feet.z - pz);
+        y = Math.sin(this.time * 2.2 + beat) * 0.012;
+      }
+      at.set(px, this.wade(px, pz) + y, pz);
+      bone.position.copy(at);
+      bone.rotation.set(running ? 0.12 : Math.max(0, Math.sin(this.time * 0.9 + beat * 2) - 0.86) * 2.4, turn, running ? Math.sin(this.time * 13 + beat) * 0.18 : 0, "YXZ");
+      bone.scale.setScalar(Math.max(HIDDEN, size));
     }
   }
 }

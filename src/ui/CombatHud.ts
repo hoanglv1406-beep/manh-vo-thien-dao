@@ -3,7 +3,7 @@ import type { Combat, CombatEvent } from "../combat/Combat";
 import type { GameInput } from "../core/input";
 import { COMBAT, ELEMENT_COLORS, type Element } from "../data/combat";
 import { HERO_ACTIONS, type CombatAction } from "../data/controls";
-import { TEXT } from "../data/strings";
+import { FIELD_TEXT, TEXT } from "../data/strings";
 import { cached, make } from "./dom";
 import { ELEMENT_ICONS } from "./icons";
 import type { Faces } from "./portraits";
@@ -165,7 +165,9 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
     /** Hiện một dòng thông báo giữa màn hình. */
     say, sayNext,
     handle(event: CombatEvent) {
-      if (event.type === "hit") pop(event.at, Math.min(2.6, event.foe.spec.height * 0.85), String(event.damage), event.quiet ? "small" : event.heavy ? "big" : "", ELEMENT_COLORS[event.element]);
+      if (event.type === "hit" && event.dull) pop(event.at, event.foe.spec.height + 0.3, FIELD_TEXT.dull, "small", "#d9cdb8");
+      else if (event.type === "shell") pop(event.at, event.foe.spec.height + 0.8, FIELD_TEXT.shell, "reaction", "#ffd08a", 1.25);
+      else if (event.type === "hit") pop(event.at, Math.min(2.6, event.foe.spec.height * 0.85), String(event.damage), event.quiet ? "small" : event.heavy ? "big" : "", ELEMENT_COLORS[event.element]);
       else if (event.type === "reaction") pop(event.at, 2.5, event.spec.name, "reaction", "", 1.25);
       else if (event.type === "hurt") { pop(event.at, 1.5, `-${event.damage}`, "taken"); stingNow = 1; }
       else if (event.type === "dodged") pop(event.at, 1.9, TEXT.dodged, "dodge");

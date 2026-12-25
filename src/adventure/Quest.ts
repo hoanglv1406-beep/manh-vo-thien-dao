@@ -36,5 +36,5 @@ export function linesOf(npc: NpcId, progress: Progress): readonly string[] {
   if (puzzle) return HINT_LINES[puzzle];
   const chest = CHESTS.find(({ id }) => !progress.chests.has(id) && CHEST_LINES[id]);
   if (chest) return CHEST_LINES[chest.id];
-  return progress.chests.size >= CHESTS.length ? ALL_CHESTS : NOTHING_LEFT;
+  return CHESTS.every(({ id }) => progress.chests.has(id)) ? ALL_CHESTS : NOTHING_LEFT;
 }

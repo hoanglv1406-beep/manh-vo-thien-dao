@@ -13,6 +13,8 @@ export class Party {
   power = 1;
   /** Phần thưởng: nhân vào thời gian hồi kỹ năng. */
   cooldownScale = 1;
+  /** Người chưa gặp: thấy tên trong bảng Đội hình nhưng chưa xếp vào đội được. */
+  readonly absent = new Set<string>();
   private wait = 0;
 
   get active() { return this.members[this.index]; }
@@ -23,7 +25,7 @@ export class Party {
   /** Đổi đội hình: đủ ba người khác nhau, ít nhất một người còn đứng. Người đang ra sân còn trong đội thì vẫn ra sân. */
   choose(ids: readonly string[]): boolean {
     const next = this.find([...new Set(ids)]), { active } = this;
-    if (next.length !== DEFAULT_TEAM.length || next.length !== ids.length || next.every(({ hp }) => hp <= 0)) return false;
+    if (ids.some(id => this.absent.has(id)) || next.length !== DEFAULT_TEAM.length || next.length !== ids.length || next.every(({ hp }) => hp <= 0)) return false;
     this.members = next;
     if (next.includes(active) && active.hp > 0) this.index = next.indexOf(active);
     else if (!(next[this.index].hp > 0)) this.index = next.findIndex(({ hp }) => hp > 0);

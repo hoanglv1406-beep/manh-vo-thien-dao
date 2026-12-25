@@ -121,7 +121,10 @@ export class CombatVfx implements HeroKit {
     switch (event.type) {
       case "beat": this.beat(this.combat.party.active.spec.id, event.name, event.beat, event.facing, feet); break;
       case "action": if (event.name === "dodge") this.dust(feet, 6); break;
-      case "hit": this.spark(event.at, ELEMENT_COLORS[event.element], event.quiet ? 2 : event.heavy ? 9 : 5); break;
+      case "shell":
+        for (let i = 0; i < 18; i += 1) { const a = rand(0, TWO_PI), v = rand(1.4, 4); this.puffs.add(event.at.x, event.at.y + rand(0.3, 1), event.at.z, Math.sin(a) * v, rand(1.4, 4), Math.cos(a) * v, { size: rand(0.1, 0.26), life: rand(0.5, 0.95), color: i % 3 ? "#8a6a4a" : "#c2a074", gravity: 9, drag: 0.8 }); }
+        break;
+      case "hit": if (event.dull) { this.spark(event.at, "#d9cdb8", 4); break; } this.spark(event.at, ELEMENT_COLORS[event.element], event.quiet ? 2 : event.heavy ? 9 : 5); break;
       case "reaction": REACTION_VFX[event.spec.id](this, event.at, event.spec); break;
       case "spread":
         // Vệt lửa mực bò từ con này sang con kia

@@ -20,10 +20,12 @@ import { bambooMeshes } from "../Vegetation";
 import { addTerraceBuildings, createWheels } from "./buildings";
 import { createRice } from "./rice";
 import { addBridgePosts } from "./ropeBridge";
+import { FIELD_CAMPS, FIELD_CHESTS, FIELD_NPCS, SCARECROWS } from "../../data/fieldQuest";
 import { edgeAt, groundInfo, outward, rad, roadDistance, roads, spot, steps, terraceGround, tierY } from "./shape";
 import { grassy, terraceBytes, terraceGeometry } from "./terrain";
 import { waterMesh } from "./water";
 import { addWaterProps } from "./waterProps";
+import { addQuestProps } from "./questProps";
 
 /** Hai trạm đèn lồng, đứng quay mặt lên núi. */
 export const terraceStations = TERRACE_STATIONS.map(({ id, angle, out }) => { const { x, z } = spot(angle, out); return { id, point: new THREE.Vector3(x, terraceGround(x, z) + 0.05, z), facing: outward(angle) + Math.PI }; });
@@ -99,6 +101,12 @@ function addRocks(batch: Batch) {
   }
 }
 
+/** Chỗ dành cho rương, người, bù nhìn và địch. */
+const kept = [
+  ...FIELD_CHESTS.map(({ x, z }) => ({ x, z, room: 1.6 })), ...FIELD_NPCS.map(({ angle, out }) => ({ ...spot(angle, out), room: 1.6 })),
+  ...SCARECROWS.map(({ angle, out }) => ({ ...spot(angle, out), room: 0.6 })), ...FIELD_CAMPS.flatMap(({ foes }) => foes.map(({ x, z }) => ({ x, z, room: 1.4 }))),
+];
+
 /** Chỗ đất khô, trống: xa đường, bậc đá, chân bờ dốc, cây và mọi đồ dựng. */
 export function clearGround(x: number, z: number, margin: number) {
   if (insideRim(TERRACE_ISLAND, x, z) < margin + 0.8 || roadDistance(x, z) < margin) return false;
@@ -106,6 +114,7 @@ export function clearGround(x: number, z: number, margin: number) {
   for (let i = 0; i < 8; i += 1) { const around = groundInfo(x + Math.cos(i * 0.785) * margin, z + Math.sin(i * 0.785) * margin); if (around.tier !== tier || around.bank || around.wet || around.lake) return false; }
   if (steps.some(step => Math.hypot(step.foot.x - x, step.foot.z - z) < margin + 2.4)) return false;
   if (CRANKS.some(({ angle, out }) => { const crank = spot(angle, out); return Math.hypot(crank.x - x, crank.z - z) < margin + 2; })) return false;
+  if (kept.some(at => Math.hypot(at.x - x, at.z - z) < margin + at.room)) return false;
   return [...terraceTrees.oaks, ...terraceTrees.bamboo].every(tree => Math.hypot(tree.x - x, tree.z - z) > margin + 1) && tier < 6;
 }
 
@@ -120,12 +129,14 @@ export function buildTerraces() {
 export function* raiseTerraces(view: WaterView = startingWater) {
   const world = new CollisionLayer(), group = new THREE.Group(), fader = new Fader();
   group.name = "ruộng bậc thang";
-  const { top, under } = terraceGeometry();
+  const { top, under, dark } = terraceGeometry();
   yield;
   const surface = new THREE.Mesh(top, banked(yield* groundMaterial(TERRACE_ISLAND, roadDistance, 896, terraceBytes))), rock = new THREE.Mesh(under, paintedMaterial);
   surface.name = "mặt ruộng";
   rock.name = "đá dưới ruộng";
   surface.receiveShadow = surface.castShadow = true;
+  surface.onBeforeShadow = () => top.setDrawRange(0, dark);
+  surface.onAfterShadow = () => top.setDrawRange(0, Infinity);
   surface.renderOrder = 1;
   group.add(surface, rock);
   world.add(top);
@@ -138,6 +149,7 @@ export function* raiseTerraces(view: WaterView = startingWater) {
   addBridgePosts(batch, "south");
   addSigns(batch, terraceGround, terraceSigns);
   addWaterProps(batch);
+  addQuestProps(batch);
   addLotus(batch);
   addRocks(batch);
   yield;

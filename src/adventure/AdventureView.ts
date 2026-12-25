@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { CombatVfx } from "../combat/CombatVfx";
 import { angleDelta, smooth } from "../core/random";
-import { CHEST, LAMPS, MIST_BRIDGE, PINWHEELS, WIND_WAY } from "../data/adventure";
+import { LAMPS, MIST_BRIDGE, PINWHEELS, WIND_WAY } from "../data/adventure";
 import { GATE, NPCS, SEALS } from "../data/quest";
 import { COLORS } from "../data/world";
 import type { Part } from "../player/HeroRig";
@@ -10,11 +10,11 @@ import { paint } from "../world/Batch";
 import { sealGeometry } from "../world/Temple";
 import { paintedMaterial, toon } from "../world/toon";
 import type { Adventure, AdventureEvent } from "./Adventure";
-import { buildFolk, type FolkBones } from "./folk";
+import { buildFolk, moveFolk, type FolkBones } from "./folk";
 import { INTO_WIND, mistBridgeFrame, stoneBridgeFrame } from "./layout";
 import type { Progress } from "./Progress";
 import { questStep } from "./Quest";
-import { PropRig } from "./propRig";
+import { moveLid, PropRig } from "./propRig";
 import { GOLD, GOLD_DARK } from "./props";
 
 const HIDDEN = 1e-4, rand = (low: number, high: number) => low + Math.random() * (high - low);
@@ -166,10 +166,8 @@ export class AdventureView {
     const near = (at: THREE.Vector3, reach = HINT_REACH) => at.distanceToSquared(feet) < reach * reach;
 
     adventure.chests.forEach(({ spec, at }, index) => {
-      const lid = this.lids[index], opened = progress.chests.has(spec.id);
-      lid.open = opened ? Math.min(1, lid.open + dt / CHEST.openTime) : 0;
-      // Bật quá đà một chút rồi về
-      lid.bone.rotation.x = -(1.85 * smoothstep(lid.open, 0, 0.7) - 0.2 * smoothstep(lid.open, 0.7, 1));
+      const opened = progress.chests.has(spec.id);
+      moveLid(this.lids[index], opened, dt);
       if (tick && !opened && Math.random() < 0.4 && near(at, 18)) puffs.add(at.x + rand(-0.5, 0.5), at.y + rand(0.3, 0.8), at.z + rand(-0.4, 0.4), 0, rand(0.4, 0.9), 0, { size: 0.06, life: 1.1, kind: "spark", color: "#ffe08a", drag: 0.5 });
     });
 
@@ -203,18 +201,7 @@ export class AdventureView {
       seal.bone.scale.setScalar(Math.max(HIDDEN, seal.size * (1 + Math.sin(time * 2.2 + i) * 0.03)));
     });
 
-    this.folk.forEach((person, i) => {
-      const { root, torso, head, armL, armR, turn } = person, { at, id } = adventure.folk[i], old = id === "elder", speaking = talk?.npc === id, beside = near(at, 5.5);
-      const toward = Math.atan2(feet.x - at.x, feet.z - at.z);
-      // Đang nói thì quay cả người về phía Lam, đi ngang qua thì chỉ ngoái đầu.
-      root.rotation.y += angleDelta(root.rotation.y, speaking ? toward : turn) * smooth(5, dt);
-      person.look += ((beside ? clamp(angleDelta(root.rotation.y, toward), -0.9, 0.9) : Math.sin(time * 0.4 + i * 2) * 0.25) - person.look) * smooth(5, dt);
-      const breath = Math.sin(time * 1.7 + i), gesture = speaking ? Math.sin(time * 5.2) * 0.5 + 0.5 : 0;
-      torso.rotation.x = (old ? 0.2 : 0.04) + breath * 0.012;
-      head.rotation.set((old ? -0.16 : 0) + (speaking ? Math.sin(time * 6.5) * 0.045 : 0), person.look, 0);
-      armL.rotation.set(-0.15 - gesture * 0.75, 0, 0.16 + gesture * 0.2);
-      armR.rotation.set(old ? -0.34 : -0.75 + breath * 0.05, 0, old ? -0.12 : 0.1);
-    });
+    this.folk.forEach((person, i) => { const { at, id } = adventure.folk[i]; moveFolk(person, id, i, { at, feet, speaking: talk?.npc === id, beside: near(at, 5.5), time, dt }); });
 
     const ripe = questStep(progress) === "shard";
     this.shard.scale.setScalar(ripe ? 1 : HIDDEN);

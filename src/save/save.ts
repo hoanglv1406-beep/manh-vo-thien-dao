@@ -37,6 +37,8 @@ export interface SaveData {
   /** Mức nước từng hồ (true là cao), và chỗ của bè trên tuyến, 0..1. */
   water: WaterState;
   raft: number;
+  /** Đàn vịt đã gọi về. */
+  flocks: string[];
   quest: Record<QuestFlag, boolean>;
 }
 
@@ -99,7 +101,7 @@ export function cleanSave(raw: Raw): SaveData {
     team: ids(raw.team), growth: { xp: number(growth.xp, 0, 1e9, 0), copper: number(growth.copper, 0, 1e9, 0), heroes },
     version: SAVE_VERSION, savedAt: number(raw.savedAt, 0, 1e15, 0), place: cleanPlace(raw.place), station: text(raw.station), active: text(raw.active),
     flasks: Math.floor(number(raw.flasks, 0, 99, 1)),
-    members, chests: ids(raw.chests), puzzles: ids(raw.puzzles), areas: ids(raw.areas), stations: ids(raw.stations), water: cleanWater(raw.water), raft: number(raw.raft, 0, 1, 0),
+    members, chests: ids(raw.chests), puzzles: ids(raw.puzzles), areas: ids(raw.areas), stations: ids(raw.stations), water: cleanWater(raw.water), raft: number(raw.raft, 0, 1, 0), flocks: ids(raw.flocks),
     quest: Object.fromEntries(QUEST_FLAGS.map(flag => [flag, quest[flag] === true])) as SaveData["quest"],
   };
 }

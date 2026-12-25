@@ -1,10 +1,9 @@
 import * as THREE from "three";
 import type { Adventure } from "../adventure/Adventure";
 import type { Progress } from "../adventure/Progress";
-import { questStep, questTarget, sealsLeft } from "../adventure/Quest";
+import { goalOf, goalTarget } from "../adventure/Journey";
 import type { GameInput } from "../core/input";
-import { PUZZLES } from "../data/adventure";
-import { STEP_TEXT } from "../data/quest";
+
 import { TEXT } from "../data/strings";
 import { keyName } from "../settings/keys";
 import { settings } from "../settings/settings";
@@ -47,11 +46,11 @@ export function createQuestHud(layer: HTMLElement, input: GameInput, adventure: 
   return {
     /** feet: chỗ vẽ người chơi trong khung hình này. */
     update(camera: THREE.PerspectiveCamera, feet: THREE.Vector3) {
-      const step = questStep(progress), left = sealsLeft(progress), goalNow = `${step} ${left}`;
+      const { key: goalNow, text, count } = goalOf(progress);
       if (goalNow !== shownGoal) {
-        goalText.textContent = STEP_TEXT[step];
-        goalCount.textContent = step === "puzzles" ? TEXT.seals(PUZZLES.length - left, PUZZLES.length) : "";
-        goalCount.hidden = step !== "puzzles";
+        goalText.textContent = text;
+        goalCount.textContent = count;
+        goalCount.hidden = !count;
         // Nháy một cái cho biết mục tiêu vừa đổi
         if (shownGoal) { goal.classList.remove("fresh"); void goal.offsetWidth; goal.classList.add("fresh"); }
         shownGoal = goalNow;
@@ -75,7 +74,7 @@ export function createQuestHud(layer: HTMLElement, input: GameInput, adventure: 
         }
       }
 
-      const target = speech || adventure.fighting ? null : questTarget(progress, feet, ground, at, adventure.bridge.shown), far = target ? target.distanceTo(feet) : 0, show = target !== null && far > ARRIVED;
+      const target = speech || adventure.fighting ? null : goalTarget(progress, feet, ground, at, adventure.bridge.shown), far = target ? target.distanceTo(feet) : 0, show = target !== null && far > ARRIVED;
       if (show !== marked) { marked = show; marker.classList.toggle("on", show); }
       if (!show) return;
       at.y += 2.6;

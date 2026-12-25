@@ -1,0 +1,19 @@
+{
+  "version": 4,
+  "savedAt": 1766760000000,
+  "place": { "x": 6.4, "y": 5.2, "z": 113.9, "facing": 2.6 },
+  "station": "cau-ruong",
+  "active": "vy",
+  "members": { "lam": { "hp": 640, "energy": 20 }, "vy": { "hp": 700, "energy": 66 }, "moc": { "hp": 950, "energy": 0 } },
+  "flasks": 2,
+  "team": ["vy", "lam", "moc"],
+  "growth": { "xp": 210, "copper": 33, "heroes": { "vy": { "weapon": 2, "nodes": ["don-1"] } } },
+  "chests": ["hien-nha", "sau-xom", "mom-da"],
+  "puzzles": ["chong-chong", "thap-den", "cau-suong", "bac-nuoc"],
+  "quest": { "metElder": true, "gateOpen": true, "bossDown": true, "shardTaken": true, "metDam": true, "damFixed": false, "thachJoined": false, "bullDown": false, "shard2Taken": false },
+  "areas": ["xom-ma"],
+  "stations": ["lang", "den", "cau-ruong"],
+  "water": { "can": false, "be": true, "guong": true },
+  "raft": 0.4,
+  "flocks": ["lua-non"]
+}

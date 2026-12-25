@@ -35,9 +35,11 @@ import { Adventure } from "./adventure/Adventure";
 import { AdventureView } from "./adventure/AdventureView";
 import { FieldsView } from "./adventure/FieldsView";
 import { Progress } from "./adventure/Progress";
-import { questStep, questTarget } from "./adventure/Quest";
+import { goalOf, goalTarget } from "./adventure/Journey";
 import { CHESTS } from "./data/adventure";
-import { STEP_TEXT } from "./data/quest";
+import { CAMPS } from "./data/enemies";
+import { FIELD_CAMPS, FIELD_CHESTS } from "./data/fieldQuest";
+import { ZONES } from "./data/regions";
 import { browserSlot, type SaveData } from "./save/save";
 import { Growth } from "./growth/Growth";
 import { captureGame, restoreGrowth, restoreParty, restoreProgress } from "./save/session";
@@ -178,7 +180,7 @@ async function build() {
   });
   /** Đang chờ vùng mới sau màn mờ. */
   let travelling = false;
-  const combat = new Combat({ world, player: hero, ground, station: VILLAGE.station, stations: [...VILLAGE.stations, ...terraceStations, ...lab ? [lab.LAB_STATION] : []], boss: true, onBlow: blow => adventure.blow(blow), onSlain: foe => adventure.slain(foe), onBossDown: () => adventure.bossDown(), onRevive: () => camera.behind(hero.facing) });
+  const combat = new Combat({ world, water, camps: [...CAMPS, ...FIELD_CAMPS], player: hero, ground, station: VILLAGE.station, stations: [...VILLAGE.stations, ...terraceStations, ...lab ? [lab.LAB_STATION] : []], boss: true, onBlow: blow => adventure.blow(blow), onSlain: foe => adventure.slain(foe), onBossDown: () => adventure.bossDown(), onRevive: () => camera.behind(hero.facing) });
   const growth = new Growth(progress), adventure = new Adventure({ world, ground, combat, progress, growth, water });
   const save = () => inLab || hud.saved(slot.write(captureGame(combat, progress, growth)));
   enter = async saved => {
@@ -222,7 +224,7 @@ async function build() {
   const goalAt = new THREE.Vector3();
   worldMap = createWorldMap(layer, {
     combat, progress, level: () => growth.level, bridgeOpen: () => progress.flags.has("shardTaken"),
-    goal: () => ({ text: STEP_TEXT[questStep(progress)], at: questTarget(progress, hero.position, ground, goalAt, adventure.bridge.shown) }),
+    goal: () => ({ text: goalOf(progress).text, at: goalTarget(progress, hero.position, ground, goalAt, adventure.bridge.shown) }),
     onTravel: station => {
       play();
       combat.settleAt(station);
@@ -239,6 +241,8 @@ async function build() {
   /** Tia nhìn qua tâm màn hình, để tên của Vy bay đúng chỗ tâm ngắm. */
   const sight = combat.sight = { from: new THREE.Vector3(), way: new THREE.Vector3(0, 0, -1) };
   let time = 0, armed = 0, flick = 0, wavesSeen = 0;
+  /** Nhắc cách phá mai cua một lần, sau ba đòn vướng mai mà chưa vỡ được cái nào. */
+  let dulls = 0, shellTold = false;
 
   /** Trận trùm: chuông lắc, camera rung, và một dòng chữ khi có điều cần biết. */
   const duelNews = (what: DuelNews) => {
@@ -248,7 +252,7 @@ async function build() {
     if (what === "strike") giant.ring(boss.move === "wave" ? 12 : 5);
     if (what === "crack") say(text.crack(Math.floor(boss.cracks), BOSS.cracks), 1.8);
     if (what === "stun") say(text.stun, 2.6);
-    if (what === "mend" || (what === "strike" && wavesSeen === 1 && !boss.cracks && !boss.second && boss.move === "wave")) say(text.armorHint, 3.6);
+    if (what === "mend" || (what === "strike" && wavesSeen === 1 && !boss.cracks && !boss.second && boss.move === "wave")) say(text.armorHint(progress.flags.has("thachJoined")), 3.6);
     if (what === "second") { giant.ring(12); camera.shake(1); say(text.second, 2.6); }
     if (what === "summon") say(text.summon, 2.2);
     if (what === "reset") say(text.reset, 3.4);
@@ -291,6 +295,8 @@ async function build() {
       combatHud.handle(event);
       bench?.handle(event);
       if (event.type === "station") save();
+      if (event.type === "hit" && event.dull && !shellTold && (dulls += 1) >= 3) { shellTold = true; combatHud.say(FIELD_TEXT.shellHint, 4.5); }
+      if (event.type === "shell") shellTold = true;
       // Đang đánh trùm thì chưa lưu: mở lại game là trận đặt lại từ đầu, đội và bình cũng như lúc trước trận.
       if (event.type === "flask" && (event.what === "drunk" || event.what === "filled") && !duel.active) save();
       if (event.type === "duel") duelNews(event.what);
@@ -305,7 +311,17 @@ async function build() {
       if (event.type === "raft") combatHud.say(FIELD_TEXT.raft, 2.2);
       if (event.type === "needsRaft") combatHud.say(FIELD_TEXT.needsRaft, 2.6);
       if (event.type === "water" || event.type === "raft") save();
-      if (event.type === "chest") combatHud.say(`${TEXT.rewards[event.spec.kind]}. ${TEXT.chestCount(progress.chests.size, CHESTS.length)}.`, 3.6);
+      if (event.type === "chest") {
+        const field = FIELD_CHESTS.some(({ id }) => id === event.spec.id), all = field ? FIELD_CHESTS : CHESTS;
+        combatHud.say(`${TEXT.rewards[event.spec.kind]}. ${TEXT.chestCount(all.filter(({ id }) => progress.chests.has(id)).length, all.length, ZONES[field ? 1 : 0].name)}.`, 3.6);
+      }
+      if (event.type === "damShut") combatHud.say(FIELD_TEXT.damShut(event.left), 2.6);
+      if (event.type === "damFixed") {
+        combatHud.say(FIELD_TEXT.damFixed, 3.6);
+        camera.shake(0.6);
+        if (event.joined) combatHud.sayNext(FIELD_TEXT.joined(HEROES.find(({ id }) => id === "thach")!.name, input.touch ? null : keyName(settings.value.controls.keys.team[0])), 5);
+      }
+      if (event.type === "flock") combatHud.say(FIELD_TEXT.flock(event.left), 3);
       if (event.type === "solved") combatHud.say(TEXT.solved[event.puzzle], 3.6);
       if (event.type === "needs") combatHud.say(TEXT.needsHero(HEROES.find(({ id }) => id === event.hero)!.name, input.touch ? null : keyName(settings.value.controls.keys.team[0])), 4.5);
       if (event.type === "bridge") combatHud.say(TEXT.bridgeShown, 3);
@@ -318,7 +334,7 @@ async function build() {
       if (event.type === "area" && progress.areas.size > 1) combatHud.sayNext(TEXT.newArea(event.name), 1.8);
       if ((event.type === "area" || event.type === "stationFound") && !duel.active) save();
       if (event.type === "level") combatHud.sayNext(TEXT.levelUp(event.level), 3);
-      if (["chest", "solved", "met", "level", "cleared", "gate", "bossDown", "shard"].includes(event.type)) save();
+      if (["chest", "solved", "met", "level", "cleared", "gate", "bossDown", "shard", "damFixed", "flock"].includes(event.type)) save();
     }
     const { fighter, party } = combat, { move } = fighter;
     armed = fighter.action || combat.fighting ? COMBAT_READY : Math.max(0, armed - live);
@@ -382,7 +398,7 @@ async function build() {
   const { found } = slot, past = new Progress();
   if (found.status === "ready") restoreProgress(found.data, past);
   card.ready({
-    journey: found.status === "ready" ? TEXT.savedAt(STEP_TEXT[questStep(past)].replace(/\.$/, ""), new Date(found.data.savedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })) : null,
+    journey: found.status === "ready" ? TEXT.savedAt(goalOf(past).text.replace(/\.$/, ""), new Date(found.data.savedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })) : null,
     problem: found.status === "broken" || found.status === "newer" ? found.status : null,
   });
 

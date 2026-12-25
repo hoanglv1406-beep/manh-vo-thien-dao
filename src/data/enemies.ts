@@ -1,5 +1,5 @@
 /** Địch: đồ làng nghề bị tro nhập. Mét, giây, m/s. */
-export type FoeKind = "scarecrow" | "lantern";
+export type FoeKind = "scarecrow" | "lantern" | "crab" | "strawman";
 
 export interface FoeSpec {
   name: string;
@@ -18,6 +18,10 @@ export interface FoeSpec {
   arc?: { reach: number; angle: number; lunge: number };
   /** Bắn xa: cầu tro. */
   shot?: { speed: number; radius: number; life: number; height: number };
+  /** Mai chắn phía trước: angle là nửa góc che, share là phần sát thương lọt qua. Nứt đủ một vết thì vỡ, open giây sau mọc lại. */
+  shell?: { angle: number; share: number; open: number };
+  /** Đứng giả cảnh vật tới khi người chơi vào gần chừng này mét. Bị đánh trước thì choáng stun giây. */
+  ambush?: { within: number; stun: number };
   /** Bay lơ lửng, chỉ để vẽ. */
   hover: number;
 }
@@ -32,6 +36,17 @@ export const FOES: Record<FoeKind, FoeSpec> = {
     name: "Đèn Tro", hp: 560, damage: 95, speed: 2.6, turnRate: 6, radius: 0.42, height: 1.9,
     sight: 14, near: 5, far: 9, strikeFrom: 13, windup: 1, lockAim: 0.2, recover: 0.6, rest: [1.5, 2.6],
     shot: { speed: 8.5, radius: 0.34, life: 2.6, height: 1.05 }, hover: 0.55,
+  },
+  // Quay chậm: vòng ra sau lưng là đánh được vào chỗ mềm.
+  crab: {
+    name: "Cua Giáp Bùn", hp: 820, damage: 130, speed: 2.6, turnRate: 1.7, radius: 0.62, height: 1.15,
+    sight: 11, near: 0, far: 1.9, strikeFrom: 2.5, windup: 0.85, lockAim: 0.3, recover: 1, rest: [0.8, 1.6],
+    arc: { reach: 3, angle: 1.6, lunge: 1.3 }, shell: { angle: (70 * Math.PI) / 180, share: 0.15, open: 5 }, hover: 0,
+  },
+  strawman: {
+    name: "Bù Nhìn Rơm", hp: 720, damage: 125, speed: 3.8, turnRate: 9, radius: 0.45, height: 1.85,
+    sight: 11, near: 0, far: 1.7, strikeFrom: 2.4, windup: 0.7, lockAim: 0.2, recover: 0.75, rest: [0.6, 1.3],
+    arc: { reach: 2.9, angle: 1.9, lunge: 1.1 }, ambush: { within: 4.5, stun: 1.5 }, hover: 0,
   },
 };
 
@@ -57,10 +72,12 @@ export const FOE_RULES = {
   /** Không tự bước ra khỏi mép đất. */
   edge: 0.9,
   fallY: -14,
+  /** Không tự bước xuống chỗ nước ngập quá chừng này mét. */
+  wade: 0.5,
   /** Khoảng cách giữa hai con, để không chồng lên nhau. */
   space: 1.15,
   /** Số con cùng lúc được ra đòn, theo loại. */
-  turns: { scarecrow: 1, lantern: 1 } as Record<FoeKind, number>,
+  turns: { scarecrow: 1, lantern: 1, crab: 1, strawman: 1 } as Record<FoeKind, number>,
 } as const;
 
 export interface CampSpec {

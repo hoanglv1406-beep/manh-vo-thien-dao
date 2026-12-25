@@ -18,7 +18,7 @@ export function captureGame(combat: Combat, progress: Progress, growth = new Gro
     members: Object.fromEntries(party.roster.map(({ spec, hp, energy }) => [spec.id, { hp: round(hp), energy: round(energy) }])),
     team: party.team, flasks: combat.flasks,
     growth: { ...growth.earned, heroes: Object.fromEntries([...growth.heroes].map(([id, { weapon, nodes }]) => [id, { weapon, nodes: [...nodes] }])) },
-    chests: [...progress.chests], puzzles: [...progress.puzzles], areas: [...progress.areas], stations: [...progress.stations], water: { ...progress.water }, raft: round(progress.raft),
+    chests: [...progress.chests], puzzles: [...progress.puzzles], areas: [...progress.areas], stations: [...progress.stations], water: { ...progress.water }, raft: round(progress.raft), flocks: [...progress.flocks],
     quest: Object.fromEntries(QUEST_FLAGS.map(flag => [flag, progress.flags.has(flag)])) as SaveData["quest"],
   };
 }
@@ -29,6 +29,7 @@ export function restoreProgress(save: SaveData, progress: Progress) {
   for (const id of save.puzzles) progress.puzzles.add(id);
   Object.assign(progress.water, save.water);
   progress.raft = save.raft;
+  for (const id of save.flocks) progress.flocks.add(id);
   for (const id of save.areas) progress.areas.add(id);
   for (const id of save.stations) progress.stations.add(id);
   for (const flag of QUEST_FLAGS) if (save.quest[flag]) progress.flags.add(flag);

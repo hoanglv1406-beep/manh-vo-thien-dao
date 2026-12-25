@@ -4,6 +4,7 @@ import { Marks } from "../combat/Elements";
 import type { Burn, HitOptions, Target, Weak } from "../combat/Target";
 import { angleDelta, smooth } from "../core/random";
 import { FOE_RULES as RULES, foeAt, type FoeKind, type FoeSpec } from "../data/enemies";
+import type { WaterSource } from "../player/PlayerController";
 import type { CollisionWorld, Contacts } from "../world/Collision";
 
 export type FoeState = "idle" | "alert" | "chase" | "windup" | "recover" | "home" | "tossed" | "stunned" | "dying" | "dead";
@@ -14,6 +15,8 @@ export interface FoeView {
   open: boolean;
   /** Xin lượt ra đòn. Cả trại chỉ có vài lượt cùng lúc. */
   takeTurn(foe: Enemy): boolean;
+  /** Hồ sâu: địch không bơi, nên không bước xuống. */
+  water?: WaterSource;
   /** Đòn vừa ra: cận chiến thì xét trúng, bắn xa thì tạo cầu tro. */
   strike(foe: Enemy): void;
 }
@@ -44,6 +47,10 @@ export class Enemy implements Target {
   /** Quãng đường đã nhảy, để vẽ nhịp nhảy. */
   travelled = 0;
 
+  /** Vết nứt trên mai, và còn bao lâu mai mọc lại. */
+  private cracks = 0;
+  bare = 0;
+  private water?: WaterSource;
   private readonly capsule: Capsule;
   private readonly before = new THREE.Vector3();
   private beforeFacing: number;
@@ -65,6 +72,24 @@ export class Enemy implements Target {
 
   get alive() { return this.state !== "dying" && this.state !== "dead"; }
   get airborne() { return this.state === "tossed"; }
+  get hidden() { return this.state === "idle" && this.spec.ambush !== undefined; }
+  /** Mai đang che phía trước. */
+  get shelled() { return this.spec.shell !== undefined && this.bare <= 0; }
+  through(x: number, z: number) {
+    const { shell } = this.spec;
+    if (!shell || this.bare > 0 || (!x && !z)) return 1;
+    return Math.abs(angleDelta(this.facing, Math.atan2(-x, -z))) < shell.angle ? shell.share : 1;
+  }
+  /** Mai nứt thêm chừng này vết. Trả về true nếu vừa vỡ. */
+  crack(count: number) {
+    const { shell } = this.spec;
+    if (!shell || this.bare > 0 || !this.alive) return false;
+    this.cracks += count;
+    if (this.cracks < 0.999) return false;
+    this.cracks = 0;
+    this.bare = shell.open;
+    return true;
+  }
   get awake() { return this.alive && this.state !== "idle" && this.state !== "home"; }
   /** Hướng đòn đã chốt: né lúc này thì đòn không đuổi theo nữa. */
   get aimLocked() { return this.state === "windup" && this.time >= this.spec.windup - this.spec.lockAim; }
@@ -76,7 +101,7 @@ export class Enemy implements Target {
     this.facing = this.beforeFacing = this.homeFacing;
     this.hp = this.spec.hp;
     this.marks.clear();
-    this.burn.left = this.weak.left = this.blind = this.slow = this.flash = this.flinch = this.stun = 0;
+    this.burn.left = this.weak.left = this.blind = this.slow = this.flash = this.flinch = this.stun = this.cracks = this.bare = 0;
     this.rest = this.nextRest() * 0.5;
     this.enter("idle");
   }
@@ -101,6 +126,8 @@ export class Enemy implements Target {
   /** Trúng đòn. (x, z) là hướng đẩy, dài 1. Trả về true nếu con này vừa chết. */
   hit(damage: number, x: number, z: number, push: number, { lift = 0, stagger = false, stun = 0, quiet = false }: HitOptions = {}): boolean {
     if (!this.alive) return false;
+    // Bù nhìn giả bị đánh trước: lộ ra và choáng.
+    if (this.hidden) stun = Math.max(stun, this.spec.ambush!.stun);
     this.hp = Math.max(0, this.hp - damage);
     this.wake();
     if (!quiet) {
@@ -132,6 +159,8 @@ export class Enemy implements Target {
   step(dt: number, view: FoeView) {
     this.settle();
     this.time += dt;
+    this.water = view.water;
+    this.bare = Math.max(0, this.bare - dt);
     this.flash = Math.max(0, this.flash - dt * 7);
     if (this.state === "dead") return;
     if (this.state === "dying") { if (this.time >= RULES.dying) this.enter("dead"); this.fall(dt); return; }
@@ -208,7 +237,8 @@ export class Enemy implements Target {
 
   private groundAhead(x: number, z: number) {
     probe.set(this.position.x + x * RULES.edge, this.position.y + 0.8, this.position.z + z * RULES.edge);
-    return this.world.solidRay(probe, DOWN, 2.2) >= 0;
+    const far = this.world.solidRay(probe, DOWN, 2.2);
+    return far >= 0 && (this.water?.surface(probe.x, probe.z) ?? -1000) - (probe.y - far) < RULES.wade;
   }
 
   private fall(dt: number) {

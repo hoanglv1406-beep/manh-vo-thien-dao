@@ -8,7 +8,7 @@ import { PLAYER } from "../data/player";
 import { Camp } from "../enemies/Camp";
 import { Duel, type DuelNews } from "../enemies/Duel";
 import type { Enemy } from "../enemies/Enemy";
-import type { Drive, PlayerController, PlayerInput } from "../player/PlayerController";
+import type { Drive, PlayerController, PlayerInput, WaterSource } from "../player/PlayerController";
 import type { CollisionWorld } from "../world/Collision";
 import { Arrows, middle, type Arrow } from "./Arrows";
 import { ClayWall } from "./ClayWall";
@@ -31,7 +31,10 @@ export interface Shot { live: boolean; at: THREE.Vector3; before: THREE.Vector3;
 export type CombatEvent =
   | { type: "action"; name: ActionName }
   | { type: "beat"; name: ActionName; beat: number; facing: number }
-  | { type: "hit"; foe: Target; at: THREE.Vector3; damage: number; element: Element; heavy: boolean; quiet: boolean }
+  /** dull: đòn vướng mai, chỉ lọt một phần. */
+  | { type: "hit"; foe: Target; at: THREE.Vector3; damage: number; element: Element; heavy: boolean; quiet: boolean; dull?: boolean }
+  /** Mai cua vừa vỡ. */
+  | { type: "shell"; foe: Target; at: THREE.Vector3 }
   | { type: "reaction"; spec: ReactionSpec; at: THREE.Vector3 }
   /** Cháy Loang vừa lan từ con này sang con kia. */
   | { type: "spread"; from: THREE.Vector3; to: THREE.Vector3 }
@@ -80,6 +83,8 @@ export interface CombatOptions {
   camps?: readonly CampSpec[];
   /** Mỗi nhịp đòn chạm tới, dù có trúng địch hay không. Dùng cho đồ vật phản ứng với đòn đánh. */
   onBlow?: (blow: Blow) => void;
+  /** Hồ sâu, để địch không bước xuống. */
+  water?: WaterSource;
   /** Có trận trùm ở sân đền không. */
   boss?: boolean;
   /** Vừa hạ một con địch thường. */
@@ -125,8 +130,8 @@ export class Combat {
   private events: CombatEvent[] = [];
   private freezeRest = 0;
   private near: Target[] = [];
-  /** Lần vung đòn nặng đã làm nứt giáp rồi. */
-  private cracked = -1;
+  /** Lần vung đòn nặng gần nhất, và những con đã bị nó làm nứt giáp. */
+  private readonly cracked = { serial: -1, foes: new Set<Target>() };
   private readonly drive: Drive = { x: 0, z: 0, facing: null, holdJump: false };
   private way = { x: 0, z: 1 };
   private facing = 0;
@@ -279,7 +284,8 @@ export class Combat {
     this.stepArrows(dt);
     this.stepZones(dt);
     this.stepBurns(dt);
-    const foeView = { player: player.position.clone(), open: !party.wiped, strike: (foe: Enemy) => this.foeStrikes(foe) };
+    // Bơi ra giữa hồ thì địch chịu, quay về chỗ.
+    const foeView = { player: player.position.clone(), open: !party.wiped && player.state !== "swim", water: this.options.water, strike: (foe: Enemy) => this.foeStrikes(foe) };
     for (const camp of this.camps) camp.step(dt, foeView);
     this.stepDuel(dt, foeView.player, foeView.open);
     this.keepApart();
@@ -405,11 +411,23 @@ export class Combat {
       struck += 1;
       if (move.burn) this.ignite(foe, { ...move.burn, spread: 0, hops: 0 });
       this.wound(foe, move.damage, spec.element, dx / far, dz / far, move);
-      if (name === "heavy" && foe.crack && this.cracked !== this.fighter.serial) { this.cracked = this.fighter.serial; foe.crack(COMBAT.heavyCrack); }
+      if (name === "heavy") this.chip(foe);
     }
     if (struck) {
       this.landed(move);
     }
+  }
+
+  /** Đòn nặng làm nứt giáp, mỗi cú vung chỉ tính một lần cho mỗi con. */
+  private chip(foe: Target) {
+    const { cracked, fighter: { serial } } = this;
+    if (cracked.serial !== serial) { cracked.serial = serial; cracked.foes.clear(); }
+    if (cracked.foes.has(foe)) return;
+    cracked.foes.add(foe);
+    this.crack(foe, COMBAT.heavyCrack);
+  }
+  private crack(foe: Target, count: number) {
+    if (foe.crack?.(count)) this.events.push({ type: "shell", foe, at: foe.position.clone() });
   }
 
   private landed({ energy, freeze, shake }: Move) {
@@ -498,7 +516,7 @@ export class Combat {
   private pierce({ move, name, element, power }: Arrow, foe: Target, x: number, z: number, first = true) {
     if (move.weaken) this.weaken(foe, move.weaken, element);
     this.wound(foe, move.damage * power, element, x, z, move);
-    if (name === "heavy" && power > 0.999) foe.crack?.(COMBAT.heavyCrack);
+    if (name === "heavy" && power > 0.999) this.crack(foe, COMBAT.heavyCrack);
     if (first) this.landed(move);
   }
 
@@ -597,7 +615,7 @@ export class Combat {
     this.way = { x: 0, z: 0 };
     this.steer();
     player.step(dt, IDLE, view);
-    const foeView = { player: player.position.clone(), open: false, strike: () => {} };
+    const foeView = { player: player.position.clone(), open: false, water: options.water, strike: () => {} };
     for (const camp of this.camps) camp.step(dt, foeView);
     this.stepDuel(dt, foeView.player, false);
     for (const shot of this.shots) shot.live = false;
@@ -623,11 +641,13 @@ export class Combat {
   // --- Địch ---
 
   private wound(foe: Target, damage: number, element: Element, x: number, z: number, { push = 0, lift = 0, stagger = false, mark = false, quiet = false }: { push?: number; lift?: number; stagger?: boolean; mark?: boolean; quiet?: boolean }) {
-    const armor = foe.armor ?? 1;
+    const through = foe.through?.(x, z) ?? 1, armor = (foe.armor ?? 1) * through, dull = through < 1;
     if (armor <= 0) return;
+    // Vướng mai thì không hất, không khựng được.
+    if (dull) { push *= 0.3; lift = 0; stagger = false; }
     const amount = Math.round(damage * armor * (foe.weak.left > 0 ? 1 + foe.weak.more : 1) * (0.94 + this.random() * 0.12)), at = this.surface(foe);
     const slain = foe.hit(amount, x, z, push, { lift, stagger, quiet });
-    this.events.push({ type: "hit", foe, at, damage: amount, element, heavy: stagger, quiet });
+    this.events.push({ type: "hit", foe, at, damage: amount, element, heavy: stagger, quiet, dull });
     if (slain) this.slain(foe, at);
     const reaction = mark ? foe.marks.apply(element) : null;
     if (reaction) this.react(reaction, foe);
@@ -663,9 +683,12 @@ export class Combat {
       foe.marks.clear(spec.rest);
       if (!foe.alive) continue;
       const dx = foe.position.x - from.x, dz = foe.position.z - from.z, far = Math.hypot(dx, dz) || 1;
-      const armor = foe.armor ?? 1, amount = Math.round(spec.damage * this.party.power * armor * (foe.weak.left > 0 ? 1 + foe.weak.more : 1));
+      // Giáp trùm tính theo lúc trước vết nứt này; mai cua thì vỡ rồi mới tới sát thương.
+      const worn = foe.armor ?? 1;
+      if (spec.crack && worn > 0) this.crack(foe, spec.crack);
+      const armor = worn * (foe.through?.(dx / far, dz / far) ?? 1), amount = Math.round(spec.damage * this.party.power * armor * (foe.weak.left > 0 ? 1 + foe.weak.more : 1));
       if (armor <= 0) continue;
-      if (spec.crack) foe.crack?.(spec.crack);
+
       if (spec.weaken) this.weaken(foe, spec.weaken, spec.element);
       if (spec.burn) this.ignite(foe, { ...spec.burn, damage: spec.burn.damage * this.party.power });
       // Kéo: đà vừa đủ để trượt tới sát tâm rồi dừng. Con ở tâm thì đứng nguyên.

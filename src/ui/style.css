@@ -143,6 +143,9 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #a9dcea; ove
 .kind svg { display: block; width: 100%; height: 100%; stroke: var(--ink); stroke-width: 1.4; paint-order: stroke; }
 .badge { position: absolute; right: 8px; top: 8px; width: 22px; height: 22px; display: none; place-items: center; border-radius: 5px; background: var(--ink); color: var(--paper); font-size: 13px; font-weight: 700; font-style: normal; }
 .person.in .badge { display: grid; }
+.person.absent { cursor: default; border-style: dashed; background: transparent; }
+.person.absent .face { filter: grayscale(1) brightness(0.72); opacity: 0.55; }
+.who-one:disabled { cursor: default; opacity: 0.4; filter: grayscale(1); }
 .fallen .face { filter: grayscale(1) brightness(.6); }
 .about { margin: 0; font-size: 15px; }
 .about div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 14px; padding: 7px 0; border-top: 1px solid var(--edge); line-height: 1.45; }
@@ -180,7 +183,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #a9dcea; ove
 .lock-hint { position: absolute; left: 50%; bottom: 96px; translate: -50% 0; margin: 0; max-width: calc(100vw - 32px); padding: 9px 16px; border-radius: 8px; background: rgb(40 28 36 / .72); color: var(--paper); font-size: 15px; opacity: 0; transition: opacity .3s; }
 .lock-hint.on { opacity: 1; }
 
-.saved { position: absolute; right: 128px; top: max(24px, env(safe-area-inset-top)); margin: 0; max-width: min(300px, 50vw); padding: 5px 12px; border-radius: 8px; background: rgb(40 28 36 / .6); color: var(--paper); font-size: 14px; font-weight: 600; opacity: 0; transition: opacity .3s; }
+.saved { position: absolute; right: 182px; top: max(24px, env(safe-area-inset-top)); margin: 0; max-width: min(300px, 50vw); padding: 5px 12px; border-radius: 8px; background: rgb(40 28 36 / .6); color: var(--paper); font-size: 14px; font-weight: 600; opacity: 0; transition: opacity .3s; }
 .saved.on { opacity: 1; }
 
 .gear { position: absolute; right: 16px; top: max(16px, env(safe-area-inset-top)); display: none; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 12px; background: rgb(40 28 36 / .45); color: var(--paper); cursor: pointer; pointer-events: auto; }

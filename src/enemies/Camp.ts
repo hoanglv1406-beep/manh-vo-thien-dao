@@ -47,8 +47,10 @@ export class Camp {
     if (!this.near) { if (this.fighting) this.reset(); return; }
 
     const tooFar = Math.hypot(player.x - this.center.x, player.z - this.center.z) > this.spec.leash + 4;
-    if (view.open && !tooFar && this.foes.some(foe => foe.state === "idle" && Math.abs(player.y - foe.position.y) < 4
-      && Math.hypot(player.x - foe.position.x, player.z - foe.position.z) < foe.spec.sight)) for (const foe of this.foes) foe.wake();
+    if (view.open && !tooFar && this.foes.some(foe => foe.state === "idle" && !foe.hidden && Math.abs(player.y - foe.position.y) < 4
+      && Math.hypot(player.x - foe.position.x, player.z - foe.position.z) < foe.spec.sight)) for (const foe of this.foes) if (!foe.hidden) foe.wake();
+    // Bù nhìn giả nằm im tới khi có người vào sát, kể cả lúc đồng bọn đang đánh.
+    if (view.open) for (const foe of this.foes) if (foe.hidden && foe.position.distanceTo(player) < foe.spec.ambush!.within) foe.wake();
 
     const full: FoeView = { ...view, takeTurn: foe => this.canStrike(foe.kind) };
     for (const foe of this.foes) {

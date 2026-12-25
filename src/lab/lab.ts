@@ -46,8 +46,11 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", tex
 };
 
 /** Bảng điều khiển phòng thử. Bấm được cả khi tạm dừng (Esc để nhả chuột). */
-export function openLab({ layer, stage, combat, growth, adventure, ground, world, regions, hero, travel, showCamp, dropCamp }: LabOptions) {
+export function openLab({ layer, stage, combat, progress, growth, adventure, ground, world, regions, hero, travel, showCamp, dropCamp }: LabOptions) {
   const { party } = combat, made: Camp[] = [], held = { cooldown: false, energy: false, hp: false };
+  // Phòng thử có đủ sáu người.
+  progress.flags.add("thachJoined");
+  adventure.applyRewards();
   const panel = make("aside", "lab"), body = make("div", "lab-body"), fold = make("button", "lab-fold", "Phòng thử"), meter = make("output", "lab-meter");
   panel.append(fold, body);
   layer.append(panel);
@@ -99,6 +102,8 @@ export function openLab({ layer, stage, combat, growth, adventure, ground, world
   button(foes, "5 hình nộm", () => summon("scarecrow", 5, true));
   button(foes, "Bù Nhìn", () => summon("scarecrow", 1));
   button(foes, "Đèn Tro", () => summon("lantern", 1));
+  button(foes, "Cua Giáp Bùn", () => summon("crab", 1));
+  button(foes, "Bù Nhìn Rơm", () => summon("strawman", 1));
   button(foes, "Cả nhóm", () => { summon("scarecrow", 3); summon("lantern", 2); });
   button(foes, "Xóa hết", clear);
 

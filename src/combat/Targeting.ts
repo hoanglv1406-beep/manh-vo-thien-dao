@@ -18,7 +18,7 @@ export class Targeting {
     let best = Infinity;
     for (const foe of foes) {
       const away = far(from, foe.position);
-      if (!foe.alive || away > LOCK.reach) continue;
+      if (!foe.alive || foe.hidden || away > LOCK.reach) continue;
       const off = Math.abs(angleDelta(view + Math.PI, angleTo(from, foe.position)));
       // Con giữa màn hình được ưu tiên hơn con gần.
       const score = off * 9 + away;
@@ -32,7 +32,7 @@ export class Targeting {
     const now = angleTo(from, this.target.position);
     let best = Infinity, next: Target | null = null;
     for (const foe of foes) {
-      if (!foe.alive || foe === this.target || far(from, foe.position) > LOCK.reach) continue;
+      if (!foe.alive || foe.hidden || foe === this.target || far(from, foe.position) > LOCK.reach) continue;
       // Quay sang phải là góc giảm.
       const off = -side * angleDelta(now, angleTo(from, foe.position));
       if (off > 0 && off < best) { best = off; next = foe; }
@@ -49,7 +49,7 @@ export class Targeting {
     let best: number = LOCK.next;
     for (const foe of foes) {
       const away = far(from, foe.position);
-      if (foe.alive && away < best) { best = away; this.target = foe; }
+      if (foe.alive && !foe.hidden && away < best) { best = away; this.target = foe; }
     }
   }
 
@@ -59,7 +59,7 @@ export class Targeting {
     let best = Infinity, found: Target | null = null;
     for (const foe of foes) {
       const away = far(from, foe.position), off = Math.abs(angleDelta(facing, angleTo(from, foe.position)));
-      if (!foe.alive || away > reach || (off > ASSIST.angle && away > 1.4)) continue;
+      if (!foe.alive || foe.hidden || away > reach || (off > ASSIST.angle && away > 1.4)) continue;
       // Nhắm xa thì con đúng hướng quan trọng hơn con gần.
       const score = away + off * (reach > ASSIST.reach ? 9 : 1.5);
       if (score < best) { best = score; found = foe; }

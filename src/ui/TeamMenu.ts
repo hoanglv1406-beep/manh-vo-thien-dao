@@ -75,13 +75,14 @@ export function createTeamMenu(layer: HTMLElement, { combat, growth, faces, onCh
     lines.append(head, role);
     card.append(picture.holder, lines, badge);
     list.append(card);
-    return { id, card, badge };
+    return { id, card, badge, role };
   });
   const about = make("dl", "about"), aboutTitle = make("h2");
   pages.team.append(make("p", "page-note", T.note), row, mix, healer, make("h2", "", T.everyone), list, aboutTitle, about);
 
   /** Đưa một người vào chỗ đang chọn. Người đó đã ở chỗ khác thì hai người đổi chỗ. */
   function pick(id: HeroId) {
+    if (party.absent.has(id)) { lock.textContent = T.absentPick(HEROES.find(hero => hero.id === id)!.name); paint(true); return; }
     who = id;
     if (!combat.teamLock) {
       const team = [...party.team], at = team.indexOf(id);
@@ -155,13 +156,15 @@ export function createTeamMenu(layer: HTMLElement, { combat, growth, faces, onCh
       return chip;
     })] : [make("span", "", T.noReactions)]));
     healer.hidden = party.members.some(({ spec }) => [spec.skill, spec.ultimate].some(({ heal, zone }) => heal || zone?.heal));
-    for (const { id, card, badge } of people) {
-      const at = team.indexOf(id);
+    for (const { id, card, badge, role } of people) {
+      const at = team.indexOf(id), absent = party.absent.has(id);
+      card.classList.toggle("absent", absent);
+      role.textContent = absent ? T.absent[id] ?? "" : HERO_TEXT[id].role;
       badge.textContent = at < 0 ? "" : String(at + 1);
       card.classList.toggle("in", at >= 0);
       card.classList.toggle("fallen", party.roster.find(({ spec }) => spec.id === id)!.hp <= 0);
       card.setAttribute("aria-pressed", String(id === who));
-      card.setAttribute("aria-disabled", String(locked !== null));
+      card.setAttribute("aria-disabled", String(locked !== null || absent));
     }
     const { spec: { name, skill, ultimate } } = party.roster.find(({ spec }) => spec.id === who)!, words = HERO_TEXT[who];
     aboutTitle.textContent = name;
@@ -171,7 +174,7 @@ export function createTeamMenu(layer: HTMLElement, { combat, growth, faces, onCh
       return line;
     }));
 
-    for (const { id, card } of pickers) card.setAttribute("aria-pressed", String(id === who));
+    for (const { id, card } of pickers) { card.setAttribute("aria-pressed", String(id === who)); card.disabled = party.absent.has(id); }
     const { rank, copper: have } = growth, bold = growth.of(who).weapon, cost = growth.weaponCost(who), points = growth.pointsLeft(who);
     levelName.textContent = T.level(rank.level);
     levelText.textContent = rank.need ? T.xp(rank.have, rank.need) : T.top;

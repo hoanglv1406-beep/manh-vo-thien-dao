@@ -26,7 +26,12 @@ export const LOOT = {
   /** Mở cổng đền. Nhiệm vụ chính của một vùng cho khoảng hai phần ba kinh nghiệm tới cấp trùm, phần còn lại là khoảng nửa số việc phụ. */
   gate: { xp: 100, copper: 20 } as Loot,
   boss: { xp: 400, copper: 100 } as Loot,
-  foes: { scarecrow: { xp: 14, copper: 3 }, lantern: { xp: 14, copper: 3 } } as Record<FoeKind, Loot>,
+  foes: { scarecrow: { xp: 14, copper: 3 }, lantern: { xp: 14, copper: 3 }, crab: { xp: 22, copper: 5 }, strawman: { xp: 22, copper: 5 } } as Record<FoeKind, Loot>,
+  /** Ruộng Bậc Thang. dam: sửa xong đập, flock: mỗi đàn vịt. */
+  fields: {
+    chests: { common: { xp: 70, copper: 25 }, hidden: { xp: 110, copper: 40 }, puzzle: { xp: 110, copper: 40 } } as Record<ChestKind, Loot>,
+    puzzle: { xp: 160, copper: 30 } as Loot, dam: { xp: 210, copper: 40 } as Loot, flock: { xp: 50, copper: 15 } as Loot, boss: { xp: 600, copper: 200 } as Loot,
+  },
 };
 
 /** Ba nhánh, mỗi nhánh hai ô: ô 2 cần ô 1. Id ô là "nhánh-số" và được ghi vào bản lưu, nên không đổi. */

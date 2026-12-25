@@ -3,6 +3,7 @@ import type { Blow, Combat } from "../combat/Combat";
 import { CHEST, CHESTS, LAMPS, NEED_REACH, PINWHEELS, PUZZLE_NEEDS, REWARDS, type ChestKind, type ChestSpec, type PuzzleId } from "../data/adventure";
 import type { HeroId } from "../data/characters";
 import { ACTIONS, type Action } from "../data/controls";
+import { FIELD_CHESTS, JOIN_LINES } from "../data/fieldQuest";
 import { GATE, NPCS, TALK, TEMPLE, TEMPLE_ISLE, type NpcId } from "../data/quest";
 import type { Growth } from "../growth/Growth";
 import type { Enemy } from "../enemies/Enemy";
@@ -17,7 +18,8 @@ import { Lamps } from "./Lamps";
 import { MistBridge } from "./MistBridge";
 import { Pinwheels } from "./Pinwheels";
 import type { Progress } from "./Progress";
-import { linesOf, questStep, sealsLeft } from "./Quest";
+import { wordsOf } from "./Journey";
+import { questStep, sealsLeft } from "./Quest";
 
 /** Việc vừa xảy ra, để hình ảnh, HUD và phần lưu game đọc mỗi khung hình. */
 export type AdventureEvent =
@@ -45,11 +47,11 @@ export type AdventureEvent =
   | { type: "stationFound" }
   | FieldEvent;
 
-export type PromptKind = "chest" | "pinwheel" | "gate" | "gateShut" | "shard" | "crank" | "stone" | "timber" | NpcId;
+export type PromptKind = "chest" | "pinwheel" | "gate" | "gateShut" | "shard" | "crank" | "stone" | "timber" | "dam" | "damShut" | "ducks" | NpcId;
 /** Việc làm được ngay tại chỗ đứng khi bấm phím Tương tác. label: lời nhắc riêng, thay cho lời chung của loại đó. */
 export interface Prompt { kind: PromptKind; at: THREE.Vector3; use: () => void; label?: string }
 
-export interface Talk { npc: NpcId; name: string; lines: readonly string[]; index: number }
+export interface Talk { npc: NpcId; name: string; lines: readonly string[]; index: number; /** Đi xa hơn chừng này mét thì tự đóng. */ leave: number }
 
 export interface AdventureInput { takePress(action: Action): boolean }
 export interface AdventureOptions { world: CollisionWorld; ground: (x: number, z: number) => number; combat: Combat; progress: Progress; /** Không có thì mọi người giữ chỉ số gốc. */ growth?: Growth; /** Mực nước dùng chung với người chơi và phần vẽ. */ water?: Water }
@@ -86,7 +88,14 @@ export class Adventure {
     this.gate = new Gate(world);
     this.ropeBridge = new RopeBridge(world);
     this.fields = new Fields(world, options.progress, options.water ?? new Water(options.progress));
-    this.folk = NPCS.map(({ id, name, ...spot }) => ({ id, name, at: on(spot) }));
+    this.folk = [...NPCS.map(({ id, name, ...spot }) => ({ id, name, at: on(spot) })), ...this.fields.folk];
+    this.callFriends();
+  }
+
+  /** Ai chưa gặp thì chưa vào đội được. */
+  private callFriends() {
+    const { combat: { party: { absent } }, progress: { flags } } = this.options;
+    if (flags.has("thachJoined")) absent.delete("thach"); else absent.add("thach");
   }
 
   /** Đang đánh trùm: mục tiêu ở ngay trước mặt, không cần dấu chỉ. */
@@ -165,7 +174,8 @@ export class Adventure {
   private takeFieldEvents() {
     for (const event of this.fields.drain()) {
       this.events.push(event);
-      if (event.type === "solved") this.applyRewards();
+      if (event.type === "solved" || event.type === "damFixed" || event.type === "flock") this.applyRewards();
+      if (event.type === "damFixed" && event.joined) this.speak(this.folk.find(({ id }) => id === "potter")!, JOIN_LINES);
     }
   }
 
@@ -196,14 +206,16 @@ export class Adventure {
       const far = Math.hypot(at.x - position.x, at.z - position.z);
       if (far < reach && far < near && Math.abs(at.y - position.y) < 1.2) { near = far; found = { kind, at, use, label }; }
     };
+    const { fields } = this;
+    fields.chests.forEach(({ spec, at }, index) => { if (!progress.chests.has(spec.id) && fields.chestShown(index)) offer("chest", at, CHEST.reach, () => this.open(spec, at)); });
     for (const { spec, at } of this.chests) if (!progress.chests.has(spec.id)) offer("chest", at, CHEST.reach, () => this.open(spec, at));
     if (!progress.puzzles.has("chong-chong")) this.posts.forEach((at, index) => offer("pinwheel", at, PINWHEELS.reach, () => this.turn(index)));
-    for (const each of this.folk) offer(each.id, each.at, TALK.reach, () => this.speak(each));
+    for (const each of this.folk) if (each.id !== "potter" || fields.potterHere) offer(each.id, each.at, TALK.reach, () => this.speak(each));
     if (!progress.flags.has("gateOpen")) {
       const ready = questStep(progress) === "gate";
       offer(ready ? "gate" : "gateShut", this.gateAt, GATE.reach, () => this.tryGate(ready));
     }
-    this.fields.offer(offer);
+    fields.offer(offer);
     if (questStep(progress) === "shard") offer("shard", this.shardAt, 2.2, () => this.takeShard());
     return found;
   }
@@ -218,10 +230,11 @@ export class Adventure {
 
   // --- Dân làng ---
 
-  private speak({ id, name, at }: { id: NpcId; name: string; at: THREE.Vector3 }) {
-    const { combat: { player }, progress } = this.options, { position } = player;
+  private speak({ id, name, at }: { id: NpcId; name: string; at: THREE.Vector3 }, lines = wordsOf(id, this.options.progress)) {
+    const { combat: { player } } = this.options, { position } = player;
     player.facing = Math.atan2(at.x - position.x, at.z - position.z);
-    this.talk = { npc: id, name, lines: linesOf(id, progress), index: 0 };
+    // Thạch lên tiếng khi người chơi còn đứng ở chân bậc, xa hơn tầm nói chuyện thường.
+    this.talk = { npc: id, name, lines, index: 0, leave: Math.max(TALK.leave, at.distanceTo(position) + 1.5) };
   }
 
   private stepTalk(input: AdventureInput) {
@@ -229,13 +242,16 @@ export class Adventure {
     const next = input.takePress("interact") || input.takePress("attack") || input.takePress("jump");
     // Phím khác bấm trong lúc nói chuyện thì bỏ, để nói xong không tự nhảy hay tung chiêu.
     for (const action of ACTIONS) input.takePress(action);
-    if (party.wiped || spot.distanceTo(player.position) > TALK.leave) { this.talk = null; return; }
+    const end = () => { this.talk = null; if (progress.flags.has("thachJoined")) this.fields.leavePotter(); };
+    if (party.wiped || spot.distanceTo(player.position) > talk.leave) { end(); return; }
     if (!next) return;
     talk.index += 1;
     if (talk.index < talk.lines.length) return;
-    this.talk = null;
-    if (talk.npc !== "elder" || progress.flags.has("metElder")) return;
-    progress.flags.add("metElder");
+    end();
+    // Gặp Cụ Đạc, rồi bên ruộng là Bà Mẫn. Thạch chỉ chỗ sang bà, chưa tính là đã nhận việc.
+    const met = talk.npc === "elder" ? "metElder" : talk.npc === "damkeeper" ? "metDam" : null;
+    if (!met || progress.flags.has(met)) return;
+    progress.flags.add(met);
     this.events.push({ type: "met" });
   }
 
@@ -271,7 +287,8 @@ export class Adventure {
   /** Tính lại chỉ số từ cấp, vũ khí, cây kỹ năng và số rương đã mở. Gọi mỗi khi một trong số đó đổi. Máu tối đa tăng bao nhiêu thì máu đang có tăng theo bấy nhiêu. */
   applyRewards() {
     const { combat, progress, growth } = this.options, { party, player } = combat, level = growth?.level ?? 1;
-    const opened = (kind: ChestKind) => CHESTS.filter(chest => chest.kind === kind && progress.chests.has(chest.id)).length;
+    const opened = (kind: ChestKind) => [...CHESTS, ...FIELD_CHESTS].filter(chest => chest.kind === kind && progress.chests.has(chest.id)).length;
+    this.callFriends();
     for (const member of party.roster) {
       if (growth) member.spec = growth.specOf(member.spec.id);
       const most = Math.round(member.spec.hp * (1 + REWARDS.commonHp * opened("common")));

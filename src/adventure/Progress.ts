@@ -14,6 +14,8 @@ export class Progress {
   /** Khu đã đi, để bản đồ hiện, và trạm đã ghé, để dịch chuyển. */
   readonly areas = new Set<string>();
   readonly stations = new Set<string>();
+  /** Đàn vịt đã gọi về. */
+  readonly flocks = new Set<string>();
   /** Mức nước đã chọn ở từng cửa, và chỗ của bè trên tuyến (0..1). */
   readonly water = startingWater();
   raft = 0;

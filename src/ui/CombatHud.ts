@@ -1,0 +1,200 @@
+import * as THREE from "three";
+import type { Combat, CombatEvent } from "../combat/Combat";
+import type { GameInput } from "../core/input";
+import { COMBAT, ELEMENT_COLORS } from "../data/combat";
+import { HERO_ACTIONS, type CombatAction } from "../data/controls";
+import { TEXT } from "../data/strings";
+import { keyName } from "../settings/keys";
+import { settings } from "../settings/settings";
+
+/** Số trên đầu địch: bao lâu thì tan, giây. */
+const NUMBER_TIME = 0.85, NUMBERS = 28;
+const ICONS = {
+  ember: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M13 2c1 4-4 6-4 10a3 3 0 0 0 6 .5c2 2 2.500 4 1.500 6A7 7 0 0 1 5 16c0-6 6-8 8-14z"/></svg>`,
+  mist: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.500c4 5 6.500 8 6.500 11.500a6.500 6.500 0 0 1-13 0C5.500 10.500 8 7.500 12 2.500z"/></svg>`,
+  skill: { lam: "M4 12 14 3l-2 7 8-1-10 12 2-8z", nhien: "M12 21 3 9c5-6 13-6 18 0zM12 21 8 7M12 21l4-14", moc: "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z" },
+  ultimate: { lam: "M3 8c5-5 13-4 14 2s-8 6-7 1M5 16c5 4 12 4 16-1", nhien: "M12 3c3 5-3 6 1 10 2-1 2-3 2-3 4 5 1 11-4 11S4 15 7 10c1 2 2 2 2 2-1-4 3-5 3-9z", moc: "M7 14a4 4 0 0 1 0-8 6 6 0 0 1 11 1 3.500 3.500 0 0 1 0 7zM8 17l-1 4M12.500 17l-1 4M17 17l-1 4" },
+};
+
+const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ""): HTMLElementTagNameMap[K] => {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  return element;
+};
+/** Chỉ ghi vào trang khi giá trị thật sự đổi. */
+const cached = (write: (value: string) => void) => { let last = ""; return (value: string) => { if (value !== last) { last = value; write(value); } }; };
+
+/** Máu, chân dung ba người, hồi chiêu, số sát thương, thanh máu địch, và các nút chiến đấu cho điện thoại. */
+export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameInput, pictures: HTMLCanvasElement[]) {
+  const { party } = combat, root = make("div", "combat-hud"), world = make("div", "combat-world");
+
+  // --- Máu người đang ra sân ---
+  const vital = make("div", "vital"), vitalName = make("span", "vital-name"), vitalText = make("span", "vital-text"), bar = make("div", "vital-bar"), ghost = make("i", "vital-ghost"), fill = make("i", "vital-fill");
+  bar.setAttribute("role", "meter");
+  bar.setAttribute("aria-label", TEXT.health);
+  bar.append(ghost, fill);
+  const vitalHead = make("div", "vital-head");
+  vitalHead.append(vitalName, vitalText);
+  vital.append(vitalHead, bar);
+
+  // --- Chân dung ---
+  const team = make("div", "team"), mates = party.members.map((member, index) => {
+    const card = make("button", "mate"), key = make("span", "mate-key"), hp = make("i", "mate-hp"), energy = make("i", "mate-energy"), wait = make("span", "mate-wait");
+    card.type = "button";
+    card.tabIndex = -1;
+    card.setAttribute("aria-label", TEXT.switchTo(member.spec.name));
+    card.style.setProperty("--tone", ELEMENT_COLORS[member.spec.element]);
+    const face = make("span", "mate-face"), lines = make("span", "mate-lines"), track = make("b", ""), track2 = make("b", "");
+    track.append(hp);
+    track2.append(energy);
+    lines.append(make("span", "mate-name", member.spec.name), track, track2);
+    face.append(pictures[index], wait);
+    card.append(lines, face, key);
+    card.addEventListener("pointerdown", event => { event.preventDefault(); input.press(HERO_ACTIONS[index]); input.release(HERO_ACTIONS[index]); });
+    team.append(card);
+    return { card, key, hp: cached(value => { hp.style.transform = value; }), energy: cached(value => { energy.style.transform = value; }), wait: cached(value => { wait.textContent = value; }) };
+  });
+
+  // --- Kỹ năng, và nút cho điện thoại ---
+  const pad = make("div", "pad");
+  const button = (action: CombatAction, className: string, label: string) => {
+    const made = make("button", `pad-button ${className}`);
+    made.type = "button";
+    made.tabIndex = -1;
+    made.setAttribute("aria-label", label);
+    made.addEventListener("pointerdown", event => { event.preventDefault(); made.setPointerCapture(event.pointerId); input.press(action); });
+    for (const end of ["pointerup", "pointercancel"] as const) made.addEventListener(end, () => input.release(action));
+    pad.append(made);
+    return made;
+  };
+  button("attack", "pad-attack", TEXT.touchAttack).textContent = TEXT.touchAttack;
+  button("dodge", "pad-dodge", TEXT.touchDodge).textContent = TEXT.touchDodge;
+  button("lock", "pad-lock", TEXT.touchLock).textContent = TEXT.touchLock;
+  const spells = (["skill", "ultimate"] as const).map(action => {
+    const made = button(action, `spell spell-${action}`, action), icon = make("span", "spell-icon"), left = make("span", "spell-left"), key = make("span", "spell-key");
+    made.append(icon, left, key);
+    return { action, made, icon, key, left: cached(value => { left.textContent = value; }), ring: cached(value => { made.style.setProperty("--ready", value); }) };
+  });
+
+  // --- Thông báo ---
+  const note = make("p", "combat-note"), sting = make("div", "sting");
+  note.setAttribute("role", "status");
+  let noteLeft = 0, stingNow = 0;
+  const say = (text: string, seconds: number) => { note.textContent = text; noteLeft = seconds; };
+
+  // --- Số và thanh máu địch, đặt theo vị trí trong thế giới ---
+  const numbers = Array.from({ length: NUMBERS }, () => ({ element: make("span", "number-pop"), at: new THREE.Vector3(), age: NUMBER_TIME, life: NUMBER_TIME, drift: 0, rise: 0 }));
+  let nextNumber = 0;
+  const foes = combat.foes.map(foe => {
+    const holder = make("div", "foe"), track = make("div", "foe-bar"), hp = make("i", ""), mark = make("span", "foe-mark");
+    track.append(hp);
+    holder.append(mark, track);
+    return { foe, holder, on: false, hp: cached(value => { hp.style.transform = value; }), mark: cached(value => { mark.className = `foe-mark ${value}`; mark.innerHTML = value ? ICONS[value as "ember"] : ""; }) };
+  });
+  world.append(...foes.map(({ holder }) => holder), ...numbers.map(({ element }) => element));
+  root.append(sting, vital, team, pad, note);
+  layer.prepend(world, root);
+
+  settings.watch(({ controls }) => {
+    mates.forEach(({ key }, index) => { key.textContent = keyName(controls.keys[HERO_ACTIONS[index]][0]); });
+    for (const { action, key } of spells) key.textContent = keyName(controls.keys[action][0]);
+  });
+
+  const point = new THREE.Vector3();
+  /** Trả về false nếu điểm nằm sau lưng camera hoặc ngoài màn hình. */
+  const project = (camera: THREE.PerspectiveCamera, at: THREE.Vector3, up: number) => {
+    point.set(at.x, at.y + up, at.z).project(camera);
+    if (point.z > 1 || Math.abs(point.x) > 1.1 || Math.abs(point.y) > 1.1) return false;
+    point.set((point.x * 0.5 + 0.5) * layer.clientWidth, (0.5 - point.y * 0.5) * layer.clientHeight, 0);
+    return true;
+  };
+
+  const pop = (at: THREE.Vector3, up: number, text: string, className: string, color = "", life = NUMBER_TIME) => {
+    const number = numbers[nextNumber = (nextNumber + 1) % NUMBERS];
+    number.at.copy(at).y += up;
+    number.age = 0;
+    number.life = life;
+    number.drift = (Math.random() - 0.5) * 46;
+    number.rise = Math.random() * 14;
+    number.element.textContent = text;
+    number.element.className = `number-pop on ${className}`;
+    number.element.style.color = color;
+  };
+
+  let shown = -1, ghostHp = 1;
+  const setFill = cached(value => { fill.style.transform = value; }), setGhost = cached(value => { ghost.style.transform = value; }), setText = cached(value => { vitalText.textContent = value; });
+  const scale = (share: number) => `scaleX(${Math.max(0, share).toFixed(3)})`;
+
+  return {
+    handle(event: CombatEvent) {
+      if (event.type === "hit") pop(event.at, event.foe.spec.height * 0.85, String(event.damage), event.quiet ? "small" : event.heavy ? "big" : "", ELEMENT_COLORS[event.element]);
+      else if (event.type === "reaction") pop(event.at, 2.5, event.spec.name, "reaction", "", 1.25);
+      else if (event.type === "hurt") { pop(event.at, 1.5, `-${event.damage}`, "taken"); stingNow = 1; }
+      else if (event.type === "dodged") pop(event.at, 1.9, TEXT.dodged, "dodge");
+      else if (event.type === "heal") pop(event.at, 1.7, `+${event.amount}`, "healed");
+      else if (event.type === "down") say(TEXT.fallen(event.name), 2.4);
+      else if (event.type === "wipe") say(TEXT.wiped, COMBAT.wipe.wait + COMBAT.wipe.dark + 0.8);
+    },
+
+    update(dt: number, camera: THREE.PerspectiveCamera) {
+      const { active, index } = party, share = active.hp / active.spec.hp;
+      if (shown !== index) {
+        shown = index;
+        ghostHp = share;
+        vitalName.textContent = active.spec.name;
+        root.style.setProperty("--tone", ELEMENT_COLORS[active.spec.element]);
+        for (const { action, icon, made } of spells) {
+          made.setAttribute("aria-label", active.spec[action].name);
+          icon.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ICONS[action][active.spec.id]}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+        }
+        mates.forEach(({ card }, i) => card.setAttribute("aria-pressed", String(i === index)));
+      }
+      ghostHp = share > ghostHp ? share : Math.max(share, ghostHp - dt * 0.45);
+      setFill(scale(share));
+      setGhost(scale(ghostHp));
+      setText(`${Math.ceil(active.hp)} / ${active.spec.hp}`);
+      vital.classList.toggle("low", share < 0.3);
+      party.members.forEach((member, i) => {
+        const mate = mates[i];
+        mate.hp(scale(member.hp / member.spec.hp));
+        mate.energy(scale(member.energy / COMBAT.energyMax));
+        mate.wait(member.hp > 0 && member.cooldown > 0 && i !== index ? String(Math.ceil(member.cooldown)) : "");
+        mate.card.classList.toggle("fallen", member.hp <= 0);
+        mate.card.classList.toggle("charged", member.energy >= COMBAT.energyMax);
+      });
+      const [skill, ultimate] = spells;
+      skill.ring((1 - active.cooldown / active.spec.skill.cooldown).toFixed(3));
+      skill.left(active.cooldown > 0 ? (active.cooldown < 1 ? active.cooldown.toFixed(1).replace(".", ",") : String(Math.ceil(active.cooldown))) : "");
+      skill.made.classList.toggle("ready", active.cooldown <= 0);
+      ultimate.ring((active.energy / COMBAT.energyMax).toFixed(3));
+      ultimate.made.classList.toggle("ready", active.energy >= COMBAT.energyMax);
+
+      if (combat.resting && noteLeft <= 0.2) say(TEXT.resting, 0.5);
+      noteLeft -= dt;
+      note.classList.toggle("on", noteLeft > 0);
+      stingNow = Math.max(0, stingNow - dt * 2.6);
+      sting.style.opacity = Math.max(stingNow * 0.8, share < 0.3 && share > 0 ? 0.22 : 0).toFixed(2);
+
+      for (const each of foes) {
+        const { foe, holder } = each, visible = foe.alive && (foe.awake || foe.hp < foe.spec.hp) && project(camera, foe.position, foe.spec.height + 0.3);
+        if (each.on !== visible) { each.on = visible; holder.classList.toggle("on", visible); }
+        if (!visible) continue;
+        holder.style.transform = `translate(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px)`;
+        holder.classList.toggle("locked", combat.targeting.target === foe);
+        each.hp(scale(foe.hp / foe.spec.hp));
+        each.mark(foe.marks.mark ?? "");
+      }
+      for (const number of numbers) {
+        if (number.age >= number.life) continue;
+        number.age += dt;
+        const t = number.age / number.life;
+        if (t >= 1 || !project(camera, number.at, 0)) { number.element.classList.remove("on"); if (t >= 1) continue; }
+        const punch = 1 + 0.7 * Math.max(0, 1 - number.age / 0.12);
+        number.element.style.transform = `translate(${(point.x + number.drift * Math.min(1, t * 2)).toFixed(1)}px, ${(point.y - number.rise - 42 * (1 - (1 - t) ** 2)).toFixed(1)}px) translate(-50%, -50%) scale(${punch.toFixed(2)})`;
+        number.element.style.opacity = Math.min(1, (1 - t) * 3).toFixed(2);
+      }
+    },
+  };
+}
+

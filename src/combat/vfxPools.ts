@@ -1,0 +1,281 @@
+import * as THREE from "three";
+
+/** Đồng hồ riêng của hiệu ứng: đứng lại khi tạm dừng. */
+export const vfxTime = { value: 0 };
+
+const tint = new THREE.Color();
+const NEVER = -1000;
+
+/** Vệt chém: một dải cong quét từ đầu này sang đầu kia rồi tan. Mặt phẳng của dải là xz, hướng về +z. */
+export class Slashes {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly info: THREE.InstancedBufferAttribute;
+  private readonly shape: THREE.InstancedBufferAttribute;
+  private readonly color: THREE.InstancedBufferAttribute;
+  private next = 0;
+  private busyUntil = 0;
+  private readonly matrix = new THREE.Matrix4();
+  private readonly turn = new THREE.Quaternion();
+  private readonly angles = new THREE.Euler();
+  private readonly one = new THREE.Vector3(1, 1, 1);
+
+  constructor(private readonly count: number) {
+    const steps = 26, points: number[] = [], index: number[] = [];
+    for (let i = 0; i <= steps; i += 1) {
+      points.push(i / steps, 0, 0, i / steps, 1, 0);
+      if (i < steps) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+    geometry.setIndex(index);
+    const slot = (name: string, size: number) => {
+      const attribute = new THREE.InstancedBufferAttribute(new Float32Array(count * size), size).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+      geometry.setAttribute(name, attribute);
+      return attribute;
+    };
+    this.info = slot("info", 2);
+    this.shape = slot("shape", 4);
+    this.color = slot("hue", 3);
+    for (let i = 0; i < count; i += 1) this.info.setXY(i, NEVER, 1);
+    const material = new THREE.ShaderMaterial({
+      uniforms: { vfxTime }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: /* glsl */ `
+        uniform float vfxTime;
+        attribute vec2 info; attribute vec4 shape; attribute vec3 hue;
+        varying vec2 vAt; varying float vAge; varying vec3 vHue;
+        void main() {
+          vAge = (vfxTime - info.x) / info.y;
+          vAt = position.xy;
+          vHue = hue;
+          float angle = mix(-shape.x, shape.x, position.x) * shape.w;
+          float grow = 0.86 + 0.2 * smoothstep(0.0, 1.0, vAge);
+          float radius = mix(shape.y, shape.z, position.y) * grow;
+          vec3 p = vec3(sin(angle) * radius, 0.0, cos(angle) * radius);
+          gl_Position = vAge < 0.0 || vAge > 1.0 ? vec4(0.0, 0.0, 2.0, 1.0) : projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec2 vAt; varying float vAge; varying vec3 vHue;
+        void main() {
+          float head = smoothstep(0.0, 0.4, vAge) * 1.08;
+          float trail = smoothstep(head - 1.0, head, vAt.x) * step(vAt.x, head);
+          // Hai đầu vệt nhọn lại như lưỡi liềm
+          float thick = pow(max(0.0, sin(clamp(vAt.x / max(head, 0.01), 0.0, 1.0) * 3.14159)), 0.55) * (1.0 - 0.75 * smoothstep(0.35, 1.0, vAge));
+          float inside = smoothstep(1.0 - thick, 1.0 - thick + 0.12, vAt.y);
+          float alpha = trail * inside * (1.0 - smoothstep(0.55, 1.0, vAge));
+          if (alpha < 0.02) discard;
+          vec3 color = mix(vHue, vec3(1.0), smoothstep(0.45, 0.8, vAt.y) * 0.85);
+          gl_FragColor = vec4(color, min(1.0, alpha * 1.35));
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.mesh = new THREE.InstancedMesh(geometry, material, count);
+    this.mesh.name = "vệt chém";
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 6;
+  }
+
+  /** half: nửa góc quét. way: 1 quét từ phải sang trái, -1 ngược lại. roll nghiêng mặt phẳng quanh hướng chém. */
+  add(at: THREE.Vector3, facing: number, { inner = 0.9, outer = 2.3, half = 1.2, roll = 0, pitch = 0, way = 1, life = 0.26, color = "#ffffff" as THREE.ColorRepresentation, delay = 0 }) {
+    const i = this.next = (this.next + 1) % this.count;
+    this.mesh.setMatrixAt(i, this.matrix.compose(at, this.turn.setFromEuler(this.angles.set(pitch, facing, roll, "YXZ")), this.one));
+    this.info.setXY(i, vfxTime.value + delay, life);
+    this.shape.setXYZW(i, half, inner, outer, way);
+    tint.set(color).toArray(this.color.array, i * 3);
+    this.mesh.instanceMatrix.needsUpdate = this.info.needsUpdate = this.shape.needsUpdate = this.color.needsUpdate = true;
+    this.busyUntil = Math.max(this.busyUntil, vfxTime.value + delay + life);
+  }
+
+  update() { this.mesh.visible = vfxTime.value <= this.busyUntil; }
+}
+
+export interface PuffOptions { size?: number; life?: number; gravity?: number; drag?: number; kind?: "puff" | "spark"; color?: THREE.ColorRepresentation; delay?: number; alpha?: number }
+
+/** Hạt: cụm khói tròn và tàn lửa. Quỹ đạo tính trên GPU, CPU chỉ ghi lúc sinh ra. */
+export class Puffs {
+  readonly mesh: THREE.Mesh;
+  private readonly from: THREE.InstancedBufferAttribute;
+  private readonly speed: THREE.InstancedBufferAttribute;
+  private readonly info: THREE.InstancedBufferAttribute;
+  private readonly more: THREE.InstancedBufferAttribute;
+  private readonly color: THREE.InstancedBufferAttribute;
+  private next = 0;
+  private busyUntil = 0;
+
+  constructor(private readonly count: number) {
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    geometry.instanceCount = count;
+    const slot = (name: string, size: number) => {
+      const attribute = new THREE.InstancedBufferAttribute(new Float32Array(count * size), size).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+      geometry.setAttribute(name, attribute);
+      return attribute;
+    };
+    this.from = slot("born", 3);
+    this.speed = slot("speed", 3);
+    this.info = slot("info", 3);
+    this.more = slot("more", 4);
+    this.color = slot("hue", 3);
+    for (let i = 0; i < count; i += 1) this.info.setXYZ(i, NEVER, 1, 0);
+    const material = new THREE.ShaderMaterial({
+      uniforms: { vfxTime }, transparent: true, depthWrite: false,
+      vertexShader: /* glsl */ `
+        uniform float vfxTime;
+        attribute vec3 born; attribute vec3 speed; attribute vec3 info; attribute vec4 more; attribute vec3 hue;
+        varying vec2 vAt; varying float vAge; varying vec3 vHue; varying float vSpark; varying float vAlpha;
+        void main() {
+          float t = vfxTime - info.x;
+          vAge = t / info.y;
+          vAt = position.xy;
+          vHue = hue;
+          vSpark = more.z;
+          vAlpha = more.w;
+          float drag = max(more.y, 0.01);
+          vec3 p = born + speed * (1.0 - exp(-drag * t)) / drag;
+          p.y -= 0.5 * more.x * t * t;
+          float size = info.z * mix(mix(0.45, 1.0, 1.0 - pow(1.0 - clamp(vAge, 0.0, 1.0), 3.0)), 1.0 - vAge, vSpark);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          mv.xy += position.xy * size;
+          gl_Position = vAge < 0.0 || vAge > 1.0 ? vec4(0.0, 0.0, 2.0, 1.0) : projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec2 vAt; varying float vAge; varying vec3 vHue; varying float vSpark; varying float vAlpha;
+        void main() {
+          float r = length(vAt);
+          // Khói bị ăn mòn dần từ một phía, nên tan thành mảnh chứ không chỉ mờ đi
+          float bite = smoothstep(0.25, 1.0, vAge);
+          float hole = length(vAt - vec2(0.35, 0.45)) ;
+          float shape = vSpark > 0.5 ? step(r, 1.0) : step(r, 1.0) * step(bite * 1.75, hole + 0.02);
+          if (shape < 0.5) discard;
+          float shade = vSpark > 0.5 ? 1.0 : mix(0.8, 1.0, step(-0.15, dot(vAt, vec2(-0.45, 0.75))));
+          vec3 color = vSpark > 0.5 ? mix(vHue, vec3(1.0, 0.98, 0.9), step(r, 0.45)) : vHue * shade;
+          gl_FragColor = vec4(color, vAlpha * (vSpark > 0.5 ? 1.0 : 1.0 - smoothstep(0.7, 1.0, vAge)));
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.mesh = new THREE.Mesh(geometry, material);
+    this.mesh.name = "khói và tàn lửa";
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 7;
+  }
+
+  add(x: number, y: number, z: number, vx: number, vy: number, vz: number, { size = 0.3, life = 0.6, gravity = 0, drag = 2, kind = "puff", color = "#ffffff", delay = 0, alpha = 1 }: PuffOptions = {}) {
+    const i = this.next = (this.next + 1) % this.count;
+    this.from.setXYZ(i, x, y, z);
+    this.speed.setXYZ(i, vx, vy, vz);
+    this.info.setXYZ(i, vfxTime.value + delay, life, size);
+    this.more.setXYZW(i, gravity, drag, kind === "spark" ? 1 : 0, alpha);
+    tint.set(color).toArray(this.color.array, i * 3);
+    this.from.needsUpdate = this.speed.needsUpdate = this.info.needsUpdate = this.more.needsUpdate = this.color.needsUpdate = true;
+    this.busyUntil = Math.max(this.busyUntil, vfxTime.value + delay + life);
+  }
+
+  update() { this.mesh.visible = vfxTime.value <= this.busyUntil; }
+}
+
+export const DECAL = { sector: 0, line: 1, ring: 2, fire: 3, mist: 4, target: 5 } as const;
+
+/** Hình trên mặt đất: báo hiệu đòn, vòng nổ, vùng lửa, vùng sương, vòng khóa. Danh sách dựng lại mỗi khung hình. */
+export class Decals {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly info: THREE.InstancedBufferAttribute;
+  private readonly color: THREE.InstancedBufferAttribute;
+  private used = 0;
+  private readonly matrix = new THREE.Matrix4();
+  private readonly turn = new THREE.Quaternion();
+  private readonly yaw = new THREE.Quaternion();
+  private readonly up = new THREE.Vector3(0, 1, 0);
+  private readonly normal = new THREE.Vector3();
+  private readonly size = new THREE.Vector3();
+  private readonly at = new THREE.Vector3();
+
+  constructor(private readonly count: number, private readonly ground: (x: number, z: number) => number) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1], 3));
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    this.info = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+    this.color = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+    geometry.setAttribute("info", this.info);
+    geometry.setAttribute("hue", this.color);
+    const material = new THREE.ShaderMaterial({
+      uniforms: { vfxTime }, transparent: true, depthWrite: false,
+      vertexShader: /* glsl */ `
+        attribute vec4 info; attribute vec3 hue;
+        varying vec2 vAt; varying vec4 vInfo; varying vec3 vHue;
+        void main() {
+          vAt = position.xz; vInfo = info; vHue = hue;
+          vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          // Kéo về phía camera dọc theo tia nhìn: vị trí trên màn hình không đổi, nhưng không bị cỏ và gò đất che.
+          mv.xyz *= 1.0 - 0.5 / max(1.0, length(mv.xyz));
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float vfxTime;
+        varying vec2 vAt; varying vec4 vInfo; varying vec3 vHue;
+        // vInfo: loại, nửa góc, tiến độ, độ đậm
+        float wave(vec2 p) { return sin(p.x * 5.0 + vfxTime * 2.1) + sin(p.y * 6.0 - vfxTime * 1.7) + sin((p.x + p.y) * 4.0 + vfxTime * 1.3); }
+        void main() {
+          float r = length(vAt), kind = vInfo.x, share = vInfo.z, alpha = 0.0;
+          vec3 color = vHue;
+          if (kind < 0.5) {
+            float side = vInfo.y - abs(atan(vAt.x, vAt.y));
+            if (r > 1.0 || side < 0.0) discard;
+            float rim = max(step(0.965, r), step(side * r, 0.022));
+            alpha = max(rim * 0.95, r < share ? 0.5 : 0.2);
+            color = mix(color, vec3(1.0, 0.85, 0.6), step(abs(r - share), 0.02));
+          } else if (kind < 1.5) {
+            float along = vAt.y * 0.5 + 0.5, edge = abs(vAt.x);
+            alpha = max(step(0.86, edge) * 0.9, along < share ? 0.5 : 0.18) * (1.0 - smoothstep(0.75, 1.0, along));
+          } else if (kind < 2.5) {
+            float width = 0.3 * (1.0 - share) + 0.02;
+            alpha = step(r, share) * smoothstep(share - width, share, r) * (1.0 - smoothstep(0.55, 1.0, share));
+            color = mix(color, vec3(1.0), smoothstep(share - width * 0.45, share, r));
+          } else if (kind < 3.5) {
+            float edge = 0.93 + 0.03 * wave(vAt * 2.0);
+            if (r > edge) discard;
+            float heat = wave(vAt * 1.6) * 0.16 + r;
+            alpha = r > edge - 0.07 ? 0.95 : 0.34 + 0.3 * step(0.86, heat);
+            color = mix(color, vec3(1.0, 0.86, 0.42), r > edge - 0.035 ? 1.0 : step(1.0, heat) * 0.7);
+          } else if (kind < 4.5) {
+            float edge = 0.94 + 0.02 * wave(vAt * 1.5);
+            if (r > edge) discard;
+            alpha = r > edge - 0.05 ? 0.75 : 0.2 + 0.14 * step(0.9, wave(vAt * 1.2) * 0.3 + r * 0.7);
+          } else {
+            float angle = atan(vAt.x, vAt.y) + vfxTime * 1.4;
+            float arcs = step(0.35, abs(fract(angle / 1.5708) - 0.5) * 2.0);
+            alpha = step(r, 1.0) * step(0.8, r) * arcs * 0.95;
+          }
+          if (alpha * vInfo.w < 0.01) discard;
+          gl_FragColor = vec4(color, alpha * vInfo.w);
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.mesh = new THREE.InstancedMesh(geometry, material, count);
+    this.mesh.name = "hình trên đất";
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 4;
+  }
+
+  begin() { this.used = 0; }
+
+  /** at là chỗ bàn chân. half: nửa góc hình quạt. width, long: nửa cạnh theo hai chiều, hình tròn thì bằng nhau. */
+  add(kind: number, at: THREE.Vector3, facing: number, width: number, long: number, color: THREE.ColorRepresentation, { half = 0, share = 1, alpha = 1 } = {}) {
+    if (this.used >= this.count) return;
+    const i = this.used++, { x, z } = at, e = 0.6, here = this.ground(x, z);
+    // Nằm theo độ dốc của đất. Đứng trên sàn nhà, cầu, tháp thì nằm phẳng.
+    if (Math.abs(here - at.y) < 0.35) this.normal.set(this.ground(x - e, z) - this.ground(x + e, z), 2 * e, this.ground(x, z - e) - this.ground(x, z + e)).normalize();
+    else this.normal.copy(this.up);
+    this.turn.setFromUnitVectors(this.up, this.normal).multiply(this.yaw.setFromAxisAngle(this.up, facing));
+    this.at.set(x, Math.max(at.y, here) + 0.07, z);
+    this.mesh.setMatrixAt(i, this.matrix.compose(this.at, this.turn, this.size.set(width, 1, long)));
+    this.info.setXYZW(i, kind, half, share, alpha);
+    tint.set(color).toArray(this.color.array, i * 3);
+  }
+
+  end() {
+    this.mesh.count = this.used;
+    this.mesh.visible = this.used > 0;
+    if (!this.used) return;
+    this.mesh.instanceMatrix.needsUpdate = this.info.needsUpdate = this.color.needsUpdate = true;
+  }
+}

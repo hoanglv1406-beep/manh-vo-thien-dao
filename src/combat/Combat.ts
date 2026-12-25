@@ -1,0 +1,474 @@
+import * as THREE from "three";
+import { seeded } from "../core/random";
+import type { Move, Zone } from "../data/characters";
+import { COMBAT, type Element, type ReactionSpec } from "../data/combat";
+import { HERO_ACTIONS, type CombatAction } from "../data/controls";
+import { CAMPS, type CampSpec } from "../data/enemies";
+import { PLAYER } from "../data/player";
+import { Camp } from "../enemies/Camp";
+import type { Enemy } from "../enemies/Enemy";
+import type { Drive, PlayerController, PlayerInput } from "../player/PlayerController";
+import type { CollisionWorld } from "../world/Collision";
+import { markOf } from "./Elements";
+import { Fighter, type ActionName } from "./Fighter";
+import { inShape } from "./Hits";
+import { Party } from "./Party";
+import { angleTo, Targeting } from "./Targeting";
+
+export interface CombatInput extends PlayerInput {
+  held(action: CombatAction): boolean;
+  /** true đúng một lần cho mỗi lần bấm. */
+  takePress(action: CombatAction): boolean;
+}
+
+export interface LiveZone { spec: Zone; at: THREE.Vector3; left: number; next: number }
+export interface Shot { live: boolean; at: THREE.Vector3; before: THREE.Vector3; way: THREE.Vector3; speed: number; radius: number; left: number; damage: number; dodged: boolean }
+
+/** Việc vừa xảy ra, để hình ảnh và HUD đọc mỗi khung hình. */
+export type CombatEvent =
+  | { type: "action"; name: ActionName }
+  | { type: "beat"; name: ActionName; beat: number; facing: number }
+  | { type: "hit"; foe: Enemy; at: THREE.Vector3; damage: number; element: Element; heavy: boolean; quiet: boolean }
+  | { type: "reaction"; spec: ReactionSpec; at: THREE.Vector3 }
+  | { type: "slain"; foe: Enemy; at: THREE.Vector3 }
+  | { type: "strike"; foe: Enemy }
+  | { type: "burst"; at: THREE.Vector3 }
+  | { type: "hurt"; at: THREE.Vector3; damage: number }
+  | { type: "dodged"; at: THREE.Vector3 }
+  | { type: "zone"; zone: LiveZone }
+  | { type: "heal"; at: THREE.Vector3; amount: number }
+  | { type: "swap" }
+  | { type: "down"; name: string }
+  | { type: "wipe" }
+  | { type: "shake"; power: number };
+
+export interface CombatOptions {
+  world: CollisionWorld;
+  player: PlayerController;
+  ground: (x: number, z: number) => number;
+  station: { point: THREE.Vector3; facing: number };
+  camps?: readonly CampSpec[];
+  /** Gục cả đội rồi hồi sinh xong ở trạm. */
+  onRevive?: () => void;
+}
+
+const DOWN = new THREE.Vector3(0, -1, 0), CHEST = 0.95;
+const origin = new THREE.Vector3(), segment = new THREE.Line3(), nearest = new THREE.Vector3();
+const { dodge: DODGE, hurt: HURT, freeze: FREEZE } = COMBAT;
+const IDLE: PlayerInput = { x: 0, y: 0, jumpHeld: false, takeJumpPress: () => false };
+
+/** Ghép người chơi, đội, địch, đạn và vùng phép. Chạy trong onStep, không đụng DOM hay hình ảnh. */
+export class Combat {
+  readonly party = new Party();
+  readonly fighter = new Fighter(this.party.active.spec);
+  readonly targeting = new Targeting();
+  readonly camps: Camp[];
+  readonly foes: Enemy[];
+  readonly zones: LiveZone[] = [];
+  readonly shots: Shot[] = Array.from({ length: 8 }, () => ({ live: false, at: new THREE.Vector3(), before: new THREE.Vector3(), way: new THREE.Vector3(), speed: 0, radius: 0, left: 0, damage: 0, dodged: false }));
+  /** Còn đang khựng hình bao nhiêu giây. */
+  freeze = 0;
+  /** Đứng ở trạm và đang được hồi máu. */
+  resting = false;
+
+  private events: CombatEvent[] = [];
+  private freezeRest = 0;
+  private near: Enemy[] = [];
+  private readonly drive: Drive = { x: 0, z: 0, facing: null, holdJump: false };
+  private way = { x: 0, z: 1 };
+  private facing = 0;
+  private stepBack = false;
+  private wipeTime = 0;
+  private hold = 0;
+  private wantSwap = -1;
+  private wantSwapLeft = 0;
+  private side = 0;
+  private falls = 0;
+  private readonly random = seeded(91);
+
+  constructor(private readonly options: CombatOptions) {
+    this.camps = (options.camps ?? CAMPS).map((spec, index) => new Camp(spec, options.world, options.ground, 7 + index));
+    this.foes = this.camps.flatMap(camp => camp.foes);
+    this.falls = options.player.respawns;
+  }
+
+  get player() { return this.options.player; }
+  /** Cú né hiện tại là lùi lại, không phải lao tới. */
+  get steppingBack() { return this.stepBack; }
+  get frozen() { return this.freeze > 0; }
+  get fighting() { return this.camps.some(camp => camp.near && camp.fighting); }
+  /** Màn hình tối dần khi cả đội gục, 0 tới 1. */
+  get dark() { return this.wipeTime > 0 ? THREE.MathUtils.clamp((this.wipeTime - COMBAT.wipe.wait) / COMBAT.wipe.dark, 0, 1) : 0; }
+
+  /** Lấy và xóa mọi việc đã xảy ra từ khung hình trước. */
+  drain(): CombatEvent[] {
+    const { events } = this;
+    this.events = [];
+    return events;
+  }
+
+  /** Vẩy chuột sang phải (1) hoặc trái (-1) khi đang khóa. Có tác dụng ở bước luật kế tiếp. */
+  flick(side: number) { this.side = side; }
+
+  /** Về trạm nghỉ: đầy máu, trại địch đặt lại, bỏ mọi thứ đang dở. */
+  rest() {
+    this.party.restore();
+    if (this.party.active.hp <= 0) this.party.index = 0;
+    for (const camp of this.camps) camp.reset();
+    for (const shot of this.shots) shot.live = false;
+    this.zones.length = 0;
+    this.targeting.target = null;
+    this.fighter.reset(this.party.active.spec);
+    this.player.drive = null;
+    this.freeze = this.wipeTime = 0;
+  }
+
+  step(dt: number, input: CombatInput, view: number) {
+    const { player, party, fighter } = this;
+    if (this.freeze > 0) {
+      // Đứng hình: phím vẫn được nhớ trong input, mọi thứ khác ngừng một nhịp.
+      this.freeze = Math.max(0, this.freeze - dt);
+      if (this.freeze === 0) this.freezeRest = FREEZE.gap;
+      this.settle();
+      return;
+    }
+    this.freezeRest = Math.max(0, this.freezeRest - dt);
+    if (this.wipeTime > 0) { this.stepWipe(dt, view); return; }
+
+    this.near = this.camps.flatMap(camp => (camp.near ? camp.foes : []));
+    this.readSwap(dt, input);
+    if (input.takePress("lock")) this.targeting.toggle(this.near, player.position, view);
+    if (this.side) { this.targeting.flick(this.near, player.position, this.side); this.side = 0; }
+    this.targeting.step(this.near, player.position);
+
+    // Đi: hướng muốn đi, tính như PlayerController.
+    this.hold = Math.max(0, this.hold - dt);
+    const held = this.hold > 0, x = held ? 0 : input.x, y = held ? 0 : input.y;
+    const sin = Math.sin(view), cos = Math.cos(view), wx = x * cos - y * sin, wz = -x * sin - y * cos, moving = Math.hypot(wx, wz) > 0.3;
+    const free = player.state === "ground" || player.state === "air";
+    if (!free) fighter.stop();
+    const serial = fighter.serial;
+    const landed = fighter.step(dt, {
+      attack: input.takePress("attack"), attackHeld: input.held("attack"), dodge: input.takePress("dodge"),
+      skill: input.takePress("skill"), ultimate: input.takePress("ultimate"),
+    }, {
+      grounded: player.state === "ground" && !held, moving,
+      pay: what => (what === "dodge" ? player.stamina.spend(DODGE.stamina) : party.pay(what)),
+    });
+    const beatMove = fighter.move, beatName = fighter.action;
+    if (fighter.serial !== serial) this.begin(moving, wx, wz);
+    this.steer();
+
+    const before = player.state;
+    player.step(dt, held ? IDLE : input, view);
+    if (player.respawns !== this.falls) { this.falls = player.respawns; fighter.reset(); this.targeting.target = null; player.drive = null; }
+    // Nhảy cắt đoạn thu đòn.
+    if (before === "ground" && player.state === "air" && player.velocity.y > 1 && fighter.action !== "hurt") fighter.stop();
+
+    if (landed && beatMove && beatName) for (let i = 0; i < landed; i += 1) this.land(beatMove, beatName, fighter.beats - landed + i);
+    this.stepZones(dt);
+    this.stepBurns(dt);
+    const foeView = { player: player.position.clone(), open: !party.wiped, strike: (foe: Enemy) => this.foeStrikes(foe) };
+    for (const camp of this.camps) camp.step(dt, foeView);
+    this.keepApart();
+    this.stepShots(dt);
+    party.step(dt);
+    this.stepStation(dt);
+  }
+
+  // --- Người chơi ---
+
+  private readSwap(dt: number, input: CombatInput) {
+    HERO_ACTIONS.forEach((action, index) => { if (input.takePress(action)) { this.wantSwap = index; this.wantSwapLeft = COMBAT.swapWait + 0.1; } });
+    this.wantSwapLeft -= dt;
+    if (this.wantSwap < 0) return;
+    if (this.wantSwapLeft <= 0) { this.wantSwap = -1; return; }
+    if (this.fighter.action === "ultimate" && this.fighter.busy) return;
+    if (this.party.index === this.wantSwap) { this.wantSwap = -1; return; }
+    if (this.party.swap(this.wantSwap)) { this.wantSwap = -1; this.enterField(); }
+  }
+
+  /** Người mới ra sân: giữ nguyên chỗ đứng, vận tốc, trạng thái leo và lượn. */
+  private enterField() {
+    const { safe } = this.fighter;
+    this.fighter.reset(this.party.active.spec);
+    this.fighter.safe = safe;
+    this.player.drive = null;
+    this.events.push({ type: "swap" });
+  }
+
+  /** Vừa bắt đầu một động tác: chốt hướng. */
+  private begin(moving: boolean, wx: number, wz: number) {
+    const { fighter, player } = this, { action } = fighter;
+    if (!action) return;
+    this.events.push({ type: "action", name: action });
+    if (action === "dodge") {
+      // Không bấm hướng thì lùi lại.
+      this.stepBack = !moving;
+      this.facing = moving ? Math.atan2(wx, wz) : player.facing;
+      const back = moving ? 1 : -1;
+      this.way = { x: Math.sin(this.facing) * back, z: Math.cos(this.facing) * back };
+      return;
+    }
+    if (!fighter.move) return;
+    const wish = moving ? Math.atan2(wx, wz) : player.facing;
+    const aim = this.targeting.aim(this.near, player.position, wish);
+    this.facing = aim ? angleTo(player.position, aim.position) : wish;
+  }
+
+  /** Đặt vận tốc cho động tác đang làm. */
+  private steer() {
+    const { fighter, player, drive } = this, { action, time, move } = fighter;
+    if (!action || (player.state !== "ground" && player.state !== "air")) { player.drive = null; return; }
+    let speed = 0;
+    drive.facing = null;
+    drive.holdJump = fighter.busy;
+    if (move) {
+      drive.facing = this.facing;
+      this.way.x = Math.sin(this.facing);
+      this.way.z = Math.cos(this.facing);
+      if (time < move.windup + move.active) speed = move.lunge / (move.windup + move.active);
+      // Không lao xuyên qua địch đang đứng trước mặt.
+      const { position } = player;
+      if (speed > 0 && this.near.some(foe => foe.alive && inShape({ kind: "line", reach: 0.75, width: 0.5 }, position, this.facing, foe.position, foe.spec.radius))) speed = 0;
+    } else if (action === "dodge") {
+      speed = DODGE.speed * Math.max(0, 1 - (time / DODGE.time) ** 2);
+      if (!this.stepBack) drive.facing = this.facing;
+    } else if (action === "hurt") {
+      speed = HURT.push * Math.max(0, 1 - time / HURT.time);
+    }
+    if (speed > 0 && player.state === "ground" && !this.groundAhead()) speed = 0;
+    drive.x = this.way.x * speed;
+    drive.z = this.way.z * speed;
+    player.drive = drive;
+  }
+
+  private groundAhead() {
+    const { position } = this.player, { ahead, down } = COMBAT.edge;
+    origin.set(position.x + this.way.x * ahead, position.y + 0.7, position.z + this.way.z * ahead);
+    return this.options.world.solidRay(origin, DOWN, down + 0.7) >= 0;
+  }
+
+  /** Một nhịp của đòn đánh chạm tới. */
+  private land(move: Move, name: ActionName, beat: number) {
+    const { player, party } = this, { spec } = party.active, from = player.position.clone();
+    this.events.push({ type: "beat", name, beat, facing: this.facing });
+    let struck = 0;
+    for (const foe of this.near) {
+      if (!foe.alive || move.damage <= 0 || !inShape(move.shape, from, this.facing, foe.position, foe.spec.radius)) continue;
+      const dx = foe.position.x - from.x, dz = foe.position.z - from.z, far = Math.hypot(dx, dz) || 1;
+      struck += 1;
+      if (move.burn) Object.assign(foe.burn, { left: move.burn.time, damage: move.burn.damage, next: 0.5 });
+      this.wound(foe, move.damage, spec.element, dx / far, dz / far, move);
+    }
+    if (struck) {
+      party.charge(move.energy);
+      this.stop(move.freeze);
+      this.events.push({ type: "shake", power: move.shake });
+    }
+    if (beat === 0 && (move.heal || move.zone)) this.cast(move);
+  }
+
+  private cast(move: Move) {
+    const { player, party } = this;
+    if (move.heal) this.mend(move.heal);
+    if (!move.zone) return;
+    if (!move.damage) party.charge(move.energy);
+    const at = player.position.clone(), ahead = move.zoneAhead ?? 0;
+    if (ahead > 0) {
+      const aim = this.targeting.aim(this.near, at, this.facing);
+      if (aim && Math.hypot(aim.position.x - at.x, aim.position.z - at.z) < ahead + 4) at.copy(aim.position);
+      else at.addScaledVector(origin.set(Math.sin(this.facing), 0, Math.cos(this.facing)), ahead);
+    }
+    const zone: LiveZone = { spec: move.zone, at, left: move.zone.time, next: 0 };
+    this.zones.push(zone);
+    this.events.push({ type: "zone", zone });
+  }
+
+  private mend(share: number) {
+    const { active } = this.party, before = active.hp;
+    this.party.heal(share);
+    const amount = Math.round(active.hp - before);
+    if (amount > 0) this.events.push({ type: "heal", at: this.player.position.clone(), amount });
+  }
+
+  /** Người chơi trúng đòn. (x, z) là hướng bị đẩy. */
+  private hurt(damage: number, x: number, z: number): boolean {
+    const { fighter, party, player } = this, at = player.position.clone();
+    if (fighter.invulnerable || party.wiped) {
+      if (fighter.action === "dodge") this.events.push({ type: "dodged", at });
+      return false;
+    }
+    this.events.push({ type: "hurt", at, damage }, { type: "shake", power: COMBAT.shake.hurt });
+    this.stop(FREEZE.hurt);
+    if (party.hurt(damage)) {
+      this.events.push({ type: "down", name: party.active.spec.name });
+      const next = party.nextAlive();
+      if (next < 0) {
+        fighter.start("down");
+        this.targeting.target = null;
+        this.wipeTime = 1e-3;
+        this.events.push({ type: "wipe" });
+        return true;
+      }
+      party.swap(next, true);
+      this.enterField();
+      fighter.safe = 1;
+      return true;
+    }
+    // Đang leo hay lượn thì chỉ mất máu, không bị buông tay. Đang tung kỹ năng cũng vậy: đã trả hồi chiêu thì chiêu phải ra.
+    if ((player.state === "ground" || player.state === "air") && fighter.action !== "skill") {
+      this.way = { x, z };
+      fighter.hurt();
+      this.events.push({ type: "action", name: "hurt" });
+    } else fighter.safe = HURT.safeAfter;
+    return true;
+  }
+
+  private stepWipe(dt: number, view: number) {
+    const { player, options } = this;
+    this.wipeTime += dt;
+    this.fighter.time += dt;
+    this.way = { x: 0, z: 0 };
+    this.steer();
+    player.step(dt, IDLE, view);
+    const foeView = { player: player.position.clone(), open: false, strike: () => {} };
+    for (const camp of this.camps) camp.step(dt, foeView);
+    for (const shot of this.shots) shot.live = false;
+    if (this.wipeTime < COMBAT.wipe.wait + COMBAT.wipe.dark) return;
+    player.teleport(options.station.point, options.station.facing);
+    player.stamina.refill();
+    this.rest();
+    this.hold = PLAYER.respawn.holdTime;
+    options.onRevive?.();
+  }
+
+  private stepStation(dt: number) {
+    const { point } = this.options.station, { position } = this.player, { members } = this.party;
+    const close = Math.hypot(position.x - point.x, position.z - point.z) < COMBAT.station.radius && Math.abs(position.y - point.y) < 2;
+    this.resting = close && members.some(member => member.hp < member.spec.hp);
+    if (this.resting) this.party.heal(COMBAT.station.heal * dt, true);
+  }
+
+  // --- Địch ---
+
+  private wound(foe: Enemy, damage: number, element: Element, x: number, z: number, { push = 0, lift = 0, stagger = false, mark = false, quiet = false }: { push?: number; lift?: number; stagger?: boolean; mark?: boolean; quiet?: boolean }) {
+    const amount = Math.round(damage * (0.94 + this.random() * 0.12)), at = foe.position.clone();
+    const slain = foe.hit(amount, x, z, push, { lift, stagger, quiet });
+    this.events.push({ type: "hit", foe, at, damage: amount, element, heavy: stagger, quiet });
+    if (slain) this.events.push({ type: "slain", foe, at });
+    const kind = mark ? markOf(element) : null, reaction = kind && foe.marks.apply(kind);
+    if (reaction) this.react(reaction, foe);
+  }
+
+  /** Phản ứng nổ ra từ một con địch, cuốn theo mọi con đứng gần. */
+  private react(spec: ReactionSpec, source: Enemy) {
+    const at = source.position.clone(), { position } = this.player;
+    this.events.push({ type: "reaction", spec, at }, { type: "shake", power: COMBAT.shake.reaction });
+    this.stop(FREEZE.reaction);
+    this.party.charge(spec.energy);
+    for (const foe of this.near) {
+      const from = foe === source ? position : at;
+      if (foe !== source && (!foe.alive || foe.position.distanceTo(at) > spec.radius + foe.spec.radius)) continue;
+      foe.marks.clear(spec.rest);
+      if (!foe.alive) continue;
+      const dx = foe.position.x - from.x, dz = foe.position.z - from.z, far = Math.hypot(dx, dz) || 1;
+      const slain = foe.hit(spec.damage, dx / far, dz / far, spec.push, { lift: spec.lift, stagger: true, stun: spec.stun });
+      this.events.push({ type: "hit", foe, at: foe.position.clone(), damage: spec.damage, element: "mist", heavy: true, quiet: false });
+      if (slain) this.events.push({ type: "slain", foe, at: foe.position.clone() });
+    }
+  }
+
+  private stepZones(dt: number) {
+    for (const foe of this.near) foe.slow = 0;
+    for (let i = this.zones.length - 1; i >= 0; i -= 1) {
+      const zone = this.zones[i], { spec, at } = zone, inside = (spot: THREE.Vector3) => Math.hypot(spot.x - at.x, spot.z - at.z) < spec.radius && Math.abs(spot.y - at.y) < 2.4;
+      zone.left -= dt;
+      zone.next -= dt;
+      const tick = zone.next <= 0;
+      if (tick) zone.next += spec.every;
+      for (const foe of [...this.near]) {
+        if (!foe.alive || !inside(foe.position)) continue;
+        foe.slow = Math.max(foe.slow, spec.slow);
+        if (tick) this.wound(foe, spec.damage, spec.look === "fire" ? "ember" : "mist", 0, 0, { mark: true, quiet: true });
+      }
+      if (tick && spec.heal && inside(this.player.position)) this.mend(spec.heal);
+      if (zone.left <= 0) this.zones.splice(i, 1);
+    }
+  }
+
+  private stepBurns(dt: number) {
+    for (const foe of this.near) {
+      const { burn } = foe;
+      if (!foe.alive || burn.left <= 0) continue;
+      burn.left -= dt;
+      burn.next -= dt;
+      if (burn.next > 0) continue;
+      burn.next += 0.5;
+      this.wound(foe, burn.damage / 2, "ember", 0, 0, { quiet: true });
+    }
+  }
+
+  private foeStrikes(foe: Enemy) {
+    const { spec, position, facing } = foe, { player } = this;
+    this.events.push({ type: "strike", foe });
+    if (spec.arc && inShape({ kind: "arc", ...spec.arc }, position, facing, player.position, PLAYER.body.radius)) {
+      const dx = player.position.x - position.x, dz = player.position.z - position.z, far = Math.hypot(dx, dz) || 1;
+      this.hurt(spec.damage, dx / far, dz / far);
+    }
+    const shot = spec.shot && this.shots.find(each => !each.live);
+    if (!shot || !spec.shot) return;
+    const target = player.position, flat = Math.hypot(target.x - position.x, target.z - position.z);
+    shot.live = true;
+    shot.dodged = false;
+    shot.at.set(position.x + Math.sin(facing) * 0.6, position.y + spec.shot.height, position.z + Math.cos(facing) * 0.6);
+    shot.before.copy(shot.at);
+    // Hướng ngang đã chốt từ lúc báo hiệu, chỉ độ cao là ngắm theo người chơi.
+    shot.way.set(Math.sin(facing), (target.y + CHEST - shot.at.y) / Math.max(1, flat), Math.cos(facing)).normalize();
+    Object.assign(shot, { speed: spec.shot.speed, radius: spec.shot.radius, left: spec.shot.life, damage: spec.damage });
+  }
+
+  private stepShots(dt: number) {
+    const { position } = this.player, { body } = PLAYER;
+    segment.start.set(position.x, position.y + 0.3, position.z);
+    segment.end.set(position.x, position.y + body.height - 0.2, position.z);
+    for (const shot of this.shots) {
+      if (!shot.live) continue;
+      shot.before.copy(shot.at);
+      shot.left -= dt;
+      const far = shot.speed * dt, wall = this.options.world.solidRay(shot.at, shot.way, far + shot.radius);
+      shot.at.addScaledVector(shot.way, far);
+      segment.closestPointToPoint(shot.at, true, nearest);
+      let gone = shot.left <= 0 || wall >= 0;
+      if (nearest.distanceTo(shot.at) < shot.radius + body.radius && !shot.dodged) {
+        const dodging = this.fighter.invulnerable;
+        if (this.hurt(shot.damage, shot.way.x, shot.way.z)) gone = true; else shot.dodged = dodging;
+      }
+      if (!gone) continue;
+      shot.live = false;
+      this.events.push({ type: "burst", at: shot.at.clone() });
+    }
+  }
+
+  /** Người chơi và địch không đứng chồng lên nhau: địch nhường chỗ. */
+  private keepApart() {
+    const { position } = this.player, room = PLAYER.body.radius + 0.4;
+    for (const foe of this.near) {
+      if (!foe.alive || foe.state === "tossed" || Math.abs(foe.position.y - position.y) > 1.5) continue;
+      const dx = foe.position.x - position.x, dz = foe.position.z - position.z, far = Math.hypot(dx, dz) || 0.01;
+      if (far < room) foe.nudge((dx / far) * (room - far) * 0.5, (dz / far) * (room - far) * 0.5);
+    }
+  }
+
+  // --- Dùng chung ---
+
+  private stop(seconds: number) {
+    if (this.freezeRest <= 0) this.freeze = Math.min(FREEZE.max, Math.max(this.freeze, seconds));
+  }
+
+  private settle() {
+    this.player.settle();
+    for (const camp of this.camps) if (camp.near) camp.settle();
+    for (const shot of this.shots) shot.before.copy(shot.at);
+  }
+}

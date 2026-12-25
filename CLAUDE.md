@@ -8,7 +8,7 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 | Lệnh | Việc |
 | --- | --- |
 | `npm run dev` | Chạy bản phát triển |
-| `npm test` | Test di chuyển, camera, bản đồ, cài đặt (Vitest, không cần trình duyệt, khoảng 7 giây). Chạy một file: `npm test -- stamina` |
+| `npm test` | 97 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu (Vitest, không cần trình duyệt, 5–20 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
 | `npm run typecheck` | Kiểm kiểu |
 | `npm run build`, `npm run preview` | Đóng gói vào `dist/` và chạy thử bản đóng gói |
 
@@ -16,7 +16,8 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 
 ```
 src/main.ts               ghép hệ thống, thứ tự cập nhật
-src/data/                 MỌI chỉ số: player, camera, world (bản đồ, màu, ánh sáng), look (viền, mờ dần, cỏ, sỏi), controls, strings
+src/data/                 MỌI chỉ số: player, camera, world (bản đồ, màu, ánh sáng), look (viền, mờ dần, cỏ, sỏi), controls, strings,
+                          characters (đòn của ba người), combat (né, khựng, khóa, phản ứng), enemies (địch, vị trí trại)
 src/settings/
   settings.ts             MỌI cài đặt của người chơi: kiểu, mặc định, khoảng cho phép, ba mức hình ảnh, kiểm dữ liệu, tự lưu
   keys.ts                 tên phím, gán phím, báo trùng, đổi chỗ
@@ -24,9 +25,20 @@ src/audio/mixer.ts        kênh nhạc, hiệu ứng → âm lượng tổng. Ch
 src/core/                 stage (renderer, vòng lặp), input, models (GLB → instanced), random
 src/player/
   PlayerController.ts     trạng thái ground / air / climb / glide, hồi sinh. Không đụng DOM hay hình ảnh
+                          Một cửa cho chiến đấu: `drive` (vận tốc và hướng do đòn, né, bị hất áp vào)
   Stamina.ts              thể lực và kiệt sức
-  LamModel.ts             dựng Lam: các mảnh gộp thành một SkinnedMesh + một lớp viền
-  LamAnimator.ts          tư thế theo trạng thái, hòa bằng code
+  HeroRig.ts              khung xương chung, tóc, da mặt, diều; gộp mảnh thành một SkinnedMesh + một lớp viền
+  LamModel, NhienModel, MocModel.ts   các mảnh và vũ khí của từng người
+  HeroAnimator.ts         tư thế theo trạng thái, hòa bằng code, chồng tư thế đòn
+  attackPoses.ts          tư thế vung và chạm của từng đòn, từng người
+src/combat/
+  Combat.ts               ghép luật: đòn, vùng phép, đạn, phản ứng, khựng, gục, trạm. Phát sự kiện qua `drain()`
+  Fighter.ts, Party.ts    trạng thái đòn, nhớ phím; ba người với máu, hồi chiêu, năng lượng riêng
+  Hits, Elements, Targeting.ts   vùng trúng; dấu và bảng phản ứng; khóa mục tiêu và tự xoay
+  CombatVfx.ts, vfxPools.ts      hiệu ứng từ ba nhóm instanced dựng sẵn (vệt chém, hạt, hình trên đất)
+src/enemies/
+  Enemy.ts, Camp.ts       một con địch; trại: sinh, lượt đánh, đặt lại, ngủ khi người chơi ở xa
+  FoeModel.ts, CampView.ts  cả trại là một SkinnedMesh; tư thế và độ rực theo trạng thái
 src/camera/FollowCamera.ts  camera sau lưng, tránh vật cản
 src/world/
   Village.ts              dựng cả làng: hình ảnh + va chạm + điểm xuất phát. Chạy được trong Node
@@ -40,16 +52,14 @@ src/world/
   Trees.ts, Vegetation.ts ba dáng cây tán lá; chọn chỗ trồng, tre
   Signs.ts                biển gỗ. Chữ cần canvas nên main.ts gọi riêng, test không dựng
   Island, Cliff, StiltHouse, Bridge, Lanterns, WindColumn, Kites, Sky, Place
-src/ui/                   Hud (thanh thể lực, màn mờ, FPS, lời nhắc khóa chuột), StartCard (bắt đầu, tạm dừng), SettingsMenu (bảng Cài đặt), style.css
-tests/                    helpers = khu thử bằng khối, villageHelpers = bản đồ thật, run.mjs = cách `npm test` gọi Vitest
+src/ui/                   Hud (thanh thể lực, màn mờ, FPS, lời nhắc khóa chuột), CombatHud (máu, chân dung, hồi chiêu, số sát thương, nút cảm ứng), portraits, StartCard (bắt đầu, tạm dừng), SettingsMenu (bảng Cài đặt), style.css
+tests/                    helpers = khu thử bằng khối, villageHelpers = bản đồ thật, combatHelpers = sàn đấu thử, run.mjs = cách `npm test` gọi Vitest
 ```
-
-`combat`, `enemies` sẽ tạo khi tới bước cần chúng.
 
 ## Thứ tự mỗi khung hình
 
-1. `onStep`, đúng 1/60 giây, có thể 0 hoặc nhiều lần: `input.update` → `player.step(dt, input, camera.angle)`.
-2. `onFrame`, một lần: vị trí Lam nội suy theo `alpha` → animator → camera → độ mờ của Lam → `updateViewInfo` (Lam trong khung nhìn, cỡ điểm ảnh) → làng, trời → vùng bóng → HUD.
+1. `onStep`, đúng 1/60 giây, có thể 0 hoặc nhiều lần: `input.update` → `combat.step(dt, input, camera.angle)`: đổi người, khóa → đòn của Fighter → `player.step` → tính trúng → vùng phép, cháy → địch → đạn. Đang khựng hình thì bỏ qua hết, chỉ gọi `settle()`.
+2. `onFrame`, một lần: vị trí nhân vật nội suy theo `alpha` → sự kiện chiến đấu cho hiệu ứng và HUD → animator → camera → trại địch, hiệu ứng → `updateViewInfo` (Lam trong khung nhìn, cỡ điểm ảnh) → làng, trời → vùng bóng → HUD.
 3. Vẽ.
 
 ## Quy ước
@@ -64,15 +74,21 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Khối va chạm phải kín, có bề dày, mặt trước quay ra ngoài. Không dùng mặt phẳng mỏng làm sàn.
 - Vật mảnh (cột, thân cây, lan can) thêm với `camera: false` để camera không nhảy khi lướt qua.
 - Chỉ vách đá có `climbable: true`.
-- Khối tĩnh có màu đi qua `Batch`; vật lặp lại dùng `InstancedMesh`. Trần: 100 lệnh vẽ, 450.000 tam giác, 9 ms GPU trên Intel UHD ở 1920×889 (đang ở 82, 447.000 và 8,3).
+- Khối tĩnh có màu đi qua `Batch`; vật lặp lại dùng `InstancedMesh`. Trần: 100 lệnh vẽ, 450.000 tam giác, 9 ms GPU trên Intel UHD ở 1920×889 (đang ở 84, 449.760 và 7,3: tam giác đã sát trần, thêm gì trong làng thì phải bớt chỗ khác).
 - `toonSteps` phải bắt đầu bằng hai số 0, nếu không mặt khuất nắng lộ sọc bóng.
 - Sửa shader của vật liệu có sẵn thì dùng `patch()`, không gán thẳng `onBeforeCompile`, nếu không đoạn sửa trước bị mất.
 - Vật có thể che Lam phải dùng vật liệu `fadeable`; tán cây, đèn đăng ký thêm vào `Fader`. Mờ bằng lưới chấm nên vật vẫn là vật đục.
 - Công thức có cả bản TypeScript và GLSL phải sửa cùng lúc: `edgeWobble` (Ground.ts), mật độ cỏ (Grass.ts, gồm cả hai số `grass` và `view` từ Cài đặt).
 - Biển nằm trong `SIGNS`; đinh và trang trí không để gần chữ, dễ nhầm thành dấu tiếng Việt.
 - Model ngoài: chỉ CC0, ghi vào `CREDITS.md` và `public/models/models.json`.
-- Phím dành cho bước sau (Shift, Q, R, E, Tab, 1-2-3, M) đang để trống, không gán việc khác.
-- Bản dev có `window.game` (`stage`, `player`, `camera`, `village`, `settings`, `input`, `mixer`, `THREE`) để thử nghiệm; bản build không có.
+- Phím dành cho bước sau (E, M) đang để trống, không gán việc khác.
+- Nút chuột là mã phím (`Mouse0`, `Mouse1`, `Mouse2`), chỉ tính khi chuột đang khóa. Đánh có phím phụ J để chơi được khi không khóa chuột.
+- Luật chiến đấu không gọi thẳng hình ảnh hay HUD: đẩy `CombatEvent`, `main.ts` chia cho `CombatVfx` và `CombatHud`.
+- Khi `drive` trống, `PlayerController` phải chạy y như bước 1; `tests/unchanged.test.ts` canh việc này.
+- Mọi đòn của địch phải có báo hiệu trên đất và trên thân, chốt hướng trước khi đánh `lockAim` giây.
+- Phản ứng mới: thêm một dòng vào bảng trong `data/combat.ts`, không viết nhánh riêng. Đòn mới: chỉ số trong `characters.ts`, tư thế trong `attackPoses.ts`.
+- Địch mới: thêm vào `FOES`, hàm dựng trong `FoeModel.ts`, tư thế trong `CampView.ts`. Mỗi con không quá 1.200 tam giác, vì viền và bóng nhân lên ba.
+- Bản dev có `window.game` (`stage`, `player`, `camera`, `village`, `settings`, `input`, `mixer`, `combat`, `vfx`, `cast`, `camps`, `THREE`) để thử nghiệm; bản build không có.
 
 ## Bẫy đã gặp
 
@@ -90,7 +106,11 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Bỏ chuyển động chuột trong 60 ms đầu sau khi khóa, nếu không camera giật khi bấm Tiếp tục.
 - Trình duyệt do công cụ mở có cửa sổ thì không khóa được chuột (`WrongDocumentError`); Chrome ngầm (`headless`) thì được. Phím Esc giả lập không làm nhả chuột, phải gọi `document.exitPointerLock()`.
 - Đổi cỡ tranh bóng phải `dispose` tranh cũ và đặt `shadow.map = null`, đồng thời tính lại bước làm tròn trong `focus`.
-- Cửa sổ trình duyệt tự động bị che hoặc thu nhỏ chỉ chạy 1 khung/giây: số FPS đo lúc đó vô nghĩa.
+- Cửa sổ trình duyệt tự động bị che hoặc thu nhỏ chỉ chạy 1 khung/giây: số FPS đo lúc đó vô nghĩa. Chrome ngầm với `--use-angle=d3d11 --enable-gpu` đo ổn định.
+- Lật khối bằng `scale(-1, 1, 1)` không lật pháp tuyến: viền của lớp trong trùm kín lớp ngoài (nón của Mộc từng đen sì). Làm khối kín thay vì hai lớp.
+- Trình duyệt có thể mất rồi phục hồi WebGL giữa chừng. Thứ gì chỉ vẽ một lần (chân dung) phải vẽ lại khi có `webglcontextrestored`.
+- Vật ẩn không được `compileAsync` biên dịch: phải bật hết lên, vẽ một lần rồi ẩn lại, nếu không cú đánh đầu bị khựng.
+- Khựng hình phải gọi `settle()`, nếu không nội suy giật lùi giữa hai vị trí cũ.
 
 ## Tiến độ
 
@@ -98,7 +118,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 | --- | --- |
 | 1. Làng diều: chạy, nhảy, leo, lượn, thể lực, camera | Xong (2026-12-24): test tự động đạt, đã thử hết tiêu chí trong Chrome thật bằng phím giả lập. Đã nâng hình ảnh, ảnh trước và sau ở [docs](docs/so-sanh-hinh-anh-buoc-1.jpg). Chờ người dùng cảm nhận độ mượt |
 | Menu Cài đặt (ngoài lộ trình) | Xong (2026-12-24): Điều khiển, Hình ảnh, Âm thanh; tự lưu; đã thử từng mục, tải lại trang, khung điện thoại đứng và ngang |
-| 2. Chiến đấu, Nhiên và Mộc, đổi nhân vật, Nổ Hơi, 2 loại địch | Chưa làm |
+| 2. Chiến đấu, Nhiên và Mộc, đổi nhân vật, Nổ Hơi, 2 loại địch | Xong (2026-12-25): test đạt, đã thử hết tiêu chí trong Chrome bằng phím, chuột và cảm ứng giả lập, cả bản đóng gói. Chờ người dùng thử lực đòn, độ khó, độ dễ đọc của báo hiệu |
 | 3. Trùm, rương, câu đố, lưu game | Chưa làm |
 | 4. Nhân vật, phản ứng, vùng còn lại | Chưa làm |
 | 5. Âm thanh, hiệu ứng, cân bằng, tối ưu | Chưa làm |
@@ -109,4 +129,10 @@ Còn nợ từ bước 1:
 - Khóa chuột đã thử trong Chrome ngầm, chưa thử bằng tay với phím Esc thật.
 - Trạm đèn lồng mới có một chỗ (`LANTERN_STATION`), chưa có vật dựng riêng, chưa lưu game: để bước 3.
 - Kéo Tầm nhìn xa và FOV lên cao nhất có thể vượt trần tam giác; đó là lựa chọn của người chơi, mức Cao vẫn trong trần.
-- Khung hình trên Intel UHD, 1920×889, màn hình 144 Hz: trung bình 70–78 FPS ở 4 góc đo (bản trước khi nâng hình: 82–87), GPU 6,7–8,3 ms. Còn 11–23% khung chậm hơn 60 FPS (bản trước: 6–11%). Phần tốn nhất: vẽ bóng, cỏ, cây. Để bước 5.
+- (Số cũ, trước bước 2) Khung hình trên Intel UHD, 1920×889, màn hình 144 Hz: trung bình 70–78 FPS ở 4 góc đo (bản trước khi nâng hình: 82–87), GPU 6,7–8,3 ms. Còn 11–23% khung chậm hơn 60 FPS (bản trước: 6–11%). Phần tốn nhất: vẽ bóng, cỏ, cây. Để bước 5.
+
+Còn nợ từ bước 2:
+- Chưa có âm thanh đòn đánh (bước 5).
+- Đo xen kẽ hai bản trong cùng trình duyệt: GPU tăng 0,1–0,3 ms so với bước 1 ở 4 góc cũ (cao nhất 7,3), giữa trại lúc đang đánh 5,4 ms; 88–109 FPS.
+- Chưa đánh trên không, khi leo hoặc lượn. Cộng Hưởng (Lam và Mộc) để bước 4.
+- Trại đặt lại (con đã chết cũng sống lại) khi về trạm, gục cả đội, hoặc bỏ chạy quá 45 m giữa trận. Dọn sạch rồi thì để yên. Chưa lưu game.

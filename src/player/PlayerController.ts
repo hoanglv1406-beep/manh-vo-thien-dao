@@ -19,6 +19,16 @@ export interface PlayerInput {
 /** Cột gió: trong hình trụ này diều được nâng lên. */
 export interface Updraft { x: number; z: number; radius: number; bottom: number; top: number; lift: number }
 
+/** Đòn đánh, cú né hay cú bị hất đang điều khiển người chơi thay cho phím đi. */
+export interface Drive {
+  x: number;
+  z: number;
+  /** Hướng phải quay về, null thì giữ nguyên. */
+  facing: number | null;
+  /** Đang bận: bỏ qua phím nhảy. */
+  holdJump: boolean;
+}
+
 export interface PlayerOptions {
   world: CollisionWorld;
   spawn: THREE.Vector3;
@@ -46,6 +56,8 @@ export class PlayerController {
   state: PlayerState = "ground";
   facing: number;
   respawns = 0;
+  /** Khác null thì phím đi không có tác dụng. Chỉ dùng trên đất và trên không, khi leo và lượn thì bỏ qua. */
+  drive: Drive | null = null;
   /** 0 khi không trèo lên mép, còn lại là tiến độ 0..1. */
   mantle = 0;
 
@@ -101,6 +113,12 @@ export class PlayerController {
     return this.beforeFacing + angleDelta(this.beforeFacing, this.facing) * alpha;
   }
 
+  /** Đứng hình: bỏ đoạn nội suy đang dở, nếu không khung hình sẽ chạy tới chạy lui giữa hai bước luật. */
+  settle() {
+    this.before.copy(this.position);
+    this.beforeFacing = this.facing;
+  }
+
   /** Đặt Lam vào chỗ mới ngay lập tức. Chỗ đó cũng thành chỗ hồi sinh. */
   teleport(point: THREE.Vector3, facing = this.facing) {
     this.place(this.capsule, point);
@@ -125,7 +143,9 @@ export class PlayerController {
       this.hold -= dt;
       this.wish.set(0, 0, 0);
     }
-    if (input.takeJumpPress()) {
+    const drive = this.state === "ground" || this.state === "air" ? this.drive : null;
+    if (drive) this.wish.set(0, 0, 0);
+    if (input.takeJumpPress() && !drive?.holdJump) {
       this.jumpBuffer = JUMP.bufferTime;
       if (this.state === "air" && this.coyote <= 0) this.airPress = true;
     } else {
@@ -408,6 +428,12 @@ export class PlayerController {
   // --- Dùng chung ---
 
   private steer(dt: number, speed: number, gripRate: number, turnRate: number = MOVE.turnRate) {
+    if (this.drive && this.state !== "glide") {
+      this.velocity.x = this.drive.x;
+      this.velocity.z = this.drive.z;
+      if (this.drive.facing !== null) this.facing += angleDelta(this.facing, this.drive.facing) * smooth(MOVE.driveTurnRate, dt);
+      return;
+    }
     const grip = smooth(gripRate, dt);
     this.velocity.x += (this.wish.x * speed - this.velocity.x) * grip;
     this.velocity.z += (this.wish.z * speed - this.velocity.z) * grip;

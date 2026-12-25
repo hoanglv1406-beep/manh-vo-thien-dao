@@ -2,18 +2,26 @@ import "./ui/style.css";
 import * as THREE from "three";
 import { createMixer } from "./audio/mixer";
 import { FollowCamera } from "./camera/FollowCamera";
+import { Combat } from "./combat/Combat";
+import { CombatVfx } from "./combat/CombatVfx";
 import { createInput } from "./core/input";
 import { loadInstances } from "./core/models";
 import { createStage, STEP } from "./core/stage";
 import { CAMERA } from "./data/camera";
+import { COMBAT, ELEMENT_COLORS } from "./data/combat";
 import { TEXT } from "./data/strings";
 import { SHADOW_AHEAD } from "./data/look";
 import { COLORS, FALL, VEGETATION } from "./data/world";
-import { LamAnimator } from "./player/LamAnimator";
+import { CampView } from "./enemies/CampView";
+import { HeroAnimator, type ActView } from "./player/HeroAnimator";
 import { createLam } from "./player/LamModel";
+import { createMoc } from "./player/MocModel";
+import { createNhien } from "./player/NhienModel";
 import { PlayerController } from "./player/PlayerController";
 import { settings } from "./settings/settings";
+import { createCombatHud } from "./ui/CombatHud";
 import { createHud } from "./ui/Hud";
+import { createPicture, drawPortraits } from "./ui/portraits";
 import { createSettingsMenu } from "./ui/SettingsMenu";
 import { createStartCard } from "./ui/StartCard";
 import { createSky } from "./world/Sky";
@@ -24,6 +32,8 @@ import { buildVillage, ground } from "./world/Village";
 const layer = document.querySelector<HTMLElement>("#layer")!;
 const card = createStartCard(layer, { play, settings: openSettings, station: () => { toStation?.(); play(); } });
 const menu = createSettingsMenu(layer, () => card.back());
+/** Cầm vũ khí trên tay thêm chừng này giây sau khi hết đánh. */
+const COMBAT_READY = 3.5;
 const mixer = createMixer();
 const stage = createStage(document.querySelector<HTMLElement>("#game")!);
 stage.setPaused(true);
@@ -67,8 +77,8 @@ let view: FollowCamera | undefined;
 async function build() {
   // Nhường một nhịp để thẻ "Đang dựng làng" kịp hiện trước khi máy bận.
   await new Promise(resolve => setTimeout(resolve, 30));
-  const village = buildVillage(), sky = createSky(), lam = createLam();
-  stage.scene.add(village.group, sky.group, lam.group, signTexts(ground));
+  const village = buildVillage(), sky = createSky(), heroes = { lam: createLam(), nhien: createNhien(), moc: createMoc() };
+  stage.scene.add(village.group, sky.group, signTexts(ground), ...Object.values(heroes).map(hero => hero.group));
   const palm = { colors: { leafsGreen: COLORS.palmLeaf, woodBark: COLORS.bark }, tints: COLORS.palmTints, fader: village.fader, crown: { y: 0.8, r: 0.24 } };
   stage.scene.add(...await Promise.all([
     loadInstances("low-poly-curved-palm-tree.glb", village.trees.palms.filter((_, i) => i % 2 === 0), { height: VEGETATION.palms.height, ...palm }),
@@ -86,6 +96,7 @@ async function build() {
   const camera = view = new FollowCamera(stage.camera, village.world);
   camera.behind(hero.facing);
   toStation = () => {
+    combat.rest();
     hero.teleport(village.station.point, village.station.facing);
     hero.stamina.refill();
     camera.behind(hero.facing);
@@ -96,27 +107,64 @@ async function build() {
     if (graphics.shake && !shake) camera.shake(1);
     shake = graphics.shake;
   });
-  // Cho Lam đứng hẳn xuống đất trước khung hình đầu tiên.
+  const combat = new Combat({ world: village.world, player: hero, ground, station: village.station, onRevive: () => camera.behind(hero.facing) });
+  const vfx = new CombatVfx(combat, ground), camps = combat.camps.map(camp => new CampView(camp));
+  stage.scene.add(vfx.group, ...camps.map(camp => camp.group));
+  // Cho nhân vật đứng hẳn xuống đất trước khung hình đầu tiên.
   const idle = { x: 0, y: 0, jumpHeld: false, takeJumpPress: () => false };
   for (let i = 0; i < 30; i += 1) hero.step(STEP, idle, camera.angle);
-  const animator = new LamAnimator(lam), hud = createHud(layer), feet = new THREE.Vector3(), chest = new THREE.Vector3(), ahead = new THREE.Vector3(), still = { x: 0, y: 0 };
-  let time = 0;
+  const cast = combat.party.members.map(({ spec }) => ({ spec, model: heroes[spec.id], animator: new HeroAnimator(heroes[spec.id], spec.id) }));
+  for (const { model, animator } of cast) { animator.update(1, hero, 0); model.group.visible = false; }
+  const sitters = cast.map(({ spec, model }) => ({ hero: model, back: ELEMENT_COLORS[spec.element], picture: createPicture() }));
+  const combatHud = createCombatHud(layer, combat, input, sitters.map(({ picture }) => picture));
+  let stalePictures = true;
+  stage.canvas.addEventListener("webglcontextrestored", () => { stalePictures = true; });
+  const hud = createHud(layer), feet = new THREE.Vector3(), chest = new THREE.Vector3(), aim = new THREE.Vector3(), ahead = new THREE.Vector3(), still = { x: 0, y: 0 };
+  const act: ActView = { name: "hit1", time: 0, windup: 0, active: 0, total: 1, stepBack: false };
+  let time = 0, armed = 0, flick = 0;
 
   stage.onStep(dt => {
     input.update(dt);
-    hero.step(dt, input, camera.angle);
+    combat.step(dt, input, camera.angle);
   });
   stage.onFrame((dt, alpha) => {
+    if (stalePictures && !stage.renderer.getContext().isContextLost()) { stalePictures = false; drawPortraits(stage.renderer, sitters); }
     time += dt;
     windTime.value = time;
     hero.renderPosition(alpha, feet);
     const facing = hero.renderFacing(alpha);
-    lam.group.position.copy(feet);
-    animator.update(stage.paused && started ? 0 : dt, hero, facing);
+    // Tạm dừng thì mọi hoạt ảnh đứng lại; khựng hình thì chỉ người và địch đứng, tia lửa vẫn bay.
+    const live = stage.paused && started ? 0 : dt, moving = combat.frozen ? 0 : live;
+    for (const event of combat.drain()) {
+      vfx.handle(event, feet);
+      combatHud.handle(event);
+      if (event.type === "shake") camera.shake(event.power);
+      if (event.type === "beat" || event.type === "hit" || event.type === "hurt") armed = COMBAT_READY;
+    }
+    const { fighter, party } = combat, { move } = fighter;
+    armed = fighter.action || combat.fighting ? COMBAT_READY : Math.max(0, armed - live);
+    if (fighter.action) {
+      Object.assign(act, { name: fighter.action, time: fighter.time + (combat.frozen || stage.paused ? 0 : alpha * STEP), windup: move?.windup ?? 0, active: move?.active ?? 0, total: fighter.duration, stepBack: combat.steppingBack });
+    }
+    cast.forEach(({ model, animator }, index) => {
+      model.group.visible = index === party.index;
+      if (!model.group.visible) return;
+      model.group.position.copy(feet);
+      animator.update(moving, hero, facing, fighter.action ? act : null, armed > 0);
+      model.setOpacity(camera.bodyOpacity);
+    });
 
-    if (started) camera.update(dt, feet, stage.paused ? still : input.takeLook(), hero.state === "glide");
+    const target = combat.targeting.target, look = stage.paused ? still : input.takeLook();
+    if (target && !stage.paused) {
+      // Đang khóa thì chuột ngang dùng để vẩy đổi mục tiêu, không xoay camera.
+      flick = flick * Math.exp(-6 * dt) + look.x;
+      if (Math.abs(flick) > COMBAT.lock.flick) { combat.flick(Math.sign(flick)); flick = 0; }
+      look.x = 0;
+    } else flick = 0;
+    if (started) camera.update(dt, feet, look, hero.state === "glide", target ? target.renderPosition(alpha, aim) : null);
     else camera.update(dt, feet, { x: dt * 0.05, y: 0 }, false);
-    lam.setOpacity(camera.bodyOpacity);
+    for (const camp of camps) camp.update(moving, alpha);
+    vfx.update(live, alpha, feet);
 
     updateViewInfo(stage.camera, chest.set(feet.x, feet.y + 0.95, feet.z), stage.canvas.height / settings.value.graphics.resolution);
     village.update(time, dt, stage.camera.position, chest);
@@ -124,16 +172,22 @@ async function build() {
     // Vùng bóng lệch về phía đang nhìn, vì sau lưng camera không cần bóng.
     stage.focus(ahead.set(feet.x - Math.sin(camera.angle) * SHADOW_AHEAD, feet.y, feet.z - Math.cos(camera.angle) * SHADOW_AHEAD));
     const dark = THREE.MathUtils.clamp((FALL.fadeY - feet.y) / (FALL.fadeY - FALL.killY), 0, 1);
-    hud.update(dt, stage.camera, feet, hero.stamina, dark, !stage.paused && !input.locked && !input.touch);
+    combatHud.update(live, stage.camera);
+    hud.update(dt, stage.camera, feet, hero.stamina, Math.max(dark, combat.dark), !stage.paused && !input.locked && !input.touch);
     input.setJumpLabel(hero.state === "air" || hero.state === "glide" ? TEXT.touchGlide : TEXT.touchJump);
   });
 
+  // Biên dịch và gửi lên GPU mọi thứ sẽ hiện khi đánh, kể cả thứ đang ẩn, để cú đánh đầu tiên không khựng.
+  const hidden: THREE.Object3D[] = [];
+  stage.scene.traverse(object => { if (!object.visible) { hidden.push(object); object.visible = true; } });
   await stage.renderer.compileAsync(stage.scene, stage.camera);
+  stage.renderer.render(stage.scene, stage.camera);
+  for (const object of hidden) object.visible = false;
   stage.start();
   card.ready();
 
   // Cửa hậu cho kiểm thử tự động. Bản build không có.
-  if (import.meta.env.DEV) Object.assign(window, { game: { stage, player: hero, camera, village, settings, input, mixer, THREE } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { stage, player: hero, camera, village, settings, input, mixer, combat, vfx, cast, camps, THREE } });
 }
 
 build().catch(error => {

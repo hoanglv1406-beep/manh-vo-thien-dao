@@ -44,7 +44,7 @@ Quần đảo bay đang rơi dần vì Lõi Gió vỡ thành 5 mảnh. Lam, cô 
 Combo 4 đòn, đòn nặng, né có khung bất tử, kỹ năng, chiêu cuối, khóa mục tiêu. Địch luôn báo hiệu trước khi đánh.
 
 ## Điều khiển
-- Máy tính: WASD đi, chuột xoay camera, Space nhảy (giữ trên không để lượn), Shift né, chuột trái đánh, Q kỹ năng, R chiêu cuối, E tương tác, Tab khóa mục tiêu, 1-2-3 đổi nhân vật, M bản đồ.
+- Máy tính: WASD đi, chuột xoay camera, Space nhảy (giữ trên không để lượn), Shift né, chuột trái đánh (giữ để ra đòn nặng), Q kỹ năng, R chiêu cuối, E tương tác, Tab khóa mục tiêu, 1-2-3 đổi nhân vật, M bản đồ.
 - Điện thoại: cần ảo trái, nút phải, vuốt để xoay camera.
 
 ## Hình ảnh và âm thanh

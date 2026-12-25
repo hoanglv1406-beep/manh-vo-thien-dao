@@ -31,7 +31,7 @@ export const GRASS = {
   village: 34000, kite: 5200, cliff: 1700, edge: 3200,
   height: 0.23, spread: 0.2, blades: 7, cell: 13,
   /** Thưa dần từ thinFrom tới thinTo còn thinShare, tắt hẳn ở end. Mặt đất cùng màu nên không thấy ranh giới. */
-  thinFrom: 8, thinTo: 23, thinShare: 0.22, fadeFrom: 27, end: 48,
+  thinFrom: 8, thinTo: 23, thinShare: 0.22, fadeFrom: 27, end: 47,
 };
 
 /** Các mức bóng đổ trong Cài đặt: cỡ tranh bóng, điểm ảnh. */

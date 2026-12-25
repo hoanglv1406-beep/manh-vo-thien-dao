@@ -1,4 +1,4 @@
-/** Chỉ số của Lam. Đơn vị: mét, giây, radian. */
+/** Chỉ số di chuyển, chung cho cả ba nhân vật. Đơn vị: mét, giây, radian. */
 export const PLAYER = {
   body: { height: 1.6, radius: 0.35 },
 
@@ -8,6 +8,8 @@ export const PLAYER = {
     groundGrip: 14,
     airGrip: 4,
     turnRate: 12,
+    /** Quay về hướng đánh, hướng né. */
+    driveTurnRate: 30,
     /** Mặt có pháp tuyến y lớn hơn số này là sàn, nhỏ hơn là tường (khoảng 50 độ). */
     walkableNormalY: 0.64,
     /** Khoảng dò xuống để bám đất khi đi xuống dốc, cầu thang. */

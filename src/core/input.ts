@@ -1,9 +1,9 @@
-import { ACTIONS, LOCK_RETRY, LOOK, TOUCH, type Action } from "../data/controls";
+import { ACTIONS, LOCK_RETRY, LOOK, PAD_BUTTONS, TOUCH, type Action, type CombatAction } from "../data/controls";
 import { TEXT } from "../data/strings";
-import type { PlayerInput } from "../player/PlayerController";
+import type { CombatInput } from "../combat/Combat";
 import { settings } from "../settings/settings";
 
-export interface GameInput extends PlayerInput {
+export interface GameInput extends CombatInput {
   readonly touch: boolean;
   /** Chuột đang bị khóa vào game. */
   readonly locked: boolean;
@@ -14,6 +14,9 @@ export interface GameInput extends PlayerInput {
   /** Bật khi vào chơi, tắt khi tạm dừng. */
   setActive(value: boolean): void;
   setJumpLabel(label: string): void;
+  /** Bấm một hành động từ nút trên màn hình, và nhả ra. */
+  press(action: Action): void;
+  release(action: Action): void;
 }
 
 const GEAR = `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="12" cy="12" r="5.2" stroke-width="3.2"/>${
@@ -24,8 +27,9 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
   const down = new Set<Action>();
   const look = { x: 0, y: 0 };
   const stick = { x: 0, y: 0 };
-  let jumpPresses = 0;
-  let padJump = false;
+  /** Lần bấm chưa được luật chơi đọc tới. */
+  const presses = new Set<Action>();
+  const padDown = new Set<Action>();
   let active = false;
   let wasLocked = false;
   /** Lúc khóa được chuột, và lúc chuột nhích lần cuối (mili giây, cùng đồng hồ với event.timeStamp). */
@@ -46,13 +50,13 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
 
   const press = (name: Action) => {
     if (!active) return;
-    if (name === "jump" && !down.has("jump")) jumpPresses += 1;
+    if (!down.has(name)) presses.add(name);
     down.add(name);
   };
   const releaseAll = () => {
     down.clear();
     stick.x = stick.y = 0;
-    jumpPresses = 0;
+    presses.clear();
   };
 
   addEventListener("keydown", event => {
@@ -98,6 +102,18 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
     if (event.timeStamp - lockedAt < LOOK.settle || (far > LOOK.spike && far / gap > LOOK.spikeRate)) return;
     const { mouseX, mouseY } = settings.value.controls;
     turn(event.movementX * LOOK.mouse * mouseX, event.movementY * LOOK.mouse * mouseY);
+  });
+  // Nút chuột chỉ là phím khi chuột đang khóa: cú bấm để khóa chuột không tính là đánh.
+  // Dùng mousedown vì pointerdown không báo nút thứ hai khi nút thứ nhất còn giữ.
+  document.addEventListener("mousedown", event => {
+    if (!active || !isLocked()) return;
+    event.preventDefault();
+    const name = keys.get(`Mouse${event.button}`);
+    if (name) press(name);
+  });
+  document.addEventListener("mouseup", event => {
+    const name = keys.get(`Mouse${event.button}`);
+    if (name) down.delete(name);
   });
   canvas.addEventListener("wheel", event => {
     if (!active) return;
@@ -187,17 +203,19 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
     get y() { return state.y; },
     get touch() { return state.touch; },
     get locked() { return isLocked(); },
-    get jumpHeld() { return down.has("jump") || padJump; },
-    takeJumpPress() {
-      const had = jumpPresses > 0;
-      jumpPresses = 0;
-      return had;
-    },
+    get jumpHeld() { return down.has("jump") || padDown.has("jump"); },
+    takeJumpPress() { return presses.delete("jump"); },
+    held(action: CombatAction) { return down.has(action) || padDown.has(action); },
+    takePress(action: CombatAction) { return presses.delete(action); },
+    press,
+    release(action) { down.delete(action); },
     update(dt) {
       const pad = navigator.getGamepads?.().find(Boolean);
-      const padDown = Boolean(pad?.buttons[0]?.pressed);
-      if (padDown && !padJump) jumpPresses += 1;
-      padJump = padDown;
+      for (const [action, button] of Object.entries(PAD_BUTTONS) as [Action, number][]) {
+        const pressed = Boolean(pad?.buttons[button]?.pressed);
+        if (pressed && !padDown.has(action)) presses.add(action);
+        if (pressed) padDown.add(action); else padDown.delete(action);
+      }
       turn(axis(pad?.axes[2]) * LOOK.padX * dt, axis(pad?.axes[3]) * LOOK.padY * dt);
       const x = (down.has("right") ? 1 : 0) - (down.has("left") ? 1 : 0) + stick.x + axis(pad?.axes[0]);
       const y = (down.has("up") ? 1 : 0) - (down.has("down") ? 1 : 0) + stick.y - axis(pad?.axes[1]);

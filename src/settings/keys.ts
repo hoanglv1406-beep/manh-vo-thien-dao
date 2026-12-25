@@ -4,6 +4,7 @@ const NAMES: Record<string, string> = {
   ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Space: "Space", Tab: "Tab", Enter: "Enter", Backspace: "Backspace",
   ShiftLeft: "Shift trái", ShiftRight: "Shift phải", Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\",
   Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Delete: "Delete", Insert: "Insert", Home: "Home", End: "End", PageUp: "Page Up", PageDown: "Page Down",
+  Mouse0: "Chuột trái", Mouse1: "Chuột giữa", Mouse2: "Chuột phải", Mouse3: "Chuột nút 4", Mouse4: "Chuột nút 5",
 };
 
 /** Tên phím để hiện cho người chơi. */

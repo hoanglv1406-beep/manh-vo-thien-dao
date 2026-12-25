@@ -53,7 +53,7 @@ export const FAR_ISLETS: IslandSpec[] = [
 ];
 
 export const SPAWN = { x: 0, z: 25, facing: Math.PI };
-/** Trạm đèn lồng: chỗ đứng cạnh cột đèn ở cổng làng. Bước 3 sẽ thêm trạm khác và lưu game. */
+/** Trạm đèn lồng: chỗ đứng cạnh cột đèn ở cổng làng. Đứng ở đây thì cả đội hồi máu. Bước 3 sẽ thêm trạm khác và lưu game. */
 export const LANTERN_STATION = { x: -1.1, z: 21.2, facing: Math.PI };
 /** Rơi thấp hơn killY thì hồi sinh. Màn hình bắt đầu mờ từ fadeY. */
 export const FALL = { fadeY: -17, killY: -30 };

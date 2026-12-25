@@ -1,15 +1,22 @@
 import * as THREE from "three";
 import { angleDelta, smooth } from "../core/random";
 import { PLAYER } from "../data/player";
-import type { JointName, Lam } from "./LamModel";
+import type { Hero, JointName } from "./HeroRig";
+import type { HeroId } from "../data/characters";
+import type { ActionName } from "../combat/Fighter";
+import { BACKSTEP_POSE, DODGE_POSE, DOWN_POSE, HURT_POSE, STRIKES, type Pose } from "./attackPoses";
 import type { PlayerController } from "./PlayerController";
 
-type Pose = Partial<Record<JointName, [x: number, y: number, z: number]>>;
 const HIDDEN = 1e-4;
 const ZERO: [number, number, number] = [0, 0, 0];
 
-/** Chuyển động của Lam bằng code: tính tư thế đích theo trạng thái rồi hòa dần tới đó. */
-export class LamAnimator {
+/** Động tác chiến đấu đang làm, để vẽ. */
+export interface ActView { name: ActionName; time: number; windup: number; active: number; total: number; stepBack: boolean }
+
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
+
+/** Chuyển động bằng code: tính tư thế đích theo trạng thái rồi hòa dần tới đó. Đòn đánh chồng lên tư thế đi đứng. */
+export class HeroAnimator {
   private stride = 0;
   private reach = 0;
   private time = 0;
@@ -23,10 +30,14 @@ export class LamAnimator {
   private hairLag = 0;
   private hairLift = 0;
 
-  constructor(private readonly lam: Lam) {}
+  private armed = 0;
+  private drop = 0;
 
-  update(dt: number, player: PlayerController, facing: number) {
-    const { joints, glider, pack, group, eyes } = this.lam;
+  constructor(private readonly hero: Hero, private readonly id: HeroId) {}
+
+  /** armed: đang trong trận nên cầm vũ khí trên tay, ngược lại thì cất. */
+  update(dt: number, player: PlayerController, facing: number, act: ActView | null = null, armed = false) {
+    const { joints, glider, pack, group, eyes, stow, hipsY } = this.hero;
     this.time += dt;
     const pace = Math.hypot(player.velocity.x, player.velocity.z), t = this.time;
     const { state } = player;
@@ -79,6 +90,36 @@ export class LamAnimator {
       rate = 22;
     }
 
+    let spin = 0, drop = 0, hop = 0;
+    if (act && (state === "ground" || state === "air")) {
+      const strike = STRIKES[this.id][act.name], { time, windup, active, total } = act;
+      if (strike) {
+        const swing = windup > 0 ? clamp((time - windup * 0.82) / (windup * 0.18 + active * 0.55), 0, 1) : 1;
+        // Giữ thế đánh một nhịp rồi mới thu về.
+        const back = smoothstep(time, windup + active + (total - windup - active) * 0.35, total), into = 1 - (1 - clamp(time / (windup * 0.6), 0, 1)) ** 2;
+        const names = new Set([...Object.keys(strike.from), ...Object.keys(strike.to)] as JointName[]), mixed: Pose = { ...pose };
+        for (const name of names) {
+          const rest = pose[name] ?? ZERO, a = strike.from[name] ?? strike.to[name]!, b = strike.to[name] ?? a, weight = into * (1 - back);
+          mixed[name] = [0, 1, 2].map(i => lerp(rest[i], lerp(a[i], b[i], swing), weight)) as [number, number, number];
+        }
+        pose = mixed;
+        bob *= back;
+        drop = (strike.drop ?? 0) * swing * (1 - back);
+        hop = (strike.hop ?? 0) * Math.sin(clamp(time / (windup + (strike.spin ? active : active * 0.4)), 0, 1) * Math.PI);
+        if (strike.spin) spin = strike.spin * clamp((time - windup) / active, 0, 1);
+      } else if (act.name === "dodge") {
+        pose = { ...pose, ...(act.stepBack ? BACKSTEP_POSE : DODGE_POSE) };
+        drop = 0.17 * Math.sin(clamp(time / total, 0, 1) * Math.PI);
+      } else if (act.name === "hurt") {
+        pose = { ...pose, ...HURT_POSE };
+      } else if (act.name === "down") {
+        pose = { ...pose, ...DOWN_POSE };
+        drop = smoothstep(time, 0.05, 0.55) * (hipsY - 0.14);
+        bob = 0;
+      }
+      rate = act.name === "down" ? 7 : 46;
+    }
+
     const wind = Math.min(1, pace / 7 + (state === "air" ? 0.4 : 0)), flap = Math.sin(t * 9) * 0.14 * wind;
     pose.scarfA = [0.14 + wind * 0.95 + flap + Math.sin(t * 1.4) * 0.07 * (1 - wind), 0, Math.sin(t * 2) * 0.09];
     pose.scarfB = [0.05 + wind * 0.22 - flap * 1.6, 0, 0];
@@ -105,20 +146,27 @@ export class LamAnimator {
       turn.y += (y - turn.y) * share;
       turn.z += (z - turn.z) * share;
     }
-    joints.hips.position.y += (0.72 + bob - this.squash * 0.16 - joints.hips.position.y) * smooth(30, dt);
+    this.drop += (drop - hop - this.drop) * smooth(act?.name === "down" ? 9 : 34, dt);
+    joints.hips.position.y += (hipsY + bob - this.squash * 0.16 - joints.hips.position.y - this.drop) * smooth(act ? 60 : 30, dt);
 
     // Nghiêng người khi đổi hướng lúc lượn
     const turning = dt > 0 ? angleDelta(this.lastFacing, facing) / dt : 0;
     this.lastFacing = facing;
     const lean = state === "glide" ? THREE.MathUtils.clamp(-turning * 0.16, -0.42, 0.42) : state === "ground" ? THREE.MathUtils.clamp(-turning * 0.02, -0.14, 0.14) : 0;
     this.bank += (lean - this.bank) * smooth(6, dt);
-    group.rotation.set(0, facing, this.bank);
+    group.rotation.set(0, facing + spin, this.bank);
 
     this.open += ((state === "glide" ? 1 : 0) - this.open) * smooth(state === "glide" ? 13 : 20, dt);
     // Xương không ẩn được bằng visible, nên thu nhỏ về gần 0.
     pack.scale.setScalar(this.open < 0.5 ? 1 : HIDDEN);
     if (this.open > 0.03) glider.scale.set(this.open, Math.max(0.3, this.open), Math.max(0.3, this.open));
     else glider.scale.setScalar(HIDDEN);
+    // Rút và cất vũ khí: phóng to thật nhanh, nhìn như bật ra từ sau lưng.
+    this.armed += ((armed && state !== "climb" && state !== "glide" ? 1 : 0) - this.armed) * smooth(28, dt);
+    const drawn = Math.max(HIDDEN, this.armed);
+    joints.handL.scale.setScalar(drawn);
+    joints.handR.scale.setScalar(drawn);
+    stow.scale.setScalar(this.armed < 0.5 ? 1 : HIDDEN);
     glider.rotation.set(0.08 + Math.sin(t * 2.7) * 0.03, 0, Math.sin(t * 2.1) * 0.035);
   }
 }

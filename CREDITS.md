@@ -11,7 +11,7 @@ Màu lá và vỏ cây được đổi trong code (`src/data/world.ts`). Giấy 
 
 ## Tự làm trong dự án
 
-Lam, diều, nhà sàn, cầu, vách đá, đảo, đèn lồng, cây tán lá, tre, cỏ, sỏi, biển gỗ, mây, cột gió: dựng bằng code, không lấy từ nguồn ngoài.
+Lam, Nhiên, Mộc và vũ khí của họ, Bù Nhìn Tro, Đèn Tro, hiệu ứng đòn đánh, biểu tượng kỹ năng, diều, nhà sàn, cầu, vách đá, đảo, đèn lồng, cây tán lá, tre, cỏ, sỏi, biển gỗ, mây, cột gió: dựng bằng code, không lấy từ nguồn ngoài.
 
 ## Thư viện (MIT)
 

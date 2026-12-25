@@ -27,6 +27,7 @@ export function createSettingsMenu(layer: HTMLElement, onClose: () => void) {
 
   let current: Group = "controls", count = 0;
   let waiting: KeySlot | null = null;
+  let justTook = false;
   const pages = {} as Record<Group, HTMLElement>, heads = {} as Record<Group, HTMLButtonElement>;
   const syncs: ((value: SettingsData) => void)[] = [];
 
@@ -157,7 +158,17 @@ export function createSettingsMenu(layer: HTMLElement, onClose: () => void) {
         const cell = make("span", "key-cell"), button = make("button", "key");
         button.type = "button";
         button.setAttribute("aria-label", `${T.actions[action]}, ${slot ? T.spareKey : T.mainKey}`);
-        button.addEventListener("click", () => listen({ action, slot }));
+        button.addEventListener("click", () => { if (justTook) justTook = false; else listen({ action, slot }); });
+        button.addEventListener("contextmenu", event => event.preventDefault());
+        // Đang chờ phím mà bấm chuột ngay trên ô thì lấy nút chuột đó. Bỏ cú click sinh ra ngay sau, nếu không ô lại chờ tiếp.
+        button.addEventListener("mousedown", event => {
+          justTook = false;
+          if (waiting?.action !== action || waiting.slot !== slot) return;
+          event.preventDefault();
+          event.stopPropagation();
+          justTook = event.button === 0;
+          take(`Mouse${event.button}`);
+        });
         slots.push({ at: { action, slot }, button });
         cell.append(button);
         if (slot === 1) {

@@ -11,6 +11,8 @@ export const CAMERA = {
   zoomRate: 12,
   /** Độ mượt 100% nghĩa là camera trễ sau chuột chừng này giây. */
   smoothTime: 0.2,
+  /** Khóa mục tiêu: camera xoay theo nhanh chừng này. */
+  lockRate: 5,
   /** Màn hình dọc hẹp nên camera đứng xa hơn. */
   portraitScale: 1.4,
   eyeHeight: 1.3,

@@ -1,12 +1,18 @@
-export type Action = "up" | "down" | "left" | "right" | "jump";
-export const ACTIONS: readonly Action[] = ["up", "down", "left", "right", "jump"];
+/** Các hành động có từ bước 1, và các hành động chiến đấu thêm ở bước 2. */
+const MOVES = ["up", "down", "left", "right", "jump"] as const;
+export const COMBAT_ACTIONS = ["attack", "dodge", "skill", "ultimate", "lock", "hero1", "hero2", "hero3"] as const;
+export type CombatAction = (typeof COMBAT_ACTIONS)[number];
+export type Action = (typeof MOVES)[number] | CombatAction;
+export const ACTIONS: readonly Action[] = [...MOVES, ...COMBAT_ACTIONS];
+export const HERO_ACTIONS = ["hero1", "hero2", "hero3"] as const;
 
-/** Mỗi hành động có phím chính và phím phụ, ghi theo KeyboardEvent.code. */
+/** Mỗi hành động có phím chính và phím phụ, ghi theo KeyboardEvent.code. Nút chuột ghi là Mouse0, Mouse1... */
 export type KeyMap = Record<Action, [main: string, spare: string | null]>;
 
 /**
  * Phím mặc định. Người chơi đổi được trong Cài đặt, nên code khác không đọc bảng này mà đọc settings.
- * Các phím game.md dành cho bước sau (Shift, Q, R, E, Tab, 1-2-3, M) để trống.
+ * Các phím game.md dành cho bước sau (E, M) để trống.
+ * Né có thêm chuột phải: bấm Shift năm lần liền thì Windows bật hộp thoại Sticky Keys và game bị tạm dừng.
  */
 export const DEFAULT_KEYS: KeyMap = {
   up: ["KeyW", "ArrowUp"],
@@ -14,6 +20,22 @@ export const DEFAULT_KEYS: KeyMap = {
   left: ["KeyA", "ArrowLeft"],
   right: ["KeyD", "ArrowRight"],
   jump: ["Space", null],
+  attack: ["Mouse0", "KeyJ"],
+  dodge: ["ShiftLeft", "Mouse2"],
+  skill: ["KeyQ", null],
+  ultimate: ["KeyR", null],
+  lock: ["Tab", "Mouse1"],
+  hero1: ["Digit1", null],
+  hero2: ["Digit2", null],
+  hero3: ["Digit3", null],
+};
+
+/** Phím thay thế cho hành động mới, khi người chơi đã dùng cả phím chính lẫn phím phụ mặc định vào việc khác từ trước. */
+export const RESERVE_KEYS = ["KeyJ", "KeyK", "KeyL", "KeyU", "KeyI", "KeyO", "KeyH", "KeyY", "KeyN", "KeyP", "KeyG", "KeyT", "KeyB", "KeyV", "KeyC", "KeyX", "KeyZ", "KeyF"];
+
+/** Tay cầm: số nút theo bản đồ chuẩn của trình duyệt. */
+export const PAD_BUTTONS: Partial<Record<Action, number>> = {
+  jump: 0, dodge: 1, attack: 2, skill: 3, ultimate: 5, lock: 11, hero1: 14, hero2: 12, hero3: 15,
 };
 
 /** Phím không gán được: Esc mở menu, các phím còn lại trình duyệt hoặc hệ điều hành giữ. */

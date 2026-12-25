@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { smooth } from "../core/random";
+import { angleDelta, smooth } from "../core/random";
 import { CAMERA } from "../data/camera";
 import { settings } from "../settings/settings";
 import type { CollisionWorld } from "../world/Collision";
@@ -49,10 +49,16 @@ export class FollowCamera {
     return THREE.MathUtils.smoothstep(this.distance, CAMERA.fadeEnd, CAMERA.fadeStart);
   }
 
-  update(dt: number, feet: THREE.Vector3, look: { x: number; y: number }, gliding: boolean) {
+  /** target: mục tiêu đang khóa. Camera tự xoay để nhân vật đứng giữa nó và người xem. */
+  update(dt: number, feet: THREE.Vector3, look: { x: number; y: number }, gliding: boolean, target: THREE.Vector3 | null = null) {
     const { controls, graphics } = settings.value, { camera } = this;
     this.wishAngle -= look.x;
     this.wishTilt = THREE.MathUtils.clamp(this.wishTilt + look.y, CAMERA.minTilt, CAMERA.maxTilt);
+    if (target) {
+      const x = feet.x - target.x, z = feet.z - target.z;
+      // Sát quá thì góc tới mục tiêu quay loạn, nên bám chậm lại.
+      this.wishAngle += angleDelta(this.wishAngle, Math.atan2(x, z)) * smooth(CAMERA.lockRate * Math.min(1, Math.hypot(x, z) / 2.5), dt);
+    }
     // look là quãng đường nên cộng thẳng. Chỉ phần đuổi theo mới tính theo thời gian, và không làm mất quãng đường nào.
     const follow = controls.smoothing > 0 ? smooth(1 / (controls.smoothing * CAMERA.smoothTime), dt) : 1;
     this.angle += (this.wishAngle - this.angle) * follow;

@@ -42,6 +42,8 @@ export interface PlayerOptions {
 }
 
 const { body: BODY, move: MOVE, jump: JUMP, climb: CLIMB, glide: GLIDE, stamina: COST, respawn: RESPAWN } = PLAYER;
+/** Dịch chuyển: dò từng đoạn, bước qua được bậc cao và chỗ hụt thấp chừng này mét. Gặp mép thì lùi lại vài đoạn. */
+const BLINK = { stride: 0.25, step: 0.3, drop: 0.5, back: 2 };
 const JUMP_SPEED = Math.sqrt(2 * JUMP.gravity * JUMP.height);
 const DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -136,6 +138,35 @@ export class PlayerController {
     this.climbCooldown = this.boost = this.mantle = this.safeTimer = 0;
     this.airPress = false;
     this.climbMove.set(0, 0);
+  }
+
+  /**
+   * Hiện ra ở chỗ khác ngay lập tức, men theo mặt đất về phía một điểm: dừng trước tường, trước mép vực và chỗ dốc đứng.
+   * Không đổi chỗ hồi sinh. Trả về quãng đường đã đi, 0 là không nhích được.
+   */
+  blink(to: { x: number; z: number }): number {
+    const start = this.position.clone(), dx = to.x - start.x, dz = to.z - start.z, far = Math.hypot(dx, dz);
+    if (far < 0.05 || this.state !== "ground") return 0;
+    const steps = Math.ceil(far / BLINK.stride), x = dx / far, z = dz / far, path = [this.capsule.clone()];
+    this.probe.copy(this.capsule);
+    let gone = 0;
+    for (let i = 0; i < steps; i += 1) {
+      // Nhấc lên một chút để bước qua bậc thềm, rồi hạ xuống đúng mặt đất.
+      this.probe.translate(this.shift.set(dx / steps, BLINK.step, dz / steps));
+      this.world.resolve(this.probe, null, true, this.contacts);
+      const along = (this.probe.start.x - start.x) * x + (this.probe.start.z - start.z) * z;
+      if (along - gone < BLINK.stride * 0.3) break;
+      const down = this.world.solidRay(this.origin.copy(this.probe.start), DOWN, BODY.radius + BLINK.step + BLINK.drop, this.normal);
+      if (down < 0 || this.normal.y < MOVE.walkableNormalY) { path.length = Math.max(1, path.length - BLINK.back); break; }
+      this.probe.translate(this.shift.set(0, BODY.radius - down, 0));
+      gone = along;
+      path.push(this.probe.clone());
+    }
+    this.capsule.copy(path[path.length - 1]);
+    this.world.resolve(this.capsule, null, true, this.contacts);
+    this.velocity.set(0, 0, 0);
+    this.before.copy(this.position);
+    return this.before.distanceTo(start);
   }
 
   /** Bị vật to đẩy ngang. Tường vẫn chặn. */

@@ -11,8 +11,14 @@ export const COMBAT = {
   buffer: 0.25,
   /** Giữ nút đánh quá chừng này thì nối sang đòn nặng. */
   holdForHeavy: 0.3,
+  /** Người có thế thủ hay thế ngắm: giữ chừng này là vào thế, kể cả khi cú đầu chưa kịp vung. */
+  holdForStance: 0.17,
   /** Sau khi thu đòn, còn chừng này giây để bấm tiếp đòn kế trong combo. */
   comboMemory: 0.45,
+
+  /** Thủ thế và ngắm: hướng đỡ (nửa góc), và phần thể lực tốn thêm mỗi giây khi đang thủ. */
+  guard: { angle: 1.3, drain: 5, pace: 1.7, assist: 7, rest: 0.25 },
+  aim: { pace: 2.3, reach: 60, height: 1.25 },
 
   dodge: {
     time: 0.45, safeFrom: 0.05, safeTo: 0.3,
@@ -55,6 +61,11 @@ export const COMBAT = {
     flick: 0.22,
   },
 } as const;
+
+/** Tường gốm: cao, dày, và phần cắm dưới đất. Mét. */
+export const WALL = { height: 2.2, thick: 0.55, sink: 0.9 } as const;
+/** Nhiều nhất bao nhiêu mũi tên đang bay. */
+export const ARROWS_MOST = 16;
 
 /** Dấu tan sau chừng này giây. Mỗi địch giữ được nhiều nhất chừng này dấu không phản ứng với nhau. */
 export const MARK_TIME = 6;

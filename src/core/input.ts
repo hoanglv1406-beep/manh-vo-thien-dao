@@ -18,6 +18,8 @@ export interface GameInput extends CombatInput {
   /** Bấm một hành động từ nút trên màn hình, và nhả ra. */
   press(action: Action): void;
   release(action: Action): void;
+  /** Ngón tay đang giữ một nút kéo đi chừng này điểm ảnh: xoay góc nhìn như vuốt trên màn hình. */
+  drag(x: number, y: number): void;
 }
 
 const GEAR = `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="12" cy="12" r="5.2" stroke-width="3.2"/>${
@@ -210,6 +212,7 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
     takePress(action: Action) { return presses.delete(action); },
     press,
     release(action) { down.delete(action); },
+    drag(x, y) { const speed = LOOK.touch * settings.value.controls.touchSpeed; if (active) turn(x * speed, y * speed); },
     update(dt) {
       const pad = navigator.getGamepads?.().find(Boolean);
       for (const [action, button] of Object.entries(PAD_BUTTONS) as [Action, number][]) {

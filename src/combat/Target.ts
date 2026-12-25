@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { Element } from "../data/combat";
 import type { Marks } from "./Elements";
 
 export interface HitOptions { lift?: number; stagger?: boolean; stun?: number; /** Trùm không choáng, chỉ ngừng ra đòn mới chừng này giây. */ daze?: number; quiet?: boolean }
@@ -6,7 +7,7 @@ export interface HitOptions { lift?: number; stagger?: boolean; stun?: number; /
 /** spread, hops: lửa còn lan được, xem ReactionSpec.burn. */
 export interface Burn { left: number; damage: number; next: number; time: number; spread: number; hops: number }
 /** Đang nhận thêm chừng này phần sát thương. */
-export interface Weak { left: number; more: number }
+export interface Weak { left: number; more: number; /** Ai đánh dấu, để vẽ cho đúng: vết nứt hay quầng đèn. */ by: Element }
 
 /** Thứ đánh được: địch thường và trùm. Combat, khóa mục tiêu và HUD chỉ biết tới chừng này. */
 export interface Target {
@@ -18,6 +19,8 @@ export interface Target {
   readonly weak: Weak;
   hp: number;
   slow: number;
+  /** Còn mù chừng này giây: không ra đòn mới, đòn đang vung không đuổi theo. */
+  blind: number;
   readonly alive: boolean;
   /** Đang bị hất trên không. */
   readonly airborne: boolean;

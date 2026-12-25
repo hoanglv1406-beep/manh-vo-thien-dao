@@ -35,11 +35,12 @@ export class Enemy implements Target {
   hp: number;
   /** Phần tốc độ bị giảm, đặt lại mỗi bước bởi các vùng làm chậm. */
   slow = 0;
+  blind = 0;
   /** Chớp trắng khi trúng đòn, 1 về 0. */
   flash = 0;
   flinch = 0;
   burn: Burn = { left: 0, damage: 0, next: 0, time: 0, spread: 0, hops: 0 };
-  weak: Weak = { left: 0, more: 0 };
+  weak: Weak = { left: 0, more: 0, by: "clay" };
   /** Quãng đường đã nhảy, để vẽ nhịp nhảy. */
   travelled = 0;
 
@@ -75,7 +76,7 @@ export class Enemy implements Target {
     this.facing = this.beforeFacing = this.homeFacing;
     this.hp = this.spec.hp;
     this.marks.clear();
-    this.burn.left = this.weak.left = this.slow = this.flash = this.flinch = this.stun = 0;
+    this.burn.left = this.weak.left = this.blind = this.slow = this.flash = this.flinch = this.stun = 0;
     this.rest = this.nextRest() * 0.5;
     this.enter("idle");
   }
@@ -137,6 +138,7 @@ export class Enemy implements Target {
     this.marks.step(dt);
     this.rest = Math.max(0, this.rest - dt);
     this.flinch = Math.max(0, this.flinch - dt);
+    this.blind = Math.max(0, this.blind - dt);
 
     const { spec, position } = this;
     const dx = view.player.x - position.x, dz = view.player.z - position.z, far = Math.hypot(dx, dz);
@@ -168,12 +170,16 @@ export class Enemy implements Target {
         else if (far < Math.max(spec.near, ready ? 0 : 2.4)) { goX = -nx; goZ = -nz; speed = pace * 0.75; }
         else if (!ready) { goX = -nz * this.strafe; goZ = nx * this.strafe; speed = pace * 0.4; }
         const facingIt = Math.abs(angleDelta(this.facing, face)) < 0.5;
-        if (ready && facingIt && far <= spec.strikeFrom && Math.abs(view.player.y - position.y) < 2.6 && view.takeTurn(this)) this.enter("windup");
+        if (ready && this.blind <= 0 && facingIt && far <= spec.strikeFrom && Math.abs(view.player.y - position.y) < 2.6 && view.takeTurn(this)) this.enter("windup");
       }
     } else if (this.state === "windup") {
-      if (!this.aimLocked) face = Math.atan2(dx, dz);
+      if (!this.aimLocked) { if (this.blind <= 0) face = Math.atan2(dx, dz); }
       else if (spec.arc) { goX = Math.sin(this.facing); goZ = Math.cos(this.facing); speed = spec.arc.lunge / spec.lockAim; }
-      if (this.time >= spec.windup) { view.strike(this); this.enter("recover"); }
+      if (this.time >= spec.windup) {
+        view.strike(this);
+        // Bị đỡ đúng lúc thì đã khựng lại ngay trong strike.
+        if (this.state === "windup") this.enter("recover");
+      }
     } else if (this.state === "recover" && this.time >= spec.recover) {
       this.rest = this.nextRest();
       this.strafe = this.random() < 0.5 ? -1 : 1;

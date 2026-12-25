@@ -2,7 +2,7 @@ import { COMBAT } from "../data/combat";
 import type { HeroSpec, Move } from "../data/characters";
 
 export type HitName = "hit1" | "hit2" | "hit3" | "hit4";
-export type ActionName = HitName | "heavy" | "skill" | "ultimate" | "dodge" | "hurt" | "down";
+export type ActionName = HitName | "heavy" | "skill" | "ultimate" | "guard" | "aim" | "dodge" | "hurt" | "down";
 const HITS: readonly HitName[] = ["hit1", "hit2", "hit3", "hit4"];
 const { dodge: DODGE } = COMBAT;
 
@@ -18,6 +18,8 @@ export interface FighterGate {
   moving: boolean;
   /** Hỏi và trừ luôn: đủ thể lực, đã hồi chiêu, đủ năng lượng. */
   pay(what: "dodge" | "skill" | "ultimate"): boolean;
+  /** Còn giữ được thế thủ không: tốn thể lực dần, kiệt sức thì buông. */
+  hold?(dt: number): boolean;
 }
 
 /** Trạng thái đòn của người đang ra sân. Chỉ biết thời gian, không biết địch hay bản đồ. */
@@ -31,6 +33,8 @@ export class Fighter {
 
   /** Số nhịp của đòn hiện tại đã chạm tới. */
   beats = 0;
+  /** Cung đã căng tới đâu lúc nhả tên, 0 tới 1. Đòn không kéo cung thì luôn là 1. */
+  charge = 1;
 
   private combo = 0;
   private memory = 0;
@@ -45,6 +49,11 @@ export class Fighter {
     const index = HITS.indexOf(this.action as HitName);
     return index >= 0 ? this.spec.hits[index] : null;
   }
+
+  /** Đang giữ thế, chờ nhả nút. */
+  get holding() { return this.action === "guard" || this.action === "aim"; }
+  /** Cung đang căng tới đâu. */
+  get draw() { return this.action === "aim" ? Math.min(1, this.time / (this.spec.aim?.draw ?? 1)) : 0; }
 
   get duration(): number {
     const { move } = this;
@@ -67,6 +76,7 @@ export class Fighter {
     this.time = this.beats = 0;
     this.serial += 1;
     this.held = 0;
+    this.charge = 1;
     this.wish = null;
   }
 
@@ -100,14 +110,20 @@ export class Fighter {
     let landed = 0;
     if (this.action) {
       this.time += dt;
+      if (this.holding) {
+        const { draw } = this, aiming = this.action === "aim";
+        if (!aiming && gate.hold?.(dt) === false) this.stop();
+        else if (!keys.attackHeld) { this.start("heavy"); if (aiming) this.charge = draw; }
+      }
       const { move } = this;
       if (move) {
         while (this.beats < move.hits && this.time >= move.windup + (move.active * this.beats) / move.hits) { this.beats += 1; landed += 1; }
         // Bấm là đánh ngay; còn giữ nút thì đòn đang đánh nối sang đòn nặng.
         const swinging = HITS.includes(this.action as HitName);
         this.held = swinging && keys.attackHeld ? this.held + dt : 0;
-        if (swinging && this.held >= COMBAT.holdForHeavy && this.time >= move.windup + move.active && gate.grounded) {
-          this.start("heavy");
+        const stance = this.spec.guard ? "guard" : this.spec.aim ? "aim" : null, swung = this.time >= move.windup + move.active;
+        if (swinging && gate.grounded && (stance ? this.held >= COMBAT.holdForStance && (swung || this.beats === 0) : this.held >= COMBAT.holdForHeavy && swung)) {
+          this.start(stance ?? "heavy");
           return landed;
         }
       }
@@ -134,7 +150,7 @@ export class Fighter {
       return;
     }
     // Kỹ năng và chiêu cuối cắt được đòn thường, nhưng không cắt né hay nhau.
-    if (this.busy && !HITS.includes(this.action as HitName) && this.action !== "heavy") return;
+    if (this.busy && !HITS.includes(this.action as HitName) && this.action !== "heavy" && !this.holding) return;
     if (gate.pay(wish)) this.start(wish); else this.wish = null;
   }
 

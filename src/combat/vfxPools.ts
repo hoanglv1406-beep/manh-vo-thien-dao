@@ -203,7 +203,7 @@ export class Puffs {
   update() { this.mesh.visible = vfxTime.value <= this.busyUntil; }
 }
 
-export const DECAL = { sector: 0, line: 1, ring: 2, fire: 3, mist: 4, target: 5, wave: 6, crack: 7, inkfire: 8, ink: 9 } as const;
+export const DECAL = { sector: 0, line: 1, ring: 2, fire: 3, mist: 4, target: 5, wave: 6, crack: 7, inkfire: 8, ink: 9, sun: 10 } as const;
 
 /** Hình trên mặt đất: báo hiệu đòn, vòng nổ, vùng lửa, vùng sương, vòng khóa. Danh sách dựng lại mỗi khung hình. */
 export class Decals {
@@ -271,6 +271,12 @@ export class Decals {
             float edge = 0.94 + 0.02 * wave(vAt * 1.5);
             if (r > edge) discard;
             alpha = r > edge - 0.05 ? 0.75 : 0.2 + 0.14 * step(0.9, wave(vAt * 1.2) * 0.3 + r * 0.7);
+          } else if (kind > 9.5) {
+            // Quầng đèn: mặt trời tám tia quay chậm
+            float ray = abs(fract(atan(vAt.x, vAt.y) * 1.27324 + vfxTime * 0.35) - 0.5) * 2.0, edge = 0.98 - 0.36 * min(1.0, ray * 1.5);
+            if (r > edge) discard;
+            alpha = r > edge - 0.045 ? 0.95 : abs(r - 0.5) < 0.025 ? 0.9 : r < 0.5 ? 0.16 : 0.42;
+            color = mix(color, vec3(1.0, 0.98, 0.86), step(edge - 0.045, r));
           } else if (kind > 8.5) {
             // Vũng mực: mép loang không đều, vân sẫm nhạt trôi chậm
             float edge = 0.88 + 0.045 * wave(vAt * 1.7) * 0.8;

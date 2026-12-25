@@ -13,8 +13,8 @@ const NUMBER_TIME = 0.85, NUMBERS = 28;
 /** Nhiều nhất bao nhiêu thanh máu địch cùng lúc. */
 const PLATES = 12;
 const ICONS = {
-  skill: { lam: "M4 12 14 3l-2 7 8-1-10 12 2-8z", nhien: "M12 21 3 9c5-6 13-6 18 0zM12 21 8 7M12 21l4-14", moc: "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z" },
-  ultimate: { lam: "M3 8c5-5 13-4 14 2s-8 6-7 1M5 16c5 4 12 4 16-1", nhien: "M12 3c3 5-3 6 1 10 2-1 2-3 2-3 4 5 1 11-4 11S4 15 7 10c1 2 2 2 2 2-1-4 3-5 3-9z", moc: "M7 14a4 4 0 0 1 0-8 6 6 0 0 1 11 1 3.500 3.500 0 0 1 0 7zM8 17l-1 4M12.500 17l-1 4M17 17l-1 4" },
+  skill: { lam: "M4 12 14 3l-2 7 8-1-10 12 2-8z", nhien: "M12 21 3 9c5-6 13-6 18 0zM12 21 8 7M12 21l4-14", moc: "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z", thach: "M4 20V7h16v13zM4 13h16M10 7v6M15 13v7M8 13v7", vy: "M12 3v5M12 16v5M3 12h5M16 12h5M12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM6 6l1.500 1.500M18 6l-1.500 1.500M6 18l1.500-1.500M18 18l-1.500-1.500", da: "M4 20C6 14 11 8 20 4c-3 8-9 13-15 15M4 20l5-5" },
+  ultimate: { lam: "M3 8c5-5 13-4 14 2s-8 6-7 1M5 16c5 4 12 4 16-1", nhien: "M12 3c3 5-3 6 1 10 2-1 2-3 2-3 4 5 1 11-4 11S4 15 7 10c1 2 2 2 2 2-1-4 3-5 3-9z", moc: "M7 14a4 4 0 0 1 0-8 6 6 0 0 1 11 1 3.500 3.500 0 0 1 0 7zM8 17l-1 4M12.500 17l-1 4M17 17l-1 4", thach: "M5 20v-7a7 7 0 0 1 14 0v7zM12 20v-4M12 16c-2-1-2-3 0-5 2 2 2 4 0 5zM9 3v2M15 3v2", vy: "M6 3l1 5M12 3l1 5M18 3l1 5M5 13l2 1-1 2 2 1M13 13l1 2 2 0-1 2M10 19l.500 2M18 18l.500 2", da: "M12 3a9 9 0 1 0 9 9c-2 3-7 4-9 1s-2-7 0-10zM15 5l5 4M17 3l3 2" },
 };
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ""): HTMLElementTagNameMap[K] => {
@@ -70,6 +70,16 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
     made.tabIndex = -1;
     made.setAttribute("aria-label", label);
     made.addEventListener("pointerdown", event => { event.preventDefault(); made.setPointerCapture(event.pointerId); input.press(action); });
+    if (action === "attack") {
+      // Đang thủ hay giương cung thì kéo chính ngón đang giữ nút để xoay.
+      let x = 0, y = 0;
+      made.addEventListener("pointerdown", event => { x = event.clientX; y = event.clientY; });
+      made.addEventListener("pointermove", event => {
+        if (combat.fighter.holding && made.hasPointerCapture(event.pointerId)) input.drag(event.clientX - x, event.clientY - y);
+        x = event.clientX;
+        y = event.clientY;
+      });
+    }
     for (const end of ["pointerup", "pointercancel"] as const) made.addEventListener(end, () => input.release(action));
     pad.append(made);
     return made;
@@ -82,6 +92,11 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
     made.append(icon, left, key);
     return { action, made, icon, key, left: cached(value => { left.textContent = value; }), ring: cached(value => { made.style.setProperty("--ready", value); }) };
   });
+
+  // --- Tâm ngắm của cung, và lớp che của Thạch ---
+  const cross = make("div", "crosshair"), ward = make("p", "ward");
+  const setDraw = cached(value => { cross.style.setProperty("--draw", value); }), setWard = cached(value => { ward.textContent = value; ward.classList.toggle("on", value !== ""); }), setCross = cached(value => { cross.style.transform = value; });
+  vital.prepend(ward);
 
   // --- Thông báo ---
   const note = make("p", "combat-note"), sting = make("div", "sting");
@@ -100,7 +115,7 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
     return { holder, on: false, hp: cached(value => { hp.style.transform = value; }), mark: cached(value => showMarks(mark, value)), weak: cached(value => { holder.classList.toggle("weak", value !== ""); }) };
   });
   world.append(...plates.map(({ holder }) => holder), ...numbers.map(({ element }) => element));
-  root.append(sting, vital, team, pad, note);
+  root.append(sting, vital, team, pad, cross, note);
   layer.prepend(world, root);
 
   settings.watch(({ controls }) => {
@@ -141,6 +156,7 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
       else if (event.type === "reaction") pop(event.at, 2.5, event.spec.name, "reaction", "", 1.25);
       else if (event.type === "hurt") { pop(event.at, 1.5, `-${event.damage}`, "taken"); stingNow = 1; }
       else if (event.type === "dodged") pop(event.at, 1.9, TEXT.dodged, "dodge");
+      else if (event.type === "blocked") pop(event.at, 2.1, event.perfect ? TEXT.parried : TEXT.blocked, event.perfect ? "parry" : "dodge", "", event.perfect ? 1.1 : NUMBER_TIME);
       else if (event.type === "heal") pop(event.at, 1.7, `+${event.amount}`, "healed");
       else if (event.type === "down") say(TEXT.fallen(event.name), 2.4);
       else if (event.type === "wipe") say(TEXT.wiped, COMBAT.wipe.wait + COMBAT.wipe.dark + 0.8);
@@ -178,6 +194,17 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
       skill.made.classList.toggle("ready", active.cooldown <= 0);
       ultimate.ring((active.energy / COMBAT.energyMax).toFixed(3));
       ultimate.made.classList.toggle("ready", active.energy >= COMBAT.energyMax);
+
+      const { fighter, targeting: { target } } = combat, aiming = fighter.action === "aim";
+      cross.classList.toggle("on", aiming);
+      if (aiming) {
+        // Đang khóa thì tên bay về mục tiêu, nên tâm ngắm nằm trên nó.
+        const locked = target !== null && project(camera, target.position, target.spec.height * 0.55);
+        setCross(locked ? `translate(${(point.x - layer.clientWidth / 2).toFixed(1)}px, ${(point.y - layer.clientHeight / 2).toFixed(1)}px)` : "none");
+        setDraw(fighter.draw.toFixed(2));
+        cross.classList.toggle("full", fighter.draw >= 1);
+      }
+      setWard(combat.ward.left > 0 ? TEXT.ward(Math.ceil(combat.ward.left)) : "");
 
       if (combat.resting && noteLeft <= 0.2) say(TEXT.resting, 0.5);
       noteLeft -= dt;

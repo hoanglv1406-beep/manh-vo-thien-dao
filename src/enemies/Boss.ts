@@ -29,9 +29,10 @@ export class Boss implements Target {
   facing = 0;
   hp: number = BOSS.hp;
   slow = 0;
+  blind = 0;
   flash = 0;
   burn: Burn = { left: 0, damage: 0, next: 0, time: 0, spread: 0, hops: 0 };
-  weak: Weak = { left: 0, more: 0 };
+  weak: Weak = { left: 0, more: 0, by: "clay" };
   /** Còn chừng này giây không ra đòn mới. */
   dazed = 0;
   /** Đòn đang vung hoặc vừa đánh. */
@@ -75,7 +76,7 @@ export class Boss implements Target {
     this.facing = this.beforeFacing = DUEL.home.facing;
     this.hp = BOSS.hp;
     this.marks.clear();
-    this.burn.left = this.weak.left = this.dazed = this.slow = this.flash = this.cracks = this.repeats = 0;
+    this.burn.left = this.weak.left = this.blind = this.dazed = this.slow = this.flash = this.cracks = this.repeats = 0;
     this.second = false;
     this.last = null;
     this.rest = 0.6;
@@ -139,6 +140,7 @@ export class Boss implements Target {
     this.rest = Math.max(0, this.rest - dt);
     this.waveRest = Math.max(0, this.waveRest - dt);
     this.dazed = Math.max(0, this.dazed - dt);
+    this.blind = Math.max(0, this.blind - dt);
     // Việc xảy ra giữa hai bước (trúng đòn, nứt giáp) được báo ở đây, theo đúng thứ tự.
     for (const what of this.news.splice(0)) view.news(what);
 
@@ -155,7 +157,8 @@ export class Boss implements Target {
       if (view.open && far > BOSS.stopAt) this.walk((dx / far) * speed * dt, (dz / far) * speed * dt);
       if (view.open && this.rest <= 0 && Math.abs(angleDelta(this.facing, face)) < 0.6 && this.choose(far)) { this.enter("windup"); view.news("windup"); }
     } else if (state === "windup") {
-      if (!this.aimLocked) {
+      // Mù thì đòn chốt hướng ngay từ lúc vung.
+      if (!this.aimLocked && (this.blind <= 0 || this.time <= dt * 1.5)) {
         face = Math.atan2(dx, dz);
         this.ahead = clamp(far, SLAM.nearest, SLAM.farthest);
       }

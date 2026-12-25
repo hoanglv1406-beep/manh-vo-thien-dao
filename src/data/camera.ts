@@ -27,6 +27,11 @@ export const CAMERA = {
   minDistance: 0.2,
   /** Nới ra từ từ sau khi hết bị chắn. Thu vào thì ngay lập tức. */
   releaseRate: 3.5,
+  /** Ngắm cung: camera lên sát vai phải, thu góc nhìn, xoay chậm lại. */
+  aim: { side: 0.6, up: 0.18, distance: 2.6, narrow: -10, rate: 11, look: 0.6, tilt: 0.08 },
+  /** Dịch chuyển: camera lướt theo nhanh chừng này thay vì nhảy tới. */
+  catchRate: 11,
+
   /** Làm mềm chiều cao khi bước bậc, lên gờ. */
   heightRate: 14,
   maxHeightLag: 0.7,

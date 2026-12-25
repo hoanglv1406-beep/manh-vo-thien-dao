@@ -19,10 +19,13 @@ import type { Camp } from "./enemies/Camp";
 import { CampView } from "./enemies/CampView";
 import type { DuelNews } from "./enemies/Duel";
 import { HeroAnimator, type ActView } from "./player/HeroAnimator";
+import { createDa } from "./player/DaModel";
 import { createLam } from "./player/LamModel";
 import { createMoc } from "./player/MocModel";
 import { createNhien } from "./player/NhienModel";
 import { PlayerController } from "./player/PlayerController";
+import { createThach } from "./player/ThachModel";
+import { createVy } from "./player/VyModel";
 import { settings } from "./settings/settings";
 import { Adventure } from "./adventure/Adventure";
 import { AdventureView } from "./adventure/AdventureView";
@@ -118,7 +121,7 @@ async function build() {
   const world = new CollisionWorld(PLAYER.move.walkableNormalY), regions = new Regions([villageRegion(palms), ...lab ? [lab.LAB_REGION] : []], {
     world, scene: stage.scene, prepare: mesh => stage.renderer.compileAsync(mesh, stage.camera, stage.scene),
   });
-  const { ground } = regions, sky = createSky(), heroes = { lam: createLam(), nhien: createNhien(), moc: createMoc() };
+  const { ground } = regions, sky = createSky(), heroes = { lam: createLam(), nhien: createNhien(), moc: createMoc(), thach: createThach(), vy: createVy(), da: createDa() };
   stage.scene.add(sky.group, ...Object.values(heroes).map(hero => hero.group));
   await regions.arrive(lab ? lab.LAB_REGION.id : "lang", breathe);
 
@@ -164,16 +167,19 @@ async function build() {
   // Cho nhân vật đứng hẳn xuống đất trước khung hình đầu tiên.
   const idle = { x: 0, y: 0, jumpHeld: false, takeJumpPress: () => false };
   for (let i = 0; i < 30; i += 1) hero.step(STEP, idle, camera.angle);
-  const cast = combat.party.members.map(({ spec }) => ({ spec, model: heroes[spec.id], animator: new HeroAnimator(heroes[spec.id], spec.id) }));
+  const cast = combat.party.roster.map(({ spec }) => ({ spec, model: heroes[spec.id], animator: new HeroAnimator(heroes[spec.id], spec.id) }));
   for (const { model, animator } of cast) { animator.update(1, hero, 0); model.group.visible = false; }
   const sitters = cast.map(({ spec, model }) => ({ hero: model, back: ELEMENT_COLORS[spec.element], picture: createPicture() }));
-  const combatHud = createCombatHud(layer, combat, input, sitters.map(({ picture }) => picture));
+  const faceOf = (id: string) => sitters[cast.findIndex(({ spec }) => spec.id === id)].picture;
+  const combatHud = createCombatHud(layer, combat, input, combat.party.team.map(faceOf));
   const bossBar = createBossBar(layer, combat);
   const questHud = createQuestHud(layer, input, adventure, progress, ground);
   let stalePictures = true;
   stage.canvas.addEventListener("webglcontextrestored", () => { stalePictures = true; });
   const hud = createHud(layer), feet = new THREE.Vector3(), chest = new THREE.Vector3(), aim = new THREE.Vector3(), ahead = new THREE.Vector3(), still = { x: 0, y: 0 };
-  const act: ActView = { name: "hit1", time: 0, windup: 0, active: 0, total: 1, stepBack: false };
+  const act: ActView = { name: "hit1", time: 0, windup: 0, active: 0, total: 1, stepBack: false, hold: null };
+  /** Tia nhìn qua tâm màn hình, để tên của Vy bay đúng chỗ tâm ngắm. */
+  const sight = combat.sight = { from: new THREE.Vector3(), way: new THREE.Vector3(0, 0, -1) };
   let time = 0, armed = 0, flick = 0, wavesSeen = 0;
 
   /** Trận trùm: chuông lắc, camera rung, và một dòng chữ khi có điều cần biết. */
@@ -229,7 +235,8 @@ async function build() {
       if (event.type === "station") save();
       if (event.type === "duel") duelNews(event.what);
       if (event.type === "shake") camera.shake(event.power);
-      if (event.type === "beat" || event.type === "hit" || event.type === "hurt") armed = COMBAT_READY;
+      if (event.type === "blink") camera.slide(event.from, event.to);
+      if (event.type === "beat" || event.type === "hit" || event.type === "hurt" || event.type === "blocked") armed = COMBAT_READY;
     }
     for (const event of adventure.drain()) {
       relics.handle(event);
@@ -246,10 +253,10 @@ async function build() {
     const { fighter, party } = combat, { move } = fighter;
     armed = fighter.action || combat.fighting ? COMBAT_READY : Math.max(0, armed - live);
     if (fighter.action) {
-      Object.assign(act, { name: fighter.action, time: fighter.time + (combat.frozen || stage.paused ? 0 : alpha * STEP), windup: move?.windup ?? 0, active: move?.active ?? 0, total: fighter.duration, stepBack: combat.steppingBack });
+      Object.assign(act, { name: fighter.action, time: fighter.time + (combat.frozen || stage.paused ? 0 : alpha * STEP), windup: move?.windup ?? 0, active: move?.active ?? 0, total: fighter.duration, stepBack: combat.steppingBack, hold: fighter.action === "aim" ? fighter.draw : fighter.action === "guard" ? 1 : null });
     }
-    cast.forEach(({ model, animator }, index) => {
-      model.group.visible = index === party.index;
+    cast.forEach(({ spec: { id }, model, animator }) => {
+      model.group.visible = id === party.active.spec.id;
       if (!model.group.visible) return;
       model.group.position.copy(feet);
       animator.update(moving, hero, facing, fighter.action ? act : null, armed > 0);
@@ -257,14 +264,18 @@ async function build() {
     });
 
     const target = combat.targeting.target, look = stage.paused ? still : input.takeLook();
+    const aiming = combat.fighter.action === "aim";
+    if (aiming) { look.x *= CAMERA.aim.look; look.y *= CAMERA.aim.look; }
     if (target && !stage.paused) {
       // Đang khóa thì chuột ngang dùng để vẩy đổi mục tiêu, không xoay camera.
       flick = flick * Math.exp(-6 * dt) + look.x;
       if (Math.abs(flick) > COMBAT.lock.flick) { combat.flick(Math.sign(flick)); flick = 0; }
       look.x = 0;
     } else flick = 0;
-    if (started) camera.update(dt, feet, look, hero.state === "glide", target ? target.renderPosition(alpha, aim) : null);
+    if (started) camera.update(dt, feet, look, hero.state === "glide", target ? target.renderPosition(alpha, aim) : null, aiming);
     else camera.update(dt, feet, { x: dt * 0.05, y: 0 }, false);
+    sight.from.copy(stage.camera.position);
+    stage.camera.getWorldDirection(sight.way);
     for (const camp of camps.values()) camp.update(moving, alpha);
     giant.update(moving, alpha, feet);
     const home = regions.stateOf("lang") === "here";

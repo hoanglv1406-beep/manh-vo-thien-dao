@@ -54,13 +54,14 @@ export class Targeting {
   }
 
   /** Địch mà đòn đánh nên quay về, null thì đánh thẳng theo hướng facing. */
-  aim(foes: readonly Target[], from: Spot, facing: number): Target | null {
+  aim(foes: readonly Target[], from: Spot, facing: number, reach: number = ASSIST.reach): Target | null {
     if (this.target) return this.target;
     let best = Infinity, found: Target | null = null;
     for (const foe of foes) {
       const away = far(from, foe.position), off = Math.abs(angleDelta(facing, angleTo(from, foe.position)));
-      if (!foe.alive || away > ASSIST.reach || (off > ASSIST.angle && away > 1.4)) continue;
-      const score = away + off * 1.5;
+      if (!foe.alive || away > reach || (off > ASSIST.angle && away > 1.4)) continue;
+      // Nhắm xa thì con đúng hướng quan trọng hơn con gần.
+      const score = away + off * (reach > ASSIST.reach ? 9 : 1.5);
       if (score < best) { best = score; found = foe; }
     }
     return found;

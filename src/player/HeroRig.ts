@@ -33,7 +33,8 @@ export function lock(path: [x: number, y: number, z: number][], width: number, c
       vertex.push(at.x + side.x * wide + out.x * thick, at.y + side.y * wide + out.y * thick, at.z + side.z * wide + out.z * thick);
       if (i === steps) continue;
       const a = i * sides + j, b = i * sides + ((j + 1) % sides);
-      index.push(a, b, a + sides, b, b + sides, a + sides);
+      // Mặt trước phải quay ra ngoài: ngược chiều thì lọn tóc bị lớp viền tối trùm kín.
+      index.push(a, a + sides, b, b, a + sides, b + sides);
     }
   }
   const shape = new THREE.BufferGeometry();
@@ -106,7 +107,10 @@ export interface RigShape {
   glider: readonly [string, string, string];
 }
 
-/** Khung xương chung cho ba nhân vật: mặt nhìn về +z, bàn chân ở y = 0. Mỗi người chỉ khác tỷ lệ và các mảnh gắn vào. */
+/** Phần chỉ cung thủ có: hai nửa dây cung, mũi tên cầm tay, và nửa chiều dài dây. */
+export interface BowRig { cords: THREE.Bone[]; nock: THREE.Bone; cordLong: number }
+
+/** Khung xương chung cho mọi nhân vật: mặt nhìn về +z, bàn chân ở y = 0. Mỗi người chỉ khác tỷ lệ và các mảnh gắn vào. */
 export function createRig({ name, thigh = 0.33, shin = 0.39, back = 0.5, shoulder = 0.2, hairSide = [0.178, 0.25, 0.085], nape: napeAt = [0, 0.1, -0.19], ribbon: ribbonAt = [0, 0.372, -0.165], scarf = [0.07, 0.47, -0.13], scarfLength = 0.22, glider: sails }: RigShape) {
   const body = softFace(toon({ vertexColors: true, transparent: true })), line = skinLine({ transparent: true });
   const bones: THREE.Bone[] = [], pieces: RigPiece[] = [];
@@ -144,9 +148,9 @@ export function createRig({ name, thigh = 0.33, shin = 0.39, back = 0.5, shoulde
   const handL = joint(foreL, 0, -0.225, 0), handR = joint(foreR, 0, -0.225, 0), stow = joint(torso, 0, 0.2, -0.2);
 
   return {
-    group, hipsY, eyes, pack, glider, stow, attach,
+    group, hipsY, eyes, pack, glider, stow, attach, joint,
     joints: { hips, torso, head, armL, foreL, armR, foreR, legL, shinL, legR, shinR, scarfA, scarfB, hairL, hairR, nape, ribbon, handL, handR } as Joints,
-    finish() {
+    finish(bow: BowRig | null = null) {
       attach(pack, [
         [stick(0.018, 0.86).translate(0.03, 0, 0), WOOD], [stick(0.018, 0.86).translate(-0.03, 0, 0.012), WOOD],
         [new THREE.CylinderGeometry(0.052, 0.052, 0.62, 8).scale(1.25, 1, 0.8), sails[1]],
@@ -157,7 +161,7 @@ export function createRig({ name, thigh = 0.33, shin = 0.39, back = 0.5, shoulde
       attach(glider, gliderParts(sails), { outline: false });
       skinPieces(group, bones, pieces, body, line);
       return {
-        group, hipsY, eyes, pack, glider, stow, joints: this.joints,
+        group, hipsY, eyes, pack, glider, stow, bow, joints: this.joints,
         setOpacity(value: number) {
           body.opacity = line.opacity = value;
           // Trong suốt mà vẫn đổ bóng đặc thì trông như bóng ma, nên giữ bóng: người chơi cần nó để ước lượng độ cao.

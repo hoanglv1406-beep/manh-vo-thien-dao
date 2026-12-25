@@ -11,9 +11,13 @@ const HIDDEN = 1e-4;
 const ZERO: [number, number, number] = [0, 0, 0];
 
 /** Động tác chiến đấu đang làm, để vẽ. */
-export interface ActView { name: ActionName; time: number; windup: number; active: number; total: number; stepBack: boolean }
+export interface ActView { name: ActionName; time: number; windup: number; active: number; total: number; stepBack: boolean;
+  /** Đang giữ thế (thủ, giương cung): đã tới đâu, 0 tới 1. Đòn thường thì null. */
+  hold: number | null }
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
+/** Chiều duỗi của cánh tay, cũng là chiều mũi tên. */
+const FORWARD = new THREE.Vector3(0, -1, 0), spot = new THREE.Vector3();
 
 /** Chuyển động bằng code: tính tư thế đích theo trạng thái rồi hòa dần tới đó. Đòn đánh chồng lên tư thế đi đứng. */
 export class HeroAnimator {
@@ -34,6 +38,25 @@ export class HeroAnimator {
   private drop = 0;
 
   constructor(private readonly hero: Hero, private readonly id: HeroId) {}
+
+  /** Dây cung chụm về bàn tay phải đang kéo, mũi tên chỉ từ tay đó tới cung. Vị trí lấy từ khớp thật nên tay với dây không lệch nhau. */
+  private bend(pull: boolean) {
+    const { bow, group, joints: { handL, handR } } = this.hero;
+    if (!bow) return;
+    let far = 0;
+    if (pull) {
+      group.updateMatrixWorld(true);
+      handL.worldToLocal(handR.getWorldPosition(spot));
+      far = clamp(spot.y - bow.cords[0].position.y, 0, bow.cordLong * 1.3);
+      bow.nock.quaternion.setFromUnitVectors(FORWARD, handR.worldToLocal(handL.getWorldPosition(spot)).normalize());
+    }
+    bow.nock.scale.setScalar(pull ? 1 : HIDDEN);
+    const lean = Math.atan2(far, bow.cordLong);
+    bow.cords.forEach((cord, i) => {
+      cord.rotation.x = (i ? 1 : -1) * (Math.PI / 2 + lean);
+      cord.scale.y = 1 / Math.cos(lean);
+    });
+  }
 
   /** armed: đang trong trận nên cầm vũ khí trên tay, ngược lại thì cất. */
   update(dt: number, player: PlayerController, facing: number, act: ActView | null = null, armed = false) {
@@ -90,13 +113,14 @@ export class HeroAnimator {
       rate = 22;
     }
 
-    let spin = 0, drop = 0, hop = 0;
+    let spin = 0, drop = 0, hop = 0, pull = false;
     if (act && (state === "ground" || state === "air")) {
       const strike = STRIKES[this.id][act.name], { time, windup, active, total } = act;
       if (strike) {
-        const swing = windup > 0 ? clamp((time - windup * 0.82) / (windup * 0.18 + active * 0.55), 0, 1) : 1;
+        const holding = act.hold !== null;
+        const swing = holding ? act.hold! : windup > 0 ? clamp((time - windup * 0.82) / (windup * 0.18 + active * 0.55), 0, 1) : 1;
         // Giữ thế đánh một nhịp rồi mới thu về.
-        const back = smoothstep(time, windup + active + (total - windup - active) * 0.35, total), into = 1 - (1 - clamp(time / (windup * 0.6), 0, 1)) ** 2;
+        const back = holding ? 0 : smoothstep(time, windup + active + (total - windup - active) * 0.35, total), into = 1 - (1 - clamp(time / (holding ? 0.1 : windup * 0.6), 0, 1)) ** 2;
         const names = new Set([...Object.keys(strike.from), ...Object.keys(strike.to)] as JointName[]), mixed: Pose = { ...pose };
         for (const name of names) {
           const rest = pose[name] ?? ZERO, a = strike.from[name] ?? strike.to[name]!, b = strike.to[name] ?? a, weight = into * (1 - back);
@@ -104,8 +128,9 @@ export class HeroAnimator {
         }
         pose = mixed;
         bob *= back;
-        drop = (strike.drop ?? 0) * swing * (1 - back);
+        drop = (strike.drop ?? 0) * (holding ? 1 : swing) * (1 - back);
         hop = (strike.hop ?? 0) * Math.sin(clamp(time / (windup + (strike.spin ? active : active * 0.4)), 0, 1) * Math.PI);
+        pull = holding ? act.name === "aim" : time < windup;
         if (strike.spin) spin = strike.spin * clamp((time - windup) / active, 0, 1);
       } else if (act.name === "dodge") {
         pose = { ...pose, ...(act.stepBack ? BACKSTEP_POSE : DODGE_POSE) };
@@ -167,6 +192,7 @@ export class HeroAnimator {
     joints.handL.scale.setScalar(drawn);
     joints.handR.scale.setScalar(drawn);
     stow.scale.setScalar(this.armed < 0.5 ? 1 : HIDDEN);
+    this.bend(pull && this.armed > 0.5);
     glider.rotation.set(0.08 + Math.sin(t * 2.7) * 0.03, 0, Math.sin(t * 2.1) * 0.035);
   }
 }

@@ -16,7 +16,7 @@ export const LEVEL = {
 
 /** Nâng vũ khí: giá từng bậc bằng Mảnh Đồng, mỗi bậc thêm chừng này phần sát thương đòn. */
 export const WEAPON = { costs: [20, 40, 70, 110, 160] as readonly number[], damage: 0.08 };
-export const WEAPON_NAMES: Record<HeroId, string> = { lam: "Song kiếm khung diều", nhien: "Quạt sắt", moc: "Trượng tre sương" };
+export const WEAPON_NAMES: Record<HeroId, string> = { lam: "Song kiếm khung diều", nhien: "Quạt sắt", moc: "Trượng tre sương", thach: "Búa gốm nung", vy: "Cung tre đèn", da: "Song đao ngòi bút" };
 
 export interface Loot { xp: number; copper: number }
 /** Phần từ rương, câu đố và trùm luôn tính lại từ Progress nên không ghi vào bản lưu, chỉ ghi phần từ địch. */
@@ -64,5 +64,29 @@ export const TREES: Record<HeroId, Record<NodeId, SkillNode>> = {
     "ky-2": { name: "Sương Lành", text: "Đứng trong Màn Sương hồi máu nhanh hơn một nửa.", change: ({ skill }) => { if (skill.zone) skill.zone.heal *= 1.5; } },
     "chieu-1": { name: "Mưa Dai", text: "Mưa Sương kéo dài thêm 3 giây.", change: ({ ultimate }) => { if (ultimate.zone) ultimate.zone.time += 3; } },
     "chieu-2": { name: "Mưa Mát", text: "Mưa Sương hồi ngay 60% máu thay vì 40%.", change: ({ ultimate }) => { ultimate.heal = 0.6; } },
+  },
+  thach: {
+    "don-1": { name: "Búa Đanh", text: "Đòn thứ tư và cú nện sau khi thủ mạnh hơn 25%.", change: ({ hits, heavy }) => { hits[3].damage *= 1.25; heavy.damage *= 1.25; } },
+    "don-2": { name: "Vai Gốm", text: "Thủ thế chặn 90% sát thương, và dễ đỡ đúng lúc hơn.", change: ({ guard }) => { if (guard) { guard.cut = 0.9; guard.parry = 0.35; } } },
+    "ky-1": { name: "Đất Nện", text: "Tường Gốm đứng thêm 4 giây.", change: ({ skill }) => { if (skill.wall) skill.wall.time += 4; } },
+    "ky-2": { name: "Tường Dài", text: "Tường Gốm rộng hơn 1,8 mét.", change: ({ skill }) => { if (skill.wall) skill.wall.width += 1.8; } },
+    "chieu-1": { name: "Lò Bền", text: "Lò Nung Dậy che chở cả đội thêm 4 giây.", change: ({ ultimate }) => { if (ultimate.ward) ultimate.ward.time += 4; } },
+    "chieu-2": { name: "Men Dày", text: "Lò Nung Dậy giảm 50% sát thương thay vì 35%.", change: ({ ultimate }) => { if (ultimate.ward) ultimate.ward.share = 0.5; } },
+  },
+  vy: {
+    "don-1": { name: "Dây Cung Dẻo", text: "Kéo căng cung chỉ mất 0,55 giây.", change: ({ aim }) => { if (aim) aim.draw = 0.55; } },
+    "don-2": { name: "Tên Xuyên", text: "Phát ngắm bắn xuyên qua mọi địch trên đường.", change: ({ heavy }) => { if (heavy.arrow) heavy.arrow.pierce = true; } },
+    "ky-1": { name: "Rọi Rộng", text: "Tên Rọi nổ rộng hơn 1,2 mét.", change: ({ skill }) => { if (skill.arrow) skill.arrow.burst = 4.2; } },
+    "ky-2": { name: "Rọi Kỹ", text: "Điểm yếu lộ ra thêm 4 giây và rõ hơn: 40% thay vì 30%.", change: ({ skill }) => { skill.weaken = { more: 0.4, time: 12 }; } },
+    "chieu-1": { name: "Mưa Lâu", text: "Mưa Sao Đèn rơi thêm 1,2 giây.", change: ({ ultimate }) => { if (ultimate.zone) ultimate.zone.time += 1.2; } },
+    "chieu-2": { name: "Trời Sao", text: "Mưa Sao Đèn phủ rộng hơn 1,5 mét.", change: ({ ultimate }) => { if (ultimate.zone) ultimate.zone.radius += 1.5; } },
+  },
+  da: {
+    "don-1": { name: "Nét Dồn", text: "Đòn thứ ba chém bốn nhịp thay vì hai.", change: ({ hits }) => { hits[2].hits = 4; hits[2].damage *= 0.75; } },
+    "don-2": { name: "Nét Phóng", text: "Đòn nặng mạnh hơn 30% và lướt xa hơn 1 mét.", change: ({ heavy }) => { heavy.damage *= 1.3; heavy.lunge += 1; } },
+    "ky-1": { name: "Nét Dài", text: "Nét Mực đưa đi xa tới 11 mét.", change: ({ skill }) => { skill.blink = 11; } },
+    "ky-2": { name: "Mực Đặc", text: "Mây mực làm địch mù 5 giây thay vì 3.", change: ({ skill }) => { if (skill.zone) skill.zone.blind = 5; } },
+    "chieu-1": { name: "Đêm Dài", text: "Đêm Loang chém thêm ba nhát.", change: ({ ultimate }) => { ultimate.hits += 3; ultimate.active += 0.4; ultimate.recover -= 0.05; ultimate.chain += 0.4; } },
+    "chieu-2": { name: "Loang Xa", text: "Vũng mực của Đêm Loang rộng hơn 1,5 mét.", change: ({ ultimate }) => { ultimate.shape = { kind: "circle", reach: 7.5, ahead: 0 }; if (ultimate.zone) ultimate.zone.radius = 7.5; } },
   },
 };

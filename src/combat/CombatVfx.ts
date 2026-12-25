@@ -1,12 +1,13 @@
 import * as THREE from "three";
-import type { HeroId } from "../data/characters";
+import type { HeroId, Zone } from "../data/characters";
 import { ELEMENT_COLORS } from "../data/combat";
 import type { Combat, CombatEvent } from "./Combat";
 import type { Target } from "./Target";
 import type { ActionName } from "./Fighter";
 import { BOSS, SLAM, SWEEP, WAVE } from "../data/boss";
 import type { DuelNews } from "../enemies/Duel";
-import { EMBERS, INKS, MISTS, pick, rand, REACTION_VFX, type Stamp, type VfxKit } from "./reactionVfx";
+import { EMBERS, INKS, MISTS, pick, rand, REACTION_VFX, type Stamp } from "./reactionVfx";
+import { HeroVfx, type HeroKit } from "./HeroVfx";
 import { DECAL, Decals, Puffs, Slashes, vfxTime, WaveWalls } from "./vfxPools";
 
 const WARN = "#ff4326", WARN_HOT = "#ff8a2a";
@@ -16,17 +17,24 @@ const BELL = "#ffb347", SHARDS = ["#8fb9a8", "#b4d3c4", "#5f8a7c"], CLAYS = ["#9
 const FULL = 4;
 const TWO_PI = Math.PI * 2;
 
+/** Hình trên đất của từng loại vùng. thick: vùng rộng thì gấp mấy lần hạt. */
+const ZONES: Record<Zone["look"], { kind: number; color: string; thick: number }> = {
+  fire: { kind: DECAL.fire, color: "#ff5a22", thick: 1 }, mist: { kind: DECAL.mist, color: "#bfe6ff", thick: 1 },
+  ink: { kind: DECAL.ink, color: "#1c1430", thick: 2 }, stars: { kind: DECAL.sun, color: "#ffd966", thick: 1 },
+};
+
 interface Mark extends Stamp { at: THREE.Vector3; radius: number; born: number }
 
 /** Hiệu ứng chiến đấu. Mọi mesh dựng sẵn, lúc đánh chỉ ghi số vào các ô có sẵn. */
-export class CombatVfx implements VfxKit {
+export class CombatVfx implements HeroKit {
   readonly group = new THREE.Group();
-  private readonly slashes = new Slashes(32);
+  private readonly slashes = new Slashes(40);
   /** Dùng chung cho cả hiệu ứng khám phá. */
-  readonly puffs = new Puffs(340);
+  readonly puffs = new Puffs(460);
   private readonly decals: Decals;
   private readonly balls: THREE.InstancedMesh;
   private readonly walls = new WaveWalls(4);
+  private readonly heroes: HeroVfx;
   private stamps: Mark[] = [];
   private readonly at = new THREE.Vector3();
   private readonly spot = new THREE.Vector3();
@@ -39,7 +47,8 @@ export class CombatVfx implements VfxKit {
     this.balls.frustumCulled = false;
     this.balls.name = "cầu tro";
     this.group.name = "hiệu ứng chiến đấu";
-    this.group.add(this.slashes.mesh, this.puffs.mesh, this.decals.mesh, this.balls, this.walls.mesh);
+    this.heroes = new HeroVfx(this, combat, ground);
+    this.group.add(this.slashes.mesh, this.puffs.mesh, this.decals.mesh, this.balls, this.walls.mesh, this.heroes.group);
   }
 
   /** feet: chỗ vẽ người chơi trong khung hình này. dt = 0 khi tạm dừng. */
@@ -53,9 +62,10 @@ export class CombatVfx implements VfxKit {
 
     decals.begin();
     for (const { spec, at: center, left } of combat.zones) {
-      const fire = spec.look === "fire", grown = Math.min(1, (spec.time - left) / 0.25), fade = Math.min(1, left / 0.5);
-      decals.add(fire ? DECAL.fire : DECAL.mist, center, 0, spec.radius * grown, spec.radius * grown, fire ? "#ff5a22" : "#bfe6ff", { alpha: fade });
-      for (let i = 0; i < ticks; i += 1) this.fillZone(center, spec.radius, fire);
+      const { look, radius } = spec, { kind, color, thick } = ZONES[look], grown = Math.min(1, (spec.time - left) / 0.25), fade = Math.min(1, left / 0.5);
+      decals.add(kind, center, 0, radius * grown, radius * grown, color, { alpha: fade });
+      // Vùng rộng thì nhiều hạt hơn, để không trông thưa.
+      for (let i = 0; i < ticks * (radius > 4 ? thick : 1); i += 1) if (look === "ink" || look === "stars") this.heroes.fillZone(look, center, radius); else this.fillZone(center, radius, look === "fire");
     }
     for (const camp of combat.camps) {
       if (!camp.near) continue;
@@ -101,11 +111,13 @@ export class CombatVfx implements VfxKit {
     if (balls) this.balls.instanceMatrix.needsUpdate = true;
 
     if (combat.resting) for (let i = 0; i < ticks; i += 1) this.puffs.add(feet.x + rand(-0.7, 0.7), feet.y + rand(0, 0.5), feet.z + rand(-0.7, 0.7), 0, rand(0.8, 1.6), 0, { size: 0.07, life: 0.9, kind: "spark", color: "#ffd76a", drag: 0.4 });
+    this.heroes.update(alpha, feet, ticks);
     this.slashes.update();
     this.puffs.update();
   }
 
   handle(event: CombatEvent, feet: THREE.Vector3) {
+    this.heroes.handle(event, feet);
     switch (event.type) {
       case "beat": this.beat(this.combat.party.active.spec.id, event.name, event.beat, event.facing, feet); break;
       case "action": if (event.name === "dodge") this.dust(feet, 6); break;
@@ -127,7 +139,7 @@ export class CombatVfx implements VfxKit {
       case "duel": this.duelNews(event.what); break;
       case "burst": for (let i = 0; i < 9; i += 1) this.puffs.add(event.at.x, event.at.y, event.at.z, rand(-2.6, 2.6), rand(-1, 2.8), rand(-2.6, 2.6), { size: rand(0.12, 0.3), life: rand(0.3, 0.55), drag: 4, color: i % 2 ? pick(EMBERS) : pick(ASH) }); break;
       case "hurt": this.spark(event.at, "#ff4a32", 7); break;
-      case "zone": this.ring(event.zone.at, event.zone.spec.radius * 1.15, 0.45, event.zone.spec.look === "fire" ? "#ffb347" : "#e4f6ff"); break;
+      case "zone": this.ring(event.zone.at, event.zone.spec.radius * 1.15, 0.45, ELEMENT_COLORS[event.zone.spec.element]); break;
       case "heal": for (let i = 0; i < 9; i += 1) this.puffs.add(feet.x + rand(-0.5, 0.5), feet.y + rand(0.1, 0.9), feet.z + rand(-0.5, 0.5), 0, rand(0.9, 1.8), 0, { size: rand(0.05, 0.09), life: rand(0.6, 1), kind: "spark", color: "#9cf0b4", drag: 0.6 }); break;
       case "swap": {
         const color = ELEMENT_COLORS[this.combat.party.active.spec.element];
@@ -211,13 +223,19 @@ export class CombatVfx implements VfxKit {
   readonly stamp = (at: THREE.Vector3, radius: number, stamp: Stamp) => { this.stamps.push({ ...stamp, at: at.clone(), radius, born: vfxTime.value + (stamp.delay ?? 0) }); };
 
   /** Dấu hiệu kéo dài trên địch: vết nứt dưới chân khi đang yếu, lửa viền mực khi lửa còn lan được. */
-  private afflicted(at: THREE.Vector3, { weak, burn, spec: { radius, height } }: Target, ticks: number) {
-    if (weak.left > 0) this.decals.add(DECAL.crack, at, 1.3, radius + 0.7, radius + 0.7, "#4a2418", { alpha: Math.min(1, weak.left * 2) });
+  private afflicted(at: THREE.Vector3, { weak, burn, blind, spec: { radius, height } }: Target, ticks: number) {
+    if (blind > 0) this.heroes.blinded(at, height, radius, ticks);
+    if (weak.left > 0 && weak.by === "light") {
+      this.decals.add(DECAL.sun, at, 0, radius + 0.75, radius + 0.75, "#ffd966", { alpha: Math.min(1, weak.left * 2) });
+      if (ticks && Math.random() < 0.5) this.puffs.add(at.x + rand(-radius, radius), at.y + rand(0.2, height), at.z + rand(-radius, radius), 0, rand(0.4, 1.2), 0, { size: 0.08, life: 0.6, kind: "spark", color: "#ffe27a", drag: 0.5 });
+    } else if (weak.left > 0) this.decals.add(DECAL.crack, at, 1.3, radius + 0.7, radius + 0.7, "#4a2418", { alpha: Math.min(1, weak.left * 2) });
     if (burn.left <= 0) return;
     const ink = burn.spread > 0;
     if (ink) this.decals.add(DECAL.inkfire, at, 0, radius + 0.6, radius + 0.6, "#ff5a22", { alpha: Math.min(1, burn.left * 2) });
     for (let i = 0; i < ticks; i += 1) if (Math.random() < 0.6) this.puffs.add(at.x + rand(-radius, radius), at.y + rand(0.1, height * 0.7), at.z + rand(-radius, radius), rand(-0.2, 0.2), rand(1, 2.4), rand(-0.2, 0.2), { size: rand(0.12, 0.3), life: rand(0.35, 0.6), color: ink && i % 2 ? pick(INKS) : pick(EMBERS), drag: 1.2 });
   }
+
+  readonly slash = (at: THREE.Vector3, facing: number, options: Parameters<Slashes["add"]>[2]) => { this.slashes.add(at, facing, options); };
 
   private dust(at: THREE.Vector3, count: number, reach = 0.3) {
     for (let i = 0; i < count; i += 1) { const a = rand(0, TWO_PI); this.puffs.add(at.x + Math.sin(a) * reach, at.y + 0.12, at.z + Math.cos(a) * reach, Math.sin(a) * rand(0.6, 1.8), rand(0.3, 0.9), Math.cos(a) * rand(0.6, 1.8), { size: rand(0.14, 0.3), life: rand(0.3, 0.55), color: "#efe0bd", drag: 4 }); }
@@ -241,7 +259,8 @@ export class CombatVfx implements VfxKit {
 
   /** Vệt chém và hạt cho từng nhịp đòn của từng người. */
   private beat(hero: HeroId, name: ActionName, beat: number, facing: number, feet: THREE.Vector3) {
-    const color = ELEMENT_COLORS[hero === "lam" ? "sound" : hero === "nhien" ? "ember" : "mist"], sin = Math.sin(facing), cos = Math.cos(facing);
+    if (this.heroes.beat(hero, { name, beat, facing, feet })) return;
+    const color = ELEMENT_COLORS[this.combat.party.active.spec.element], sin = Math.sin(facing), cos = Math.cos(facing);
     const cut = (height: number, options: Parameters<Slashes["add"]>[2] = {}, ahead = 0) => {
       this.at.set(feet.x + sin * ahead, feet.y + height, feet.z + cos * ahead);
       this.slashes.add(this.at, facing, { color, ...options });

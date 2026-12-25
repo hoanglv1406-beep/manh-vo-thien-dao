@@ -6,10 +6,12 @@ import { BULL, BULL_DUEL, CHARGE, FLOOD, MUD_WAVE, PILLAR, SLUICE, type BullMove
 import { COMBAT, REACTIONS } from "../src/data/combat";
 import { FIELD_PUZZLES } from "../src/data/terraces";
 import { PLAYER } from "../src/data/player";
+import type { BullDuelNews, Pillar } from "../src/enemies/BullDuel";
 import { cleanSave } from "../src/save/save";
 import { captureGame, restoreParty, restoreProgress } from "../src/save/session";
 import { terraceStations } from "../src/world/terraces/Terraces";
 import { afterVillage, fieldQuest } from "./adventureHelpers";
+import { autoplay, equip, hop, table, type BotOptions } from "./bot";
 
 const { floor, center } = BULL_DUEL, station = terraceStations.find(({ id }) => id === "dam-trau")!.point;
 const damFixed = () => {
@@ -335,4 +337,80 @@ describe("bắt đầu, thua, thắng", () => {
     expect(made.news().filter(what => what === "charge" || what === "stomp").length).toBeGreaterThan(3);
     expect(MUD_WAVE.to).toBeGreaterThan(BULL_DUEL.leave);
   });
+});
+
+/**
+ * Người chơi máy đánh trâu. Nửa số cú húc thì dụ vào cột gần nhất, còn lại chỉ né ngang; nhảy trước lúc trâu dậm nếu đứng sát;
+ * sân ngập mà cả hai cửa đều nghẽn thì đi mở cửa gần nhất. miss: tỷ lệ không kịp phản ứng.
+ */
+function bot(miss: number, seed: number, options: BotOptions = {}) {
+  const made = fight(7), { boss, duel, player, input } = made, news: BullDuelNews[] = [], stuns: number[] = [];
+  equip(made.combat, options);
+  let post: Pillar | null = null, side = 1, planned = "";
+  const beat = () => `${boss.state} ${boss.move} ${boss["repeats"]}`;
+  const result = autoplay(made, {
+    boss, waves: duel.waves, miss, seed, beat,
+    busy: () => boss.state === "windup" || boss.state === "charge",
+    hear: event => { if (event.type === "bull") { news.push(event.what); if (event.what === "stun") stuns.push(boss.stunTime); } },
+    dodge: ({ dx, dz, far, reacts, go, random }) => {
+      const { position } = player, left = boss.windup - boss.time, limit = (x: number, z: number) => Math.hypot(position.x + x - center.x, position.z + z - center.z) < 15.5;
+      const toward = (x: number, z: number) => { const way = Math.hypot(x, z) || 1; go(x / way, z / way); };
+      if (boss.state === "windup" && boss.move === "stomp") {
+        if (left > 0.08 || far > 3.6 || !reacts) return false;
+        hop(input);
+        return true;
+      }
+      const charging = boss.state === "charge" || (boss.state === "windup" && boss.move === "charge");
+      if (charging) {
+        if (beat() !== planned && boss.state === "windup") {
+          planned = beat();
+          // Cột nào tới được trước lúc trâu chốt hướng thì đứng chắn ngay trước cột đó.
+          const near = duel.pillars.filter(({ standing, at }) => standing && Math.hypot(at.x - boss.position.x, at.z - boss.position.z) > 4).sort((a, b) => Math.hypot(a.at.x - position.x, a.at.z - position.z) - Math.hypot(b.at.x - position.x, b.at.z - position.z))[0];
+          post = near && random() < 0.5 ? near : null;
+          side = random() < 0.5 ? -1 : 1;
+        }
+        if (!boss.aimLocked) {
+          if (!post || !reacts) return false;
+          const px = post.at.x - boss.position.x, pz = post.at.z - boss.position.z, long = Math.hypot(px, pz), stand = Math.min(long - 1.6, Math.max(3, far)), x = boss.position.x + (px / long) * stand - position.x, z = boss.position.z + (pz / long) * stand - position.z;
+          if (Math.hypot(x, z) > 0.25) toward(x, z);
+          return true;
+        }
+        // Đã chốt hướng: bước ngang ra khỏi đường lao, sắp trúng thì lăn.
+        const sin = Math.sin(boss.facing), cos = Math.cos(boss.facing), ahead = -dx * sin - dz * cos, off = -dx * cos + dz * sin;
+        if (ahead < -1 || Math.abs(off) > CHARGE.reach + 0.9) return boss.state === "windup" && Math.abs(off) < CHARGE.reach + 1.6;
+        if (!reacts) return false;
+        let way = Math.abs(off) > 0.3 ? Math.sign(off) : side;
+        if (!limit(cos * way * 2, -sin * way * 2)) way = -way;
+        go(cos * way, -sin * way);
+        if (boss.state === "charge" ? ahead < 4.5 : left < 0.12 && ahead < 5) input.tap("dodge");
+        return true;
+      }
+      if (!duel.flooding || duel.openCount || boss.state === "stunned") return false;
+      const index = [0, 1].sort((a, b) => Math.hypot(duel.sluices[a].at.x - position.x, duel.sluices[a].at.z - position.z) - Math.hypot(duel.sluices[b].at.x - position.x, duel.sluices[b].at.z - position.z))[0], { at } = duel.sluices[index];
+      if (made.adventure.prompt?.kind === "sluice") input.tap("interact"); else toward(at.x - position.x, at.z - position.z);
+      return true;
+    },
+  });
+  const count = (what: BullDuelNews) => news.filter(each => each === what).length;
+  return { ...result, left: boss.hp / BULL.hp, stuns, posts: count("pillar"), opens: count("open"), resets: count("reset") };
+}
+
+describe("độ khó", () => {
+  test("đội vừa cấp thắng được, có dụ vào cột và mở cửa nước", () => {
+    const { won, time, posts, opens, resets, heavies } = bot(0.15, 977, { level: 10, weapon: 3 });
+    expect([won, resets]).toEqual([true, 0]);
+    expect(time).toBeGreaterThan(45);
+    expect(time).toBeLessThan(300);
+    expect(posts).toBeGreaterThan(0);
+    expect(opens).toBeGreaterThan(0);
+    expect(heavies).toBeGreaterThan(5);
+  }, 60000);
+
+  const { run, rows, seeds, level, weapon } = table(10, 3);
+  test.runIf(run).each(rows)("bảng cân bằng: %s", (name, team) => {
+    for (const seed of seeds) {
+      const { won, time, left, hp, taken, booms, heavies, drunk, stuns, posts, opens, resets } = bot(0.15, seed, { team, level, weapon });
+      console.log(`KQ ${JSON.stringify({ name, won, time, left, hp, taken, booms, heavies, drunk, stuns, posts, opens, resets })}`);
+    }
+  }, 400000);
 });

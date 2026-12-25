@@ -3,23 +3,19 @@ import { describe, expect, test } from "vitest";
 import { Progress } from "../src/adventure/Progress";
 import { questStep } from "../src/adventure/Quest";
 import { BOSS, DUEL, GUARDS, SLAM, SWEEP, type BossMoveName } from "../src/data/boss";
-import { DEFAULT_TEAM, HEROES, type HeroId } from "../src/data/characters";
+import { HEROES } from "../src/data/characters";
 import { COMBAT, REACTIONS } from "../src/data/combat";
-import { HERO_ACTIONS } from "../src/data/controls";
 import { FOE_LEVEL } from "../src/data/enemies";
-import { LEVEL, NODE_IDS } from "../src/data/growth";
 import { TEMPLE } from "../src/data/quest";
 import { BossView } from "../src/enemies/BossView";
 import type { DuelNews } from "../src/enemies/Duel";
-import { Growth } from "../src/growth/Growth";
 import { cleanSave } from "../src/save/save";
 import { captureGame, restoreParty, restoreProgress } from "../src/save/session";
 import { village } from "./villageHelpers";
 import { quest } from "./adventureHelpers";
-import { DT } from "./helpers";
+import { autoplay, equip, hop, table, type BotOptions } from "./bot";
 
 const { home, floor, center } = DUEL, MOVES = Object.keys(BOSS.moves) as BossMoveName[];
-const hop = (input: { press(): void; release(): void }) => { input.press(); input.release(); };
 /** Trận đã mở: cổng xong, người chơi đứng trước mặt tượng ahead mét. */
 function duel(ahead = 4, progress = new Progress()) {
   for (const flag of ["metElder", "gateOpen"] as const) progress.flags.add(flag);
@@ -386,78 +382,24 @@ describe("bắt đầu, thua, thắng", () => {
   });
 });
 
-/** Đòn thường thứ mấy thì nối sang đòn nặng; late: chờ vung xong cú đó rồi mới giữ nút (người có thế thủ, thế ngắm). */
-const PLAN: Record<HeroId, { after: number; late: boolean }> = { lam: { after: 4, late: false }, nhien: { after: 1, late: false }, moc: { after: 1, late: false }, thach: { after: 1, late: true }, vy: { after: 1, late: true }, da: { after: 1, late: false } };
-interface BotOptions { team?: readonly HeroId[]; /** Cấp đội, mặc định 1. */ level?: number; /** Bậc vũ khí cả đội. */ weapon?: number }
-
-/**
- * Người chơi máy: phản xạ trễ, né đòn tay, nhảy sóng, ai hồi chiêu xong thì ra, nửa số lượt đánh nối sang đòn nặng,
- * uống bình khi hai người dưới 40% máu. miss: tỷ lệ không kịp phản ứng.
- */
-function bot(miss: number, seed: number, { team = DEFAULT_TEAM, level = 1, weapon = 0 }: BotOptions = {}) {
-  const made = duel(5), { boss, combat, player, input, fight } = made, { party, fighter } = combat, news: DuelNews[] = [];
-  party.choose(team);
-  party.index = 0;
-  if (level > 1 || weapon) {
-    const growth = new Growth(new Progress());
-    growth.earned.xp = Array.from({ length: level - 1 }, (_, i) => LEVEL.need(i + 1)).reduce((a, b) => a + b, 0);
-    for (const id of team) { growth.of(id).weapon = weapon; for (const node of NODE_IDS) growth.openNode(id, node); }
-    for (const member of party.roster) { member.spec = growth.specOf(member.spec.id); member.hp = member.maxHp = member.spec.hp; }
-    party.power = growth.power;
-  }
-  fighter.reset(party.active.spec);
-  let state = seed, planned = "", reacts = true, time = 0, begun = 0, taken = 0, booms = 0, heavies = 0, drunk = 0, heavy = true, swing = 0, stunned = 0;
-  const random = () => (state = (state * 16807) % 2147483647) / 2147483647, stuns: number[] = [];
-  made.play(420, now => {
-    time = now;
-    for (const event of made.events.splice(0)) {
-      if (event.type === "duel") { news.push(event.what); if (event.what === "stun") stuns.push(boss.stunTime); }
-      if (event.type === "hurt") taken += event.damage;
-      if (event.type === "reaction") booms += 1;
-      if (event.type === "action" && event.name === "heavy") heavies += 1;
-      if (event.type === "flask" && event.what === "drunk") drunk += 1;
-    }
-    if (boss.state === "gone" || boss.state === "dying" || party.wiped) return false;
-    if (!begun && boss.active) begun = now;
-    if (boss.state === "stunned") stunned += DT;
-    const { position } = player, dx = boss.position.x - position.x, dz = boss.position.z - position.z, far = Math.hypot(dx, dz) || 1, { id } = party.active.spec;
-    const beat = `${boss.state} ${boss.move} ${boss["repeats"]}`;
-    if (beat !== planned) { planned = beat; reacts = random() > miss; }
-    input.x = input.y = 0;
-    const go = (x: number, z: number) => { input.x = x; input.y = -z; };
-    /** Trả về true khi phải giữ nút Đánh. */
-    const act = (): boolean => {
-      if (fighter.action === "drink") return false;
-      const wave = fight.waves.find(({ live, wait, spent }) => live && wait <= 0 && !spent), gap = wave ? Math.hypot(position.x - wave.at.x, position.z - wave.at.z) - wave.radius : -1;
-      if (gap > 0.6 && gap < 1.5) { if (reacts) hop(input); return false; }
-      if (gap >= 1.5 && gap < 4) return false;
-      if (boss.state === "windup" && boss.move !== "wave" && boss.reaches(position, 0.6)) {
-        if (reacts && boss.windup - boss.time < 0.17) input.tap("dodge");
-        if (boss.windup - boss.time < 0.5) { go(-dx / far, -dz / far); return false; }
-      }
-      const standing = party.members.filter(({ hp }) => hp > 0), low = standing.filter(({ hp, maxHp }) => hp < maxHp * 0.4).length;
-      if (combat.flasks > 0 && low >= Math.min(2, standing.length) && boss.state !== "windup" && !fighter.busy && player.state === "ground") { input.tap("flask"); return false; }
-      if (far > 3) { go(dx / far, dz / far); return false; }
-      const { action, move } = fighter, ready = party.members.findIndex(member => member.hp > 0 && member.cooldown <= 0);
-      if (action === "aim") return fighter.draw < 1;
-      if (action === "guard") return false;
-      if (action === "hit1" && fighter.serial !== swing) { swing = fighter.serial; heavy = random() < 0.5; }
-      const hit = action?.startsWith("hit") ? Number(action[3]) : 0, { after, late } = PLAN[id];
-      if (party.active.energy >= COMBAT.energyMax) { input.tap("ultimate"); return false; }
-      if (ready >= 0) { input.tap(party.index === ready ? "skill" : HERO_ACTIONS[ready]); return false; }
-      if (heavy && hit === after && (!late || (fighter.beats >= move!.hits && fighter.time >= move!.windup + move!.active))) return true;
-      if (!fighter.busy) { input.tap("attack"); return heavy && after === 1 && !late; }
-      if (hit && (after > 1 || !heavy)) input.tap("attack");
-      return false;
-    };
-    if (act()) input.keep("attack"); else input.letGo("attack");
+/** Người chơi máy đánh tượng: né đòn tay lúc sắp trúng. miss: tỷ lệ không kịp phản ứng. */
+function bot(miss: number, seed: number, options: BotOptions = {}) {
+  const made = duel(5), { boss, fight, player, input } = made, news: DuelNews[] = [], stuns: number[] = [];
+  equip(made.combat, options);
+  const result = autoplay(made, {
+    boss, waves: fight.waves, miss, seed,
+    beat: () => `${boss.state} ${boss.move} ${boss["repeats"]}`,
+    busy: () => boss.state === "windup",
+    hear: event => { if (event.type === "duel") { news.push(event.what); if (event.what === "stun") stuns.push(boss.stunTime); } },
+    dodge: ({ dx, dz, far, reacts, go }) => {
+      if (boss.state !== "windup" || boss.move === "wave" || !boss.reaches(player.position, 0.6)) return false;
+      if (reacts && boss.windup - boss.time < 0.17) input.tap("dodge");
+      if (boss.windup - boss.time >= 0.5) return false;
+      go(-dx / far, -dz / far);
+      return true;
+    },
   });
-  // Mọi trận dùng chung một bản đồ: tường gốm còn đứng lúc hết trận sẽ chắn đường các trận sau.
-  combat.wall.clear();
-  return {
-    won: boss.state === "gone" || boss.state === "dying", time: time - begun, left: boss.hp / BOSS.hp, news, taken, booms, heavies, drunk, stuns, stunned,
-    hp: party.members.reduce((sum, member) => sum + member.hp / member.maxHp, 0) / 3,
-  };
+  return { ...result, left: boss.hp / BOSS.hp, news, stuns };
 }
 
 describe("độ khó", () => {
@@ -477,11 +419,9 @@ describe("độ khó", () => {
     expect(SLAM.reach).toBeGreaterThan(BOSS.radius);
   }, 60000);
 
-  /** Bảng cân bằng 20 đội, chỉ chạy khi đặt BOT=1. SEEDS: số trận; TEAMS: phần tên đội, hoặc đúng đội theo thứ tự như vy+lam+nhien; PART=1/6: chia việc cho nhiều tiến trình; LEVEL, WEAPON: cấp và vũ khí; BOSS_AT: đưa trùm lên cấp này theo FOE_LEVEL, để thử độ khó của vùng sau. */
-  const { BOSS_AT, BOT, TEAMS = "", SEEDS = "4", PART = "1/1", LEVEL: AT = "1", WEAPON = "0" } = process.env, [part, parts] = PART.split("/").map(Number);
-  const names = HEROES.map(({ id }) => id), teams = names.flatMap((a, i) => names.slice(i + 1).flatMap((b, j) => names.slice(i + j + 2).map(c => [a, b, c] as HeroId[])));
-  const wanted = (TEAMS.includes("+") ? TEAMS.split(",").map(each => each.split("+") as HeroId[]) : teams.filter(team => team.join("+").includes(TEAMS))).filter((_, i) => i % parts === part - 1);
-  test.runIf(BOT && wanted.length).each(wanted.length ? wanted.map(team => [team.join("+"), team] as const) : [["không", []] as const])("bảng cân bằng: %s", (name, team) => {
+  /** BOSS_AT: đưa trùm lên cấp này theo FOE_LEVEL, để thử độ khó của vùng sau. Các biến khác xem bot.ts. */
+  const { run, rows, seeds, level, weapon } = table(1, 0), { BOSS_AT } = process.env;
+  test.runIf(run).each(rows)("bảng cân bằng: %s", (name, team) => {
     const from = BOSS.level - 1, to = Number(BOSS_AT ?? BOSS.level) - 1, grow = (rate: number) => (1 + rate * to) / (1 + rate * from);
     if (to !== from) {
       // Tiến trình này chỉ chạy bảng, nên sửa thẳng số của trùm. Lần gọi đầu mới sửa.
@@ -489,8 +429,8 @@ describe("độ khó", () => {
       for (const move of MOVES) BOSS.moves[move].damage = Math.round(BOSS.moves[move].damage * grow(FOE_LEVEL.damage));
       GUARDS.level = to + 1;
     }
-    for (let i = 0; i < Number(SEEDS); i += 1) {
-      const { won, time, left, hp, taken, booms, heavies, drunk, stuns } = bot(0.15, (i + 1) * 977 + i * i * 31, { team, level: Number(AT), weapon: Number(WEAPON) });
+    for (const seed of seeds) {
+      const { won, time, left, hp, taken, booms, heavies, drunk, stuns } = bot(0.15, seed, { team, level, weapon });
       console.log(`KQ ${JSON.stringify({ name, won, time, left, hp, taken, booms, heavies, drunk, stuns })}`);
     }
   }, 400000);

@@ -103,6 +103,9 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
   note.setAttribute("role", "status");
   let noteLeft = 0, stingNow = 0;
   const say = (text: string, seconds: number) => { note.textContent = text; noteLeft = seconds; };
+  /** Lời không gấp, như lên cấp: chờ dòng đang hiện xong rồi mới tới lượt. */
+  const later: { text: string; seconds: number }[] = [];
+  const sayNext = (text: string, seconds: number) => { later.push({ text, seconds }); };
 
   // --- Số và thanh máu địch, đặt theo vị trí trong thế giới ---
   const numbers = Array.from({ length: NUMBERS }, () => ({ element: make("span", "number-pop"), at: new THREE.Vector3(), age: NUMBER_TIME, life: NUMBER_TIME, drift: 0, rise: 0 }));
@@ -151,7 +154,7 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
 
   return {
     /** Hiện một dòng thông báo giữa màn hình. */
-    say,
+    say, sayNext,
     handle(event: CombatEvent) {
       if (event.type === "hit") pop(event.at, Math.min(2.6, event.foe.spec.height * 0.85), String(event.damage), event.quiet ? "small" : event.heavy ? "big" : "", ELEMENT_COLORS[event.element]);
       else if (event.type === "reaction") pop(event.at, 2.5, event.spec.name, "reaction", "", 1.25);
@@ -209,7 +212,9 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
       }
       setWard(combat.ward.left > 0 ? TEXT.ward(Math.ceil(combat.ward.left)) : "");
 
-      if (combat.resting && noteLeft <= 0.2) say(TEXT.resting, 0.5);
+      const next = later[0];
+      if (next && (noteLeft <= 0 || note.textContent === TEXT.resting)) { later.shift(); say(next.text, next.seconds); }
+      if (combat.resting && noteLeft <= 0.2 && !later.length) say(TEXT.resting, 0.5);
       noteLeft -= dt;
       note.classList.toggle("on", noteLeft > 0);
       stingNow = Math.max(0, stingNow - dt * 2.6);

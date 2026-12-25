@@ -2,6 +2,7 @@ import { ACTIONS, LOCK_RETRY, LOOK, PAD_BUTTONS, TOUCH, type Action, type Combat
 import { TEXT } from "../data/strings";
 import type { CombatInput } from "../combat/Combat";
 import { settings } from "../settings/settings";
+import { Held } from "./held";
 
 export interface GameInput extends CombatInput {
   takePress(action: Action): boolean;
@@ -29,7 +30,7 @@ const PEOPLE = `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="tru
 
 /** Bàn phím, chuột khóa con trỏ, cảm ứng và tay cầm gộp thành một. */
 export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPause: () => void): GameInput {
-  const down = new Set<Action>();
+  const down = new Held();
   const look = { x: 0, y: 0 };
   const stick = { x: 0, y: 0 };
   /** Lần bấm chưa được luật chơi đọc tới. */
@@ -53,10 +54,9 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
     look.y += settings.value.controls.invertY ? -y : y;
   };
 
-  const press = (name: Action) => {
-    if (!active) return;
-    if (!down.has(name)) presses.add(name);
-    down.add(name);
+  /** source: phím hay nút nào đang giữ. Nút trên màn hình dùng luôn tên hành động. */
+  const press = (name: Action, source: string = name) => {
+    if (active && down.press(source, name)) presses.add(name);
   };
   const releaseAll = () => {
     down.clear();
@@ -68,11 +68,10 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
     const name = keys.get(event.code);
     if (!name || !active || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
-    if (!event.repeat) press(name);
+    if (!event.repeat) press(name, event.code);
   });
   addEventListener("keyup", event => {
-    const name = keys.get(event.code);
-    if (name) down.delete(name);
+    down.release(event.code);
   });
   addEventListener("blur", () => { if (active) onPause(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden && active) onPause(); });
@@ -113,12 +112,11 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
   document.addEventListener("mousedown", event => {
     if (!active || !isLocked()) return;
     event.preventDefault();
-    const name = keys.get(`Mouse${event.button}`);
-    if (name) press(name);
+    const code = `Mouse${event.button}`, name = keys.get(code);
+    if (name) press(name, code);
   });
   document.addEventListener("mouseup", event => {
-    const name = keys.get(`Mouse${event.button}`);
-    if (name) down.delete(name);
+    down.release(`Mouse${event.button}`);
   });
   canvas.addEventListener("wheel", event => {
     if (!active) return;
@@ -202,9 +200,9 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
     jumpButton.setPointerCapture(event.pointerId);
     press("jump");
   });
-  for (const end of ["pointerup", "pointercancel"] as const) jumpButton.addEventListener(end, () => down.delete("jump"));
+  for (const end of ["pointerup", "pointercancel"] as const) jumpButton.addEventListener(end, () => down.release("jump"));
   pauseButton.addEventListener("click", () => { if (active) onPause(); });
-  teamButton.addEventListener("click", () => { press("team"); down.delete("team"); });
+  teamButton.addEventListener("click", () => { press("team"); down.release("team"); });
   canvas.addEventListener("contextmenu", event => event.preventDefault());
 
   const axis = (value: number | undefined) => (Math.abs(value ?? 0) > LOOK.padDeadZone ? value ?? 0 : 0);
@@ -218,8 +216,8 @@ export function createInput(canvas: HTMLCanvasElement, layer: HTMLElement, onPau
     takeJumpPress() { return presses.delete("jump"); },
     held(action: CombatAction) { return down.has(action) || padDown.has(action); },
     takePress(action: Action) { return presses.delete(action); },
-    press,
-    release(action) { down.delete(action); },
+    press: action => press(action),
+    release(action) { down.release(action); },
     drag(x, y) { const speed = LOOK.touch * settings.value.controls.touchSpeed; if (active) turn(x * speed, y * speed); },
     update(dt) {
       const pad = navigator.getGamepads?.().find(Boolean);

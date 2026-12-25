@@ -9,7 +9,7 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 | --- | --- |
 | `npm run dev` | Chạy bản phát triển |
 | `npm run dev` rồi mở `/?phong-thu` | Phòng thử nghiệm: gọi địch, hình nộm, đặt dấu, gây phản ứng, chỉnh cấp, đo sát thương. Chỉ có ở bản dev, không ghi bản lưu |
-| `npm test` | 215 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu, sáu nhân vật, phản ứng, lên cấp, lưu game, khám phá, nhiệm vụ, trùm, tải vùng (Vitest, không cần trình duyệt, 10–30 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
+| `npm test` | 218 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu, sáu nhân vật, phản ứng, lên cấp, lưu game, khám phá, nhiệm vụ, trùm, tải vùng (Vitest, không cần trình duyệt, 10–30 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
 | `npm run typecheck` | Kiểm kiểu |
 | `npm run build`, `npm run preview` | Đóng gói vào `dist/` và chạy thử bản đóng gói |
 
@@ -37,7 +37,7 @@ src/adventure/
   layout.ts               chỗ đặt dùng chung cho luật, hình và va chạm
   props.ts, AdventureView.ts   phần đứng yên gộp vào khối làng; phần động là một SkinnedMesh, cộng ván cầu sương
 src/audio/mixer.ts        kênh nhạc, hiệu ứng → âm lượng tổng. Chưa có nguồn âm nào nối vào
-src/core/                 stage (renderer, vòng lặp), input, models (GLB → instanced), random, slices (việc nặng chia lát bằng hàm sinh)
+src/core/                 stage (renderer, vòng lặp), input, held (phím đang giữ), models (GLB → instanced), random, slices (việc nặng chia lát bằng hàm sinh)
 src/player/
   PlayerController.ts     trạng thái ground / air / climb / glide, hồi sinh. Không đụng DOM hay hình ảnh
                           Một cửa cho chiến đấu: `drive` (vận tốc và hướng do đòn, né, bị hất áp vào)
@@ -98,12 +98,14 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Bản lưu chỉ áp vào thế giới khi bấm Chơi tiếp, nên Chơi mới không phải dọn gì.
 - Chỉnh trong lúc tạm dừng phải thấy ngay, nên camera và hình ảnh vẫn chạy khi dừng; chỉ `onStep` ngừng. Giá trị cần cho shader đi qua uniform trong `viewInfo`, không ghi cứng vào GLSL.
 - Chuyển động chuột và vuốt là quãng đường, không nhân với `dt`. Chỉ cần gạt tay cầm và phần đuổi theo của độ mượt mới nhân.
+- Phím đang giữ nhớ theo từng nguồn (`Held`: mã phím, nút chuột, nút màn hình), vì một hành động có hai phím. Nhả một phím không được buông hành động khi phím kia còn giữ.
+- Dòng thông báo giữa màn hình: tin cần thấy ngay dùng `say`, tin chờ được (lên cấp) dùng `sayNext`, nếu không nó đè mất dòng vừa hiện.
 - Phím đọc qua `settings.value.controls.keys`; `DEFAULT_KEYS` chỉ là mặc định. Thêm hành động mới thì thêm vào `ACTIONS`, `DEFAULT_KEYS`, `SETTINGS_TEXT.actions`.
 - Ô nhập nào cũng phải có `id`; `<label for>` chỉ dùng cho dòng có ô nhập, hàng nút chọn dùng `<span>`. Kiểm cả tab Issues của DevTools, không chỉ Console.
 - Khối va chạm phải kín, có bề dày, mặt trước quay ra ngoài. Không dùng mặt phẳng mỏng làm sàn.
 - Vật mảnh (cột, thân cây, lan can) thêm với `camera: false` để camera không nhảy khi lướt qua.
 - Chỉ vách đá có `climbable: true`.
-- Khối tĩnh có màu đi qua `Batch`; vật lặp lại dùng `InstancedMesh`. Trần: 100 lệnh vẽ, 450.000 tam giác, 9 ms GPU trên Intel UHD ở 1920×889 (đang ở 95, 449.842 và 6,5–8 ms, có lượt gần 10 khi máy bận, đo ở trạm làng nhìn vào vách, là góc nặng nhất đã biết: hết chỗ, thêm gì trong làng thì phải bớt chỗ khác). Model nhân vật không quá 16.500 tam giác. Mây chỉ gửi đám trong khung nhìn; sỏi, hoa, rương, dân làng chỉ gửi món ở gần; cây chỉ đổ bóng khi nằm trong vùng bóng; mesh đứng yên có `userData.reach` thì `hideFar` ẩn khi ở xa (vẽ 0 đỉnh vẫn tốn một lệnh vẽ nên phải ẩn). Đo so sánh thì đóng gói hai bản và đo luân phiên trong một trình duyệt, số đo từng lần lệch tới 20% khi máy bận nên cần ít nhất 8 lượt, đảo thứ tự.
+- Khối tĩnh có màu đi qua `Batch`; vật lặp lại dùng `InstancedMesh`. Trần: 100 lệnh vẽ, 450.000 tam giác, 9 ms GPU trên Intel UHD ở 1920×889 (đang ở 95, 448.998 và 5–8 ms, có lượt gần 10 khi máy nóng. Góc nặng nhất là đỉnh vách nhìn về làng, rồi trạm làng nhìn vào vách: hết chỗ, thêm gì trong làng thì phải bớt chỗ khác). Model nhân vật không quá 16.500 tam giác. Mây và đảo xa chỉ gửi đám trong khung nhìn; sỏi, hoa, rương, dân làng chỉ gửi món ở gần; cây chỉ đổ bóng khi nằm trong vùng bóng; mesh đứng yên có `userData.reach` thì `hideFar` ẩn khi ở xa (vẽ 0 đỉnh vẫn tốn một lệnh vẽ nên phải ẩn). Đo so sánh thì đóng gói hai bản và đo luân phiên trong một trình duyệt, số đo từng lần lệch tới 20% khi máy bận nên cần ít nhất 8 lượt, đảo thứ tự.
 - `toonSteps` phải bắt đầu bằng hai số 0, nếu không mặt khuất nắng lộ sọc bóng.
 - Sửa shader của vật liệu có sẵn thì dùng `patch()`, không gán thẳng `onBeforeCompile`, nếu không đoạn sửa trước bị mất.
 - Vật có thể che Lam phải dùng vật liệu `fadeable`; tán cây, đèn đăng ký thêm vào `Fader`. Mờ bằng lưới chấm nên vật vẫn là vật đục.
@@ -163,6 +165,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Khựng hình phải gọi `settle()`, nếu không nội suy giật lùi giữa hai vị trí cũ.
 - Khối tự dựng theo index (lọn tóc) phải đúng chiều mặt: ngược chiều thì viền trùm kín, nhìn thành màu đen.
 - Thẻ (`.card`) ẩn bằng `visibility` có chuyển tiếp thì lúc mở ra chưa nhận được tiêu điểm bàn phím: chỉ làm trễ `visibility` ở chiều đóng.
+- Laptop nóng thì CPU tụt còn khoảng 40% xung, FPS cả hai bản giảm 30–40%. Trước khi đo, xem `Get-Counter '\Processor Information(_Total)\% Processor Performance'`, và chỉ so các lượt đo sát nhau.
 - Khung hình tự hạ độ phân giải khi máy chậm (`relief` trong `stage.ts`): lúc đo phải ghi cả bề ngang canvas, khác 1920 thì bỏ lượt đo.
 
 ## Tiến độ
@@ -173,7 +176,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 | Menu Cài đặt (ngoài lộ trình) | Xong (2026-12-24): Điều khiển, Hình ảnh, Âm thanh; tự lưu; đã thử từng mục, tải lại trang, khung điện thoại đứng và ngang |
 | 2. Chiến đấu, Nhiên và Mộc, đổi nhân vật, Nổ Hơi, 2 loại địch | Xong (2026-12-25): test đạt, đã thử hết tiêu chí trong Chrome bằng phím, chuột và cảm ứng giả lập, cả bản đóng gói. Chờ người dùng thử lực đòn, độ khó, độ dễ đọc của báo hiệu |
 | 3. Trùm, rương, câu đố, lưu game | Xong cả 4 phần (2026-12-25): 3.1 lưu game, 3.2 rương và ba câu đố, 3.3 dân làng, nhiệm vụ, đảo đền, 3.4 trùm. Test đạt, đã chơi trọn chuỗi bằng phím giả lập trên bản đóng gói, tải lại ở từng mốc lưu; đã chơi trọn một mạch từ Chơi mới trong Chrome thật (đi bộ hết đường, tải lại 4 lần, thua rồi đánh lại, hạ trùm); đã đi lại bước 1, 2, Cài đặt, khung điện thoại. Chờ người dùng thử độ khó trùm, độ dễ hiểu của gợi ý, điện thoại thật |
-| 4A. Thạch, Vy, Dạ, Đội hình, đủ phản ứng, lên cấp, tải vùng, phòng thử nghiệm | Xong (2026-12-25): 215 test đạt, đã thử trong Chrome ngầm bằng phím, chuột và cảm ứng giả lập, cả bản đóng gói; bản lưu bước 3 mở được. Chờ người dùng thử lực đòn của ba người mới, ngắm bằng Vy, điện thoại thật |
+| 4A. Thạch, Vy, Dạ, Đội hình, đủ phản ứng, lên cấp, tải vùng, phòng thử nghiệm | Xong (2026-12-25): 218 test đạt; đã chơi trọn một mạch từ Chơi mới trong Chrome thật (8 rương, 3 câu đố, 2 trại, cổng, hạ trùm bằng đội Dạ, Vy, Thạch trong 107 giây), tải lại trang ở 6 mốc, kể cả lúc bảng Nâng cấp đang mở; cả bản đóng gói; bản lưu bước 3 mở được. Chờ người dùng thử lực đòn của ba người mới, ngắm bằng Vy, điện thoại thật |
 | 4B. Vùng còn lại, địch mới, cốt truyện ba người mới, bơi, bản đồ | Chưa làm |
 | 5. Âm thanh, hiệu ứng, cân bằng, tối ưu | Chưa làm |
 
@@ -198,6 +201,20 @@ Còn nợ từ bước 3:
 Còn nợ từ bước 4A:
 - Chưa có chỗ nào trong bản phát hành đủ xa để làng bị gỡ, nên tải vùng mới chỉ thử với phòng thử nghiệm: 8 và 20 lượt đi về, số geometry, texture, program không tăng.
 - Tải làng ở nền: khung chậm nhất 38 ms trên bản dev, mục tiêu là 33. Khi có vùng thật thì chia nhỏ thêm.
-- So với bản cuối bước 3, 8 lượt luân phiên ở góc nặng nhất: GPU trung bình 7,7 ms so với 7,8, 74 FPS so với 69. Góc đó ở bước 3 thật ra là 451.656 tam giác, đã hơi quá trần; giờ đã đưa về dưới 450.000 bằng cách cho cỏ thưa sớm hơn 1 m.
+- FPS của 4A trong Chrome thật (Intel UHD, 1920×889, bản đóng gói, màn hình 144 Hz):
+
+  | Chỗ đứng | Lệnh vẽ | Tam giác | GPU, máy mát | FPS, máy mát | FPS, máy nóng |
+  | --- | --- | --- | --- | --- | --- |
+  | Trạm làng nhìn vào vách | 87 | 440.680 | 7,0 ms | 77 | 47–65 |
+  | Sân làng | 85 | 434.677 | 6,8 ms | 68 | 48–57 |
+  | Đỉnh vách nhìn về làng | 94 | 448.998 | 5,8 ms | 88 | 47–51 |
+  | Đảo Diều, đang có địch | 61 | 224.292 | 4,7 ms | 86–90 | 39–52 |
+  | Trạm đền | 51 | 153.723 | 4,5–5,1 ms | 89–99 | 60–71 |
+
+  Cột máy mát đo trước khi bớt đảo xa, lúc đó nhiều hơn khoảng 9.000 tam giác. Khi máy nóng, độ phân giải tự hạ còn 1728×800.
+- So với bản cuối bước 3, đảo từng lượt trong cùng một trang: trạm đền 91 so với 92 FPS, trạm làng 59 so với 59; GPU 5,0 so với 5,0 và 8,0 so với 8,2 ms. Không chậm đi.
+- Hai góc ở bước 3 thật ra đã quá trần tam giác (đỉnh vách 461.069, trạm làng 451.656). Giờ dưới 450.000 ở cả 88 góc đã quét, nhờ cỏ thưa sớm hơn 1 m và chỉ gửi đảo xa trong khung nhìn.
+- Mở trang lần đầu trong Chrome mất khoảng 10 giây, bằng bản bước 3; phần lớn là dựng làng bằng CPU. Để bước 5.
+- Khóa chuột chưa thử được trong Chrome do công cụ điều khiển; cần thử bằng tay.
 - Người chơi máy đánh trùm (4 trận mỗi đội): đội cũ cấp 1 98–107 giây, đội Thạch, Vy, Dạ 94–106, cấp 7 khoảng 80. Đội không có phản ứng và không ai hồi máu (Vy, Lam, Nhiên) thua 3 trên 4: giữ nguyên luật, màn Đội hình ghi rõ đội có phản ứng nào.
 - Địch chưa mạnh lên theo cấp của đội. Tính khi có vùng mới.

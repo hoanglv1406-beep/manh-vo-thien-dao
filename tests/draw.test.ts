@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { LOOK_OF_WORLD as LOOK } from "../src/data/world";
 import { drawNearPieces, hideFar, placeAll } from "../src/world/Place";
 import { castNear, shadowAcross, toSun } from "../src/world/Shadows";
+import { FAR_ISLETS } from "../src/data/world";
+import { settings } from "../src/settings/settings";
+import { createSky } from "../src/world/Sky";
 
 describe("chỉ vẽ thứ nhìn thấy được", () => {
   it("bóng: giữ mọi vật có bóng rơi vào vùng bóng, bỏ vật ở ngoài", () => {
@@ -43,5 +46,30 @@ describe("chỉ vẽ thứ nhìn thấy được", () => {
     expect(shown()).toEqual([3, 4, 5, 6, 7, 8]);
     sift(at(100));
     expect(shown()).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].slice(0, 3).concat([6, 7, 8]));
+  });
+
+  it("đảo xa: chỉ gửi đảo trong khung nhìn, quay đủ vòng thì đảo nào cũng hiện, tầm nhìn ngắn thì bớt", () => {
+    const sky = createSky(), islets = sky.group.getObjectByName("đảo xa") as THREE.Mesh, all = islets.geometry.getAttribute("position").count;
+    const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 700), seen = new Set<number>();
+    const look = (x: number, y: number, z: number) => {
+      camera.position.set(0, 3, 10);
+      camera.lookAt(x, y, z);
+      camera.updateMatrixWorld();
+      sky.update(0, camera);
+      const { index, drawRange } = islets.geometry;
+      return new Set(Array.from(index!.array.slice(0, drawRange.count)));
+    };
+    for (const spec of FAR_ISLETS) {
+      const part = look(spec.x, spec.y, spec.z);
+      expect(islets.visible).toBe(true);
+      expect(part.size).toBeLessThan(all * 0.7);
+      for (const each of part) seen.add(each);
+    }
+    expect(seen.size).toBe(all);
+
+    const last = FAR_ISLETS.at(-1)!, before = look(last.x, last.y, last.z).size;
+    settings.set("graphics", { view: 0.5 });
+    expect(look(last.x, last.y, last.z).size).toBeLessThan(before);
+    settings.reset("graphics");
   });
 });

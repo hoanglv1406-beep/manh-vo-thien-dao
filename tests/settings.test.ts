@@ -5,7 +5,6 @@ import { CAMERA } from "../src/data/camera";
 import { DEFAULT_KEYS } from "../src/data/controls";
 import { assignKey, keyName } from "../src/settings/keys";
 import { cleanSettings, defaultSettings, PRESETS, presetOf, Settings, settings, STORAGE_KEY, type SettingsStorage } from "../src/settings/settings";
-import { createSky } from "../src/world/Sky";
 import { viewInfo } from "../src/world/toon";
 import { DT, FakeInput, greybox, run } from "./helpers";
 import { spawnAt, village } from "./villageHelpers";
@@ -142,11 +141,7 @@ test("cỏ, viền, đảo xa theo cài đặt", () => {
   settings.set("graphics", { grass: 1, view: 0.5 });
   expect(tufts()).toBeLessThan(full * 0.7);
 
-  const islets = createSky().group.getObjectByName("đảo xa") as THREE.Mesh, all = islets.geometry.getAttribute("position").count;
-  expect(islets.geometry.index).toBeNull();
-  expect(islets.geometry.drawRange.count).toBeLessThan(all);
   settings.set("graphics", { view: 1, outline: 0 });
-  expect(islets.geometry.drawRange.count).toBe(all);
 
   const lines: THREE.Material[] = [];
   village.group.traverse(object => { if (object instanceof THREE.Mesh && object.material.side === THREE.BackSide) lines.push(object.material); });

@@ -11,7 +11,7 @@ import { paintedMaterial, toon } from "./toon";
 export function createSky() {
   const group = new THREE.Group();
   group.name = "bầu trời";
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 20), new THREE.ShaderMaterial({
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(600, 24, 14), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
       top: { value: new THREE.Color(LOOK.skyTop) }, horizon: { value: new THREE.Color(LOOK.skyHorizon) },
@@ -56,29 +56,45 @@ export function createSky() {
   clouds.frustumCulled = false;
   group.add(clouds);
 
-  // Xếp từ gần ra xa: tầm nhìn ngắn thì chỉ vẽ phần đầu, khỏi vẽ đảo đã chìm hẳn trong sương.
-  const far: THREE.BufferGeometry[] = [], ends: { away: number; vertices: number }[] = [];
-  const distance = (spec: { x: number; z: number; radius: number }) => Math.hypot(spec.x, spec.z) - spec.radius;
-  for (const spec of [...FAR_ISLETS].sort((a, b) => distance(a) - distance(b))) {
+  // Các đảo xa gộp thành một mesh. Mỗi đảo là một đoạn đỉnh liền nhau, để chọn được đảo nào cần vẽ.
+  const far: THREE.BufferGeometry[] = [], spans: { from: number; to: number; ball: THREE.Sphere }[] = [];
+  let laid = 0;
+  for (const spec of FAR_ISLETS) {
+    // Đảo ở chân trời chỉ còn bóng nhạt trong sương nên tán cây khỏi cần tròn.
+    const first = far.length, misty = Math.hypot(spec.x, spec.z) > 250;
     const { top, under } = islandGeometry(spec);
     far.push(paint(top, COLORS.grass[1]), under);
     for (let i = 0; i < 9; i += 1) {
       const angle = random() * Math.PI * 2, out = random() * spec.radius * 0.8, x = spec.x + Math.cos(angle) * out, z = spec.z + Math.sin(angle) * out;
       if (insideRim(spec, x, z) < 1) continue;
       const tall = 4 + random() * 4;
-      far.push(paint(new THREE.IcosahedronGeometry(tall * 0.45, 1).translate(x, groundHeight(spec, x, z) + tall * 0.55, z), COLORS.leaves[i % 3]));
+      far.push(paint(new THREE.IcosahedronGeometry(tall * 0.45, misty ? 0 : 1).translate(x, groundHeight(spec, x, z) + tall * 0.55, z), COLORS.leaves[i % 3]));
     }
-    ends.push({ away: distance(spec), vertices: far.reduce((sum, part) => sum + part.getAttribute("position").count, 0) });
+    const from = laid, box = new THREE.Box3();
+    for (const part of far.slice(first)) {
+      part.computeBoundingBox();
+      box.union(part.boundingBox!);
+      laid += part.getAttribute("position").count;
+    }
+    spans.push({ from, to: laid, ball: box.getBoundingSphere(new THREE.Sphere()) });
   }
   const islets = new THREE.Mesh(mergeGeometries(far), paintedMaterial);
   islets.name = "đảo xa";
-  // Đảo xếp theo khoảng cách tới tâm bản đồ, nên cộng thêm chừng nào người chơi ra xa tâm chừng ấy.
-  let roam = 80;
-  const range = () => {
-    const seen = ends.filter(({ away }) => away < LOOK.fogFar * settings.value.graphics.view + roam);
-    islets.geometry.setDrawRange(0, seen.at(-1)?.vertices ?? 0);
+  const picked = new THREE.BufferAttribute(new Uint32Array(laid), 1).setUsage(THREE.DynamicDrawUsage);
+  islets.geometry.setIndex(picked);
+  let shown = -1;
+  /** Chỉ gửi đảo trong khung nhìn và chưa chìm hẳn trong sương. Danh sách chỉ ghi lại khi có đảo vào hoặc ra. */
+  const pickIslets = (eye: THREE.Vector3) => {
+    const reach = LOOK.fogFar * settings.value.graphics.view;
+    let mask = 0, count = 0;
+    spans.forEach(({ ball }, i) => { if (ball.distanceToPoint(eye) < reach && frustum.intersectsSphere(ball)) mask |= 1 << i; });
+    if (mask === shown) return;
+    shown = mask;
+    spans.forEach(({ from, to }, i) => { if (mask & (1 << i)) for (let at = from; at < to; at += 1) picked.array[count++] = at; });
+    picked.needsUpdate = true;
+    islets.geometry.setDrawRange(0, count);
+    islets.visible = count > 0;
   };
-  settings.watch(range);
   group.add(islets);
 
   const frustum = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere();
@@ -88,8 +104,7 @@ export function createSky() {
     update(time: number, camera: THREE.PerspectiveCamera) {
       dome.position.copy(camera.position);
       // Sang vùng khác thì mây dời theo từng bước dài, lúc đó đám cũ đã chìm trong sương.
-      const { x, z } = camera.position, out = Math.max(80, Math.ceil(Math.hypot(x, z) / 40) * 40);
-      if (out !== roam) { roam = out; range(); }
+      const { x, z } = camera.position;
       if (Math.hypot(x - clouds.position.x, z - clouds.position.z) > 240) clouds.position.set(Math.round(x / 80) * 80, 0, Math.round(z / 80) * 80);
       clouds.rotation.y = time * CLOUDS.spin;
       clouds.updateMatrixWorld();
@@ -98,6 +113,7 @@ export function createSky() {
       clouds.count = 0;
       for (const drift of drifts) if (frustum.intersectsSphere(ball.copy(drift.ball).applyMatrix4(clouds.matrixWorld))) clouds.setMatrixAt(clouds.count++, drift.matrix);
       clouds.instanceMatrix.needsUpdate = true;
+      pickIslets(camera.position);
     },
   };
 }

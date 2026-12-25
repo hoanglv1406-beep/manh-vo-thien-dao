@@ -265,7 +265,7 @@ async function build() {
       if (event.type === "gateShut") combatHud.say(TEXT.gateMissing(event.missing), 2.6);
       if (event.type === "gate") { combatHud.say(TEXT.gateOpened, 3.6); camera.shake(0.8); }
       if (event.type === "shard") combatHud.say(TEXT.shardTaken, 5);
-      if (event.type === "level") combatHud.say(TEXT.levelUp(event.level), 3);
+      if (event.type === "level") combatHud.sayNext(TEXT.levelUp(event.level), 3);
       if (["chest", "solved", "met", "level", "cleared", "gate", "bossDown", "shard"].includes(event.type)) save();
     }
     const { fighter, party } = combat, { move } = fighter;

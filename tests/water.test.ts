@@ -160,6 +160,16 @@ describe("ba câu đố nước", () => {
     expect(progress.puzzles.has("be-tre")).toBe(true);
   });
 
+  it("cập bệ rồi thì bơi đẩy từ phía bên kia cũng không trôi ra", () => {
+    const progress = new Progress();
+    progress.raft = 1;
+    const game = fields({ ...spot(RAFT.to + 3.1, RAFT.out), y: tierY(3) + 0.5 }, [true, true, true], progress);
+    game.play(1);
+    for (let time = 0; time < 2; time += 0.1) { const { x, z } = game.main.raft.at; game.go(x, z, 0.2, 0.1); }
+    expect(progress.raft).toBe(1);
+    expect(game.main.raft.docked).toBe(true);
+  });
+
   it("bè đẩy được cả hai chiều; nước cạn giữa đường thì chờ, dâng lại thì đẩy tiếp", () => {
     const progress = new Progress();
     progress.raft = 0.5;

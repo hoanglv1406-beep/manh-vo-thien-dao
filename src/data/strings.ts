@@ -6,6 +6,8 @@ export const TEXT = {
   chapter: "Làng Diều",
   intro: "Tìm ba ấn, mở cổng đền Chuông Vỡ, giành lại Mảnh Lõi Gió đầu tiên.",
   loading: "Đang dựng làng…",
+  /** Trên màn mờ, lúc vùng sắp tới còn chưa dựng xong. */
+  heading: (place: string) => `Đang tới ${place}…`,
   continueGame: "Chơi tiếp",
   newGame: "Chơi mới",
   savedAt: (goal: string, when: string) => `${goal}. Lưu lần cuối ${when}.`,

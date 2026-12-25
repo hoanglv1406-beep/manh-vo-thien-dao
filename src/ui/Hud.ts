@@ -19,6 +19,9 @@ export function createHud(layer: HTMLElement) {
   const fill = holder.querySelector<SVGPathElement>(".stamina-fill")!;
   const veil = document.createElement("div");
   veil.className = "veil";
+  const bound = document.createElement("p");
+  bound.setAttribute("role", "status");
+  veil.append(bound);
   const fps = document.createElement("div"), hint = document.createElement("p");
   fps.className = "fps";
   hint.className = "lock-hint";
@@ -35,6 +38,11 @@ export function createHud(layer: HTMLElement) {
   // Vào game thể lực đang đầy nên thanh ẩn sẵn, không nháy lên lúc tải.
   let full = Infinity, veilNow = 0;
   return {
+    /** Tên vùng đang chờ dựng sau màn mờ, null là tới nơi rồi. Chờ ngắn thì chữ chưa kịp hiện. */
+    heading(place: string | null) {
+      bound.textContent = place ? TEXT.heading(place) : "";
+      veil.classList.toggle("waiting", place !== null);
+    },
     /** Báo vừa lưu xong, hoặc lưu không được. */
     saved(done: boolean) {
       saved.textContent = done ? TEXT.saved : TEXT.saveFailed;

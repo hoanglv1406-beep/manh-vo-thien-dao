@@ -183,6 +183,7 @@ async function build() {
   });
   /** Đang chờ vùng mới sau màn mờ. */
   let travelling = false;
+  const setOut = (region: string) => { travelling = true; hud.heading(ZONES.find(({ id }) => id === region)?.name ?? null); }, landed = () => { travelling = false; hud.heading(null); };
   const combat = new Combat({ world, water, camps: [...CAMPS, ...FIELD_CAMPS], player: hero, ground, station: VILLAGE.station, stations: [...VILLAGE.stations, ...terraceStations, ...lab ? [lab.LAB_STATION] : []], boss: true, bull: true, onBlow: blow => adventure.blow(blow), onSlain: foe => adventure.slain(foe), onBossDown: () => adventure.bossDown(), onBullDown: () => adventure.bullDown(), onRevive: () => camera.behind(hero.facing) });
   const growth = new Growth(progress), adventure = new Adventure({ world, ground, combat, progress, growth, water });
   const save = () => inLab || hud.saved(slot.write(captureGame(combat, progress, growth)));
@@ -194,9 +195,9 @@ async function build() {
     // Lưu ở vùng khác thì vùng đó phải có đất rồi mới đặt người vào được.
     const spot = saved.place ?? combat.stations.find(({ id }) => id === saved.station)?.point, region = spot ? regions.idAt(spot.x, spot.z) : "lang", state = regions.stateOf(region);
     if (state === "away" || state === "building") {
-      travelling = true;
+      setOut(region);
       await regions.arrive(region, breathe);
-      travelling = false;
+      landed();
     }
     restoreParty(saved, combat, world);
     camera.behind(hero.facing);
@@ -284,11 +285,11 @@ async function build() {
   /** Tới một chỗ ở vùng khác: tối màn hình, dựng xong mới đặt người. */
   const travel = async (region: string, point: THREE.Vector3, facing: number) => {
     if (travelling) return;
-    travelling = true;
+    setOut(region);
     await regions.arrive(region, breathe);
     hero.teleport(point, facing);
     camera.behind(facing);
-    travelling = false;
+    landed();
   };
   const bench = lab?.openLab({ layer, stage, combat, progress, growth, adventure, vfx, ground, world, regions, travel, showCamp, dropCamp, hero });
 

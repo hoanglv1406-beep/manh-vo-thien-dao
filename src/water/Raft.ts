@@ -48,7 +48,8 @@ export class Raft {
     const along = dx * Math.cos(a) + dz * Math.sin(a), across = dx * Math.sin(a) - dz * Math.cos(a), way = wish.x * Math.cos(a) + wish.z * Math.sin(a);
     const level = position.y < this.at.y - 0.1 && position.y + height > this.at.y - thick, beside = level && Math.abs(across) < wide / 2 + radius * 0.6;
     const { afloat } = this, touching = Math.abs(along) < long / 2 + radius + reach && Math.abs(along) > long / 2;
-    const push = afloat && beside && touching && way * -Math.sign(along) > 0.3 ? way : 0;
+    // Cập bệ rồi thì mắc luôn vào đó: bơi quanh để tìm chỗ trèo lên không làm bè trôi ngược ra.
+    const push = !this.docked && afloat && beside && touching && way * -Math.sign(along) > 0.3 ? way : 0;
     this.speed += (push * SPEED - this.speed) * smooth(push ? grip : drag, dt);
     if (!afloat || Math.abs(this.speed) < 0.01) this.speed = 0;
     const was = this.progress.raft;

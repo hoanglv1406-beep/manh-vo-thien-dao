@@ -5,7 +5,7 @@ import { COLORS } from "../data/world";
 import { limb, skinLine, skinPieces, type Part, type RigPiece } from "../player/HeroRig";
 import { paint } from "../world/Batch";
 import { CRACK_PARTS, fissure, split, type Spot } from "./BossModel";
-import { patch } from "../world/toon";
+import { fadeable, patch } from "../world/toon";
 import { foeMaterial } from "./FoeModel";
 
 const HIDE = "#6d6675", HIDE_DARK = "#544d5c", BELLY = "#8d8189", MUZZLE = "#c9b2a6", HORN = "#453c48", HORN_RING = "#cdb88a", HOOF = "#33292f";
@@ -206,7 +206,8 @@ export function createBull(posts: { pillars: readonly { at: THREE.Vector3 }[]; s
   const { material, looks } = foeMaterial();
   material.side = THREE.DoubleSide;
   const seen = Array.from({ length: 1 + posts.pillars.length + posts.sluices.length }, () => 1);
-  const [skin] = skinPieces(group, bones, pieces, veiled(material, seen), veiled(skinLine({ color: "#1c1216" }), seen, true));
+  // Trâu to, chạy vượt qua là đứng chắn giữa camera và người chơi: cũng khoét lỗ nhìn xuyên như nhà, cây.
+  const [skin] = skinPieces(group, bones, pieces, fadeable(veiled(material, seen)), fadeable(veiled(skinLine({ color: "#1c1216" }), seen, true), { line: true }));
   const near = pieces.filter(({ bone }) => !yard(bone)).reduce((sum, { geometry }) => sum + (geometry.index?.count ?? geometry.getAttribute("position").count), 0);
   group.name = "Trâu Bùn Ngàn Năm";
   // Đồ quanh sân không nháy theo trâu; đèn luôn sáng, ẩn hiện bằng cỡ xương.

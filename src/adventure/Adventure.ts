@@ -3,6 +3,8 @@ import type { Blow, Combat } from "../combat/Combat";
 import { CHEST, CHESTS, LAMPS, PINWHEELS, REWARDS, type ChestKind, type ChestSpec, type PuzzleId } from "../data/adventure";
 import { ACTIONS, type Action } from "../data/controls";
 import { GATE, NPCS, TALK, TEMPLE, TEMPLE_ISLE, type NpcId } from "../data/quest";
+import type { Growth } from "../growth/Growth";
+import type { Enemy } from "../enemies/Enemy";
 import type { CollisionWorld } from "../world/Collision";
 import { Gate } from "./Gate";
 import { chestSpots } from "./layout";
@@ -21,6 +23,9 @@ export type AdventureEvent =
   | { type: "bridge" }
   /** Vừa nói chuyện xong với Cụ Đạc lần đầu. */
   | { type: "met" }
+  | { type: "level"; level: number }
+  /** Vừa dọn sạch một trại. */
+  | { type: "cleared" }
   | { type: "gateShut"; missing: number }
   | { type: "gate" }
   /** Vừa hạ trùm: mảnh lõi hiện ra giữa sân. */
@@ -34,7 +39,7 @@ export interface Prompt { kind: PromptKind; at: THREE.Vector3; use: () => void }
 export interface Talk { npc: NpcId; name: string; lines: readonly string[]; index: number }
 
 export interface AdventureInput { takePress(action: Action): boolean }
-export interface AdventureOptions { world: CollisionWorld; ground: (x: number, z: number) => number; combat: Combat; progress: Progress }
+export interface AdventureOptions { world: CollisionWorld; ground: (x: number, z: number) => number; combat: Combat; progress: Progress; /** Không có thì mọi người giữ chỉ số gốc. */ growth?: Growth }
 
 /** Rương, câu đố, dân làng, cổng đền. Chạy trong onStep, không đụng DOM hay hình ảnh. */
 export class Adventure {
@@ -51,6 +56,7 @@ export class Adventure {
   prompt: Prompt | null = null;
   private readonly gateAt = new THREE.Vector3(GATE.x, GATE.y, GATE.z);
   private events: AdventureEvent[] = [];
+  private level = 1;
 
   constructor(private readonly options: AdventureOptions) {
     const { ground, world } = options, on = ({ x, z }: { x: number; z: number }) => new THREE.Vector3(x, ground(x, z), z);
@@ -82,6 +88,7 @@ export class Adventure {
     if (puzzles.has("chong-chong")) this.pinwheels.finish();
     if (puzzles.has("thap-den")) this.lamps.finish();
     if (puzzles.has("cau-suong")) this.bridge.finish();
+    this.level = this.options.growth?.level ?? 1;
     this.applyRewards();
   }
 
@@ -97,6 +104,15 @@ export class Adventure {
   bossDown() {
     this.options.progress.flags.add("bossDown");
     this.events.push({ type: "bossDown" });
+    this.applyRewards();
+  }
+
+  /** Nối vào Combat: vừa hạ một con địch thường. */
+  slain(foe: Enemy) {
+    const { growth, combat } = this.options;
+    growth?.slay(foe.kind);
+    this.applyRewards();
+    if (combat.camps.some(camp => camp.foes.includes(foe) && camp.cleared)) this.events.push({ type: "cleared" });
   }
 
   step(dt: number, input: AdventureInput) {
@@ -190,18 +206,24 @@ export class Adventure {
   private solve(puzzle: PuzzleId) {
     this.options.progress.puzzles.add(puzzle);
     this.events.push({ type: "solved", puzzle });
+    this.applyRewards();
   }
 
-  /** Tính lại phần thưởng từ số rương đã mở. Máu tối đa tăng bao nhiêu thì máu đang có tăng theo bấy nhiêu. */
-  private applyRewards() {
-    const { combat, progress } = this.options, { party, player } = combat;
+  /** Tính lại chỉ số từ cấp, vũ khí, cây kỹ năng và số rương đã mở. Gọi mỗi khi một trong số đó đổi. Máu tối đa tăng bao nhiêu thì máu đang có tăng theo bấy nhiêu. */
+  applyRewards() {
+    const { combat, progress, growth } = this.options, { party, player } = combat, level = growth?.level ?? 1;
     const opened = (kind: ChestKind) => CHESTS.filter(chest => chest.kind === kind && progress.chests.has(chest.id)).length;
-    for (const member of party.members) {
+    for (const member of party.roster) {
+      if (growth) member.spec = growth.specOf(member.spec.id);
       const most = Math.round(member.spec.hp * (1 + REWARDS.commonHp * opened("common")));
       if (member.hp > 0) member.hp += most - member.maxHp;
       member.maxHp = most;
     }
     player.stamina.bonus = REWARDS.hiddenStamina * opened("hidden");
     party.cooldownScale = REWARDS.puzzleCooldown ** opened("puzzle");
+    party.power = growth?.power ?? 1;
+    // Lên cấp giữa trận: đòn đang đánh dở chạy tiếp với chỉ số mới.
+    combat.fighter.spec = party.active.spec;
+    if (level > this.level) { this.level = level; this.events.push({ type: "level", level }); }
   }
 }

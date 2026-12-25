@@ -1,13 +1,16 @@
-import { HEROES, type HeroSpec } from "../data/characters";
+import { DEFAULT_TEAM, HEROES, type HeroId, type HeroSpec } from "../data/characters";
 import { COMBAT } from "../data/combat";
 
 /** maxHp: máu tối đa đã cộng phần thưởng. */
 export interface Member { spec: HeroSpec; hp: number; maxHp: number; cooldown: number; energy: number }
 
-/** Đội ba người: máu, hồi chiêu, năng lượng của từng người, và ai đang ra sân. */
+/** Mọi nhân vật (roster) với máu, hồi chiêu, năng lượng riêng; ba người trong đội (members) và ai đang ra sân. */
 export class Party {
-  readonly members: Member[] = HEROES.map(spec => ({ spec, hp: spec.hp, maxHp: spec.hp, cooldown: 0, energy: 0 }));
+  readonly roster: Member[] = HEROES.map(spec => ({ spec, hp: spec.hp, maxHp: spec.hp, cooldown: 0, energy: 0 }));
+  members: Member[] = this.find(DEFAULT_TEAM);
   index = 0;
+  /** Nhân vào sát thương phản ứng, theo cấp chung của đội. */
+  power = 1;
   /** Phần thưởng: nhân vào thời gian hồi kỹ năng. */
   cooldownScale = 1;
   private wait = 0;
@@ -15,11 +18,24 @@ export class Party {
   get active() { return this.members[this.index]; }
   get wiped() { return this.members.every(member => member.hp <= 0); }
 
+  private find(ids: readonly string[]) { return ids.flatMap(id => this.roster.find(({ spec }) => spec.id === id) ?? []); }
+
+  /** Đổi đội hình: đủ ba người khác nhau, ít nhất một người còn đứng. Người đang ra sân còn trong đội thì vẫn ra sân. */
+  choose(ids: readonly string[]): boolean {
+    const next = this.find([...new Set(ids)]), { active } = this;
+    if (next.length !== DEFAULT_TEAM.length || next.length !== ids.length || next.every(({ hp }) => hp <= 0)) return false;
+    this.members = next;
+    if (next.includes(active) && active.hp > 0) this.index = next.indexOf(active);
+    else if (!(next[this.index].hp > 0)) this.index = next.findIndex(({ hp }) => hp > 0);
+    return true;
+  }
+  get team() { return this.members.map(({ spec }) => spec.id as HeroId); }
+
   cooldownOf(member: Member) { return member.spec.skill.cooldown * this.cooldownScale; }
 
   step(dt: number) {
     this.wait = Math.max(0, this.wait - dt);
-    for (const member of this.members) member.cooldown = Math.max(0, member.cooldown - dt);
+    for (const member of this.roster) member.cooldown = Math.max(0, member.cooldown - dt);
   }
 
   /** forced: người đang ra sân vừa gục nên không phải chờ. */
@@ -45,9 +61,9 @@ export class Party {
     return this.active.hp === 0;
   }
 
-  /** Hồi theo phần máu tối đa. Người đã gục chỉ tỉnh lại khi revive. */
+  /** Hồi theo phần máu tối đa. revive (nghỉ ở trạm): người gục tỉnh lại, người ở nhà cũng được hồi. */
   heal(share: number, revive = false) {
-    for (const member of this.members) {
+    for (const member of revive ? this.roster : this.members) {
       if (member.hp > 0 || revive) member.hp = Math.min(member.maxHp, member.hp + member.maxHp * share);
     }
   }
@@ -72,6 +88,6 @@ export class Party {
 
   /** Đầy máu, hết hồi chiêu. Năng lượng giữ nguyên. */
   restore() {
-    for (const member of this.members) { member.hp = member.maxHp; member.cooldown = 0; }
+    for (const member of this.roster) { member.hp = member.maxHp; member.cooldown = 0; }
   }
 }

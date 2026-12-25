@@ -57,6 +57,9 @@ export interface HeroSpec {
   ultimate: Move & { name: string };
 }
 
+/** Đội lúc mới chơi. */
+export const DEFAULT_TEAM: readonly HeroId[] = ["lam", "nhien", "moc"];
+
 export const HEROES: readonly HeroSpec[] = [
   {
     id: "lam", name: "Lam", element: "sound", hp: 900,

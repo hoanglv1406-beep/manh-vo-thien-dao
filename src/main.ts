@@ -29,7 +29,8 @@ import { questStep } from "./adventure/Quest";
 import { CHESTS } from "./data/adventure";
 import { STEP_TEXT } from "./data/quest";
 import { browserSlot, type SaveData } from "./save/save";
-import { captureGame, restoreParty, restoreProgress } from "./save/session";
+import { Growth } from "./growth/Growth";
+import { captureGame, restoreGrowth, restoreParty, restoreProgress } from "./save/session";
 import { createBossBar } from "./ui/BossBar";
 import { createCombatHud } from "./ui/CombatHud";
 import { createHud } from "./ui/Hud";
@@ -133,12 +134,13 @@ async function build() {
     if (graphics.shake && !shake) camera.shake(1);
     shake = graphics.shake;
   });
-  const combat = new Combat({ world: village.world, player: hero, ground, station: village.station, stations: village.stations, boss: true, onBlow: blow => adventure.blow(blow), onBossDown: () => adventure.bossDown(), onRevive: () => camera.behind(hero.facing) });
-  const progress = new Progress(), adventure = new Adventure({ world: village.world, ground, combat, progress });
-  const save = () => hud.saved(slot.write(captureGame(combat, progress)));
+  const combat = new Combat({ world: village.world, player: hero, ground, station: village.station, stations: village.stations, boss: true, onBlow: blow => adventure.blow(blow), onSlain: foe => adventure.slain(foe), onBossDown: () => adventure.bossDown(), onRevive: () => camera.behind(hero.facing) });
+  const progress = new Progress(), growth = new Growth(progress), adventure = new Adventure({ world: village.world, ground, combat, progress, growth });
+  const save = () => hud.saved(slot.write(captureGame(combat, progress, growth)));
   enter = saved => {
     if (saved) {
       restoreProgress(saved, progress);
+      restoreGrowth(saved, growth);
       adventure.restore();
       restoreParty(saved, combat, village.world);
     } else save();
@@ -208,7 +210,8 @@ async function build() {
       if (event.type === "gateShut") combatHud.say(TEXT.gateMissing(event.missing), 2.6);
       if (event.type === "gate") { combatHud.say(TEXT.gateOpened, 3.6); camera.shake(0.8); }
       if (event.type === "shard") combatHud.say(TEXT.shardTaken, 5);
-      if (["chest", "solved", "met", "gate", "bossDown", "shard"].includes(event.type)) save();
+      if (event.type === "level") combatHud.say(TEXT.levelUp(event.level), 3);
+      if (["chest", "solved", "met", "level", "cleared", "gate", "bossDown", "shard"].includes(event.type)) save();
     }
     const { fighter, party } = combat, { move } = fighter;
     armed = fighter.action || combat.fighting ? COMBAT_READY : Math.max(0, armed - live);
@@ -266,7 +269,7 @@ async function build() {
   });
 
   // Cửa hậu cho kiểm thử tự động. Bản build không có.
-  if (import.meta.env.DEV) Object.assign(window, { game: { stage, player: hero, camera, village, settings, input, mixer, combat, adventure, relics, progress, save, slot, vfx, cast, camps, THREE } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { stage, player: hero, camera, village, settings, input, mixer, combat, adventure, relics, progress, growth, save, slot, vfx, cast, camps, THREE } });
 }
 
 build().catch(error => {

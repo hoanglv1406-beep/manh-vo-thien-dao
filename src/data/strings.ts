@@ -67,6 +67,7 @@ export const TEXT = {
     hidden: "Rương ẩn: thể lực tối đa tăng 8",
     puzzle: "Rương câu đố: kỹ năng hồi nhanh hơn 10%",
   },
+  levelUp: (level: number) => `Đội lên cấp ${level}`,
   chestCount: (opened: number, all: number) => `Đã mở ${opened} trên ${all} rương`,
   solved: { "chong-chong": "Cả ba chong chóng đã đón gió", "thap-den": "Bốn ngọn đèn đã sáng đúng thứ tự", "cau-suong": "Cầu sương đã đọng lại, đi được mãi" },
   lampWrong: "Sai thứ tự, đèn tắt hết",

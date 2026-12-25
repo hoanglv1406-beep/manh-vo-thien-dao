@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "savedAt": 1766700000000,
+  "place": { "x": 7.2, "y": 0.4, "z": 9.5, "facing": 1.2 },
+  "station": "lang",
+  "active": "moc",
+  "members": { "lam": { "hp": 100, "energy": 12.5 }, "nhien": { "hp": 333, "energy": 100 }, "moc": { "hp": 950, "energy": 40 } },
+  "team": ["moc", "lam", "nhien"],
+  "growth": { "xp": 500, "copper": 60, "heroes": { "moc": { "weapon": 2, "nodes": ["don-1"] }, "nguoi-la": { "weapon": 1, "nodes": ["o-la"] } } },
+  "chests": ["hien-nha", "dinh-vach"],
+  "puzzles": ["chong-chong"],
+  "quest": { "metElder": true, "gateOpen": false, "bossDown": false, "shardTaken": false }
+}

@@ -34,6 +34,8 @@ export const COMBAT = {
   shake: { hurt: 0.5, reaction: 0.95, boss: 0.6 },
 
   swapWait: 0.5,
+  /** Sau lần trúng đòn cuối chừng này giây mới đổi được đội hình. */
+  teamCalm: 3,
   /** Người đứng ngoài được chia phần năng lượng này. */
   energyShare: 0.6,
   energyMax: 100,

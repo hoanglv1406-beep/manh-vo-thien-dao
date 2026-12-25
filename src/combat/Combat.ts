@@ -65,6 +65,8 @@ export interface CombatOptions {
   onBlow?: (blow: Blow) => void;
   /** Có trận trùm ở sân đền không. */
   boss?: boolean;
+  /** Vừa hạ một con địch thường. */
+  onSlain?: (foe: Enemy) => void;
   /** Vừa hạ trùm. */
   onBossDown?: () => void;
   /** Gục cả đội rồi hồi sinh xong ở trạm. */
@@ -109,6 +111,8 @@ export class Combat {
   private side = 0;
   private falls = 0;
   private readonly random = seeded(91);
+  /** Bao lâu nữa mới coi là đã yên sau lần trúng đòn cuối. */
+  private calm = 0;
 
   constructor(private readonly options: CombatOptions) {
     this.camps = (options.camps ?? CAMPS).map((spec, index) => new Camp(spec, options.world, options.ground, 7 + index));
@@ -125,6 +129,21 @@ export class Combat {
   get steppingBack() { return this.stepBack; }
   get frozen() { return this.freeze > 0; }
   get fighting() { return !!this.duel?.active || this.camps.some(camp => camp.near && camp.fighting); }
+  /** Vì sao lúc này không đổi được đội hình, null là đổi được. */
+  get teamLock(): "duel" | "fighting" | "hurt" | "down" | null {
+    if (this.party.wiped || this.wipeTime > 0) return "down";
+    return this.duel?.active ? "duel" : this.fighting ? "fighting" : this.calm > 0 ? "hurt" : null;
+  }
+
+  /** Đổi đội hình, chỉ khi không giao chiến. Đổi người đang ra sân thì giữ nguyên chỗ đứng như bấm phím 1, 2, 3. */
+  setTeam(ids: readonly string[]): boolean {
+    const { active } = this.party;
+    if (this.teamLock || !this.party.choose(ids)) return false;
+    if (this.party.active !== active) this.enterField();
+    this.wantSwap = -1;
+    return true;
+  }
+
   /** Màn hình tối dần khi cả đội gục, 0 tới 1. */
   get dark() { return this.wipeTime > 0 ? THREE.MathUtils.clamp((this.wipeTime - COMBAT.wipe.wait) / COMBAT.wipe.dark, 0, 1) : 0; }
 
@@ -141,7 +160,6 @@ export class Combat {
   /** Về trạm nghỉ: đầy máu, trại địch đặt lại, bỏ mọi thứ đang dở. */
   rest() {
     this.party.restore();
-    if (this.party.active.hp <= 0) this.party.index = 0;
     for (const camp of this.camps) camp.reset();
     this.duel?.reset();
     for (const shot of this.shots) shot.live = false;
@@ -204,6 +222,7 @@ export class Combat {
     this.keepApart();
     this.stepShots(dt);
     party.step(dt);
+    this.calm = Math.max(0, this.calm - dt);
     this.stepStation(dt);
   }
 
@@ -334,6 +353,7 @@ export class Combat {
     }
     this.events.push({ type: "hurt", at, damage }, { type: "shake", power: COMBAT.shake.hurt });
     this.stop(FREEZE.hurt);
+    this.calm = COMBAT.teamCalm;
     if (party.hurt(damage)) {
       this.events.push({ type: "down", name: party.active.spec.name });
       const next = party.nextAlive();
@@ -378,12 +398,12 @@ export class Combat {
   }
 
   private stepStation(dt: number) {
-    const { position } = this.player, { members } = this.party;
+    const { position } = this.player, { roster } = this.party;
     const here = this.stations.find(({ point }) => Math.hypot(position.x - point.x, position.z - point.z) < COMBAT.station.radius && Math.abs(position.y - point.y) < 2) ?? null;
     if (here && here !== this.visiting) { this.station = here; this.events.push({ type: "station", station: here }); }
     this.visiting = here;
     // Đang đánh trùm thì trạm không chữa: chạy ra hồi máu rồi quay vào là mất hết ý nghĩa trận đánh.
-    this.resting = here !== null && !this.duel?.active && members.some(member => member.hp < member.maxHp);
+    this.resting = here !== null && !this.duel?.active && roster.some(member => member.hp < member.maxHp);
     if (this.resting) this.party.heal(COMBAT.station.heal * dt, true);
   }
 
@@ -395,9 +415,16 @@ export class Combat {
     const amount = Math.round(damage * armor * (0.94 + this.random() * 0.12)), at = this.surface(foe);
     const slain = foe.hit(amount, x, z, push, { lift, stagger, quiet });
     this.events.push({ type: "hit", foe, at, damage: amount, element, heavy: stagger, quiet });
-    if (slain) this.events.push({ type: "slain", foe, at });
+    if (slain) this.slain(foe, at);
     const kind = mark ? markOf(element) : null, reaction = kind && foe.marks.apply(kind);
     if (reaction) this.react(reaction, foe);
+  }
+
+  private slain(foe: Target, at: THREE.Vector3) {
+    this.events.push({ type: "slain", foe, at });
+    // Địch do trùm gọi ra không tính, nếu không cứ kéo dài trận là cày được.
+    const camp = this.camps.find(({ foes }) => (foes as Target[]).includes(foe));
+    if (camp && camp !== this.duel?.guards) this.options.onSlain?.(foe as Enemy);
   }
 
   /** Chỗ hiện tia lửa và số sát thương: thân to thì lấy phía mặt gần người chơi, nếu không sẽ chìm vào trong. */
@@ -422,12 +449,12 @@ export class Combat {
       foe.marks.clear(spec.rest);
       if (!foe.alive) continue;
       const dx = foe.position.x - from.x, dz = foe.position.z - from.z, far = Math.hypot(dx, dz) || 1;
-      const armor = foe.armor ?? 1, amount = Math.round(spec.damage * armor);
+      const armor = foe.armor ?? 1, amount = Math.round(spec.damage * this.party.power * armor);
       if (armor <= 0) continue;
       foe.crack?.(spec.crack);
       const slain = foe.hit(amount, dx / far, dz / far, spec.push, { lift: spec.lift, stagger: true, stun: spec.stun });
       this.events.push({ type: "hit", foe, at: this.surface(foe), damage: amount, element: "mist", heavy: true, quiet: false });
-      if (slain) this.events.push({ type: "slain", foe, at: foe.position.clone() });
+      if (slain) this.slain(foe, foe.position.clone());
     }
   }
 

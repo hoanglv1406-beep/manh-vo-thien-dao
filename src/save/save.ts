@@ -1,11 +1,12 @@
 import { QUEST_FLAGS, type QuestFlag } from "../adventure/Progress";
+import { WEAPON } from "../data/growth";
 
 /**
  * Bản lưu hành trình. Đổi cấu trúc thì tăng SAVE_VERSION và thêm một hàm vào MIGRATIONS,
  * không sửa hàm cũ: bản lưu của người chơi ở phiên bản nào cũng phải đọc được.
  * Mọi thứ ghi bằng id chữ, không ghi số thứ tự, nên thêm bớt nội dung không làm lệch bản lưu.
  */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 export const SAVE_KEY = "manh-vo-thien-dao/luu-game";
 /** Bản lưu không đọc được, hoặc của game mới hơn, được chép sang đây trước khi bị thay. */
 export const BACKUP_KEY = "manh-vo-thien-dao/luu-game-du-phong";
@@ -20,7 +21,12 @@ export interface SaveData {
   station: string;
   /** Id người đang ra sân. */
   active: string;
+  /** Mọi nhân vật, kể cả người không ở trong đội. */
   members: Record<string, { hp: number; energy: number }>;
+  /** Id ba người trong đội, theo thứ tự phím 1, 2, 3. */
+  team: string[];
+  /** xp và copper chỉ gồm phần kiếm từ địch; phần từ rương, câu đố, trùm suy ra từ việc đã làm. */
+  growth: { xp: number; copper: number; heroes: Record<string, { weapon: number; nodes: string[] }> };
   chests: string[];
   puzzles: string[];
   quest: Record<QuestFlag, boolean>;
@@ -28,7 +34,10 @@ export interface SaveData {
 
 type Raw = Record<string, unknown>;
 /** MIGRATIONS[n] đổi dữ liệu phiên bản n sang n + 1. */
-export const MIGRATIONS: Record<number, (raw: Raw) => Raw> = {};
+export const MIGRATIONS: Record<number, (raw: Raw) => Raw> = {
+  // Bước 4A: đội hình và lên cấp. Trước đó đội luôn là ba người này.
+  1: raw => ({ ...raw, version: 2, team: ["lam", "nhien", "moc"], growth: { xp: 0, copper: 0, heroes: {} } }),
+};
 
 const isObject = (value: unknown): value is Raw => typeof value === "object" && value !== null && !Array.isArray(value);
 const number = (value: unknown, low: number, high: number, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : fallback);
@@ -52,7 +61,12 @@ export function cleanSave(raw: Raw): SaveData {
       if (isObject(member)) members[id] = { hp: number(member.hp, 0, 1e6, 1e6), energy: number(member.energy, 0, 1000, 0) };
     }
   }
+  const growth = isObject(raw.growth) ? raw.growth : {}, heroes: SaveData["growth"]["heroes"] = {};
+  if (isObject(growth.heroes)) {
+    for (const [id, hero] of Object.entries(growth.heroes)) if (isObject(hero)) heroes[id] = { weapon: Math.floor(number(hero.weapon, 0, WEAPON.costs.length, 0)), nodes: ids(hero.nodes) };
+  }
   return {
+    team: ids(raw.team), growth: { xp: number(growth.xp, 0, 1e9, 0), copper: number(growth.copper, 0, 1e9, 0), heroes },
     version: SAVE_VERSION, savedAt: number(raw.savedAt, 0, 1e15, 0), place: cleanPlace(raw.place), station: text(raw.station), active: text(raw.active),
     members, chests: ids(raw.chests), puzzles: ids(raw.puzzles),
     quest: Object.fromEntries(QUEST_FLAGS.map(flag => [flag, quest[flag] === true])) as SaveData["quest"],

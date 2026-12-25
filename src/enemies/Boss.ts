@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Marks } from "../combat/Elements";
 import { inShape } from "../combat/Hits";
-import type { HitOptions, Target } from "../combat/Target";
+import type { Burn, HitOptions, Target, Weak } from "../combat/Target";
 import { angleDelta, smooth } from "../core/random";
 import { BOSS, DUEL, SLAM, SWEEP, WAVE, type BossMoveName } from "../data/boss";
 
@@ -30,7 +30,10 @@ export class Boss implements Target {
   hp: number = BOSS.hp;
   slow = 0;
   flash = 0;
-  burn = { left: 0, damage: 0, next: 0 };
+  burn: Burn = { left: 0, damage: 0, next: 0, time: 0, spread: 0, hops: 0 };
+  weak: Weak = { left: 0, more: 0 };
+  /** Còn chừng này giây không ra đòn mới. */
+  dazed = 0;
   /** Đòn đang vung hoặc vừa đánh. */
   move: BossMoveName = "slam";
   /** Số vết nứt trên giáp. */
@@ -72,7 +75,7 @@ export class Boss implements Target {
     this.facing = this.beforeFacing = DUEL.home.facing;
     this.hp = BOSS.hp;
     this.marks.clear();
-    this.burn.left = this.slow = this.flash = this.cracks = this.repeats = 0;
+    this.burn.left = this.weak.left = this.dazed = this.slow = this.flash = this.cracks = this.repeats = 0;
     this.second = false;
     this.last = null;
     this.rest = 0.6;
@@ -91,9 +94,10 @@ export class Boss implements Target {
   /** Không gì đẩy được pho tượng. */
   nudge() {}
 
-  hit(damage: number, _x: number, _z: number, _push: number, { quiet = false }: HitOptions = {}): boolean {
+  hit(damage: number, _x: number, _z: number, _push: number, { quiet = false, daze = 0 }: HitOptions = {}): boolean {
     if (this.armor === 0) return false;
     if (!quiet) this.flash = 1;
+    this.dazed = Math.max(this.dazed, daze);
     const half = BOSS.hp * BOSS.second.at;
     // Dừng đúng ở nửa máu: đòn mạnh tới đâu cũng không nhảy cóc qua giai đoạn 2.
     this.hp = Math.max(this.second ? 0 : half, this.hp - damage);
@@ -134,6 +138,7 @@ export class Boss implements Target {
     this.marks.step(dt);
     this.rest = Math.max(0, this.rest - dt);
     this.waveRest = Math.max(0, this.waveRest - dt);
+    this.dazed = Math.max(0, this.dazed - dt);
     // Việc xảy ra giữa hai bước (trúng đòn, nứt giáp) được báo ở đây, theo đúng thứ tự.
     for (const what of this.news.splice(0)) view.news(what);
 
@@ -144,7 +149,7 @@ export class Boss implements Target {
       if (view.open && Math.min(far, away) < BOSS.sight && Math.abs(view.player.y - position.y) < 3) { this.enter("rising"); view.news("wake"); }
     } else if (state === "rising") {
       if (this.time >= BOSS.rise) this.enter("walk");
-    } else if (state === "walk") {
+    } else if (state === "walk" && this.dazed <= 0) {
       face = Math.atan2(dx, dz);
       const speed = BOSS.speed * (this.second ? BOSS.second.speed : 1) * (1 - this.slow * 0.5);
       if (view.open && far > BOSS.stopAt) this.walk((dx / far) * speed * dt, (dz / far) * speed * dt);

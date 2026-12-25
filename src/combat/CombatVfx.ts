@@ -2,39 +2,39 @@ import * as THREE from "three";
 import type { HeroId } from "../data/characters";
 import { ELEMENT_COLORS } from "../data/combat";
 import type { Combat, CombatEvent } from "./Combat";
+import type { Target } from "./Target";
 import type { ActionName } from "./Fighter";
 import { BOSS, SLAM, SWEEP, WAVE } from "../data/boss";
 import type { DuelNews } from "../enemies/Duel";
+import { EMBERS, INKS, MISTS, pick, rand, REACTION_VFX, type Stamp, type VfxKit } from "./reactionVfx";
 import { DECAL, Decals, Puffs, Slashes, vfxTime, WaveWalls } from "./vfxPools";
 
-const WARN = "#ff4326", WARN_HOT = "#ff8a2a", STEAM = "#ffffff";
-const EMBERS = ["#ff7a35", "#ffb347", "#ffd98a", "#e8452a"], MISTS = ["#f4fbff", "#cfeaff", "#a9dcff"], ASH = ["#5b4b4d", "#3d3234", "#7a6664"];
+const WARN = "#ff4326", WARN_HOT = "#ff8a2a";
+const ASH = ["#5b4b4d", "#3d3234", "#7a6664"];
 const BELL = "#ffb347", SHARDS = ["#8fb9a8", "#b4d3c4", "#5f8a7c"], CLAYS = ["#9c5138", "#74382a", "#c9a98a"];
 /** Hình quạt khép kín thành hình tròn. */
 const FULL = 4;
 const TWO_PI = Math.PI * 2;
-const rand = (low: number, high: number) => low + Math.random() * (high - low);
-const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
 
-interface Ring { at: THREE.Vector3; radius: number; born: number; life: number; color: string }
+interface Mark extends Stamp { at: THREE.Vector3; radius: number; born: number }
 
 /** Hiệu ứng chiến đấu. Mọi mesh dựng sẵn, lúc đánh chỉ ghi số vào các ô có sẵn. */
-export class CombatVfx {
+export class CombatVfx implements VfxKit {
   readonly group = new THREE.Group();
   private readonly slashes = new Slashes(32);
   /** Dùng chung cho cả hiệu ứng khám phá. */
-  readonly puffs = new Puffs(260);
+  readonly puffs = new Puffs(340);
   private readonly decals: Decals;
   private readonly balls: THREE.InstancedMesh;
   private readonly walls = new WaveWalls(4);
-  private rings: Ring[] = [];
+  private stamps: Mark[] = [];
   private readonly at = new THREE.Vector3();
   private readonly spot = new THREE.Vector3();
   private readonly matrix = new THREE.Matrix4();
   private emit = 0;
 
   constructor(private readonly combat: Combat, ground: (x: number, z: number) => number) {
-    this.decals = new Decals(24, ground);
+    this.decals = new Decals(40, ground);
     this.balls = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: "#ffbe73" }), combat.shots.length);
     this.balls.frustumCulled = false;
     this.balls.name = "cầu tro";
@@ -71,12 +71,20 @@ export class CombatVfx {
             decals.add(DECAL.line, this.spot, foe.facing, shot.radius + 0.12, long, color, { share });
           }
         }
+        this.afflicted(foe.renderPosition(alpha, at), foe, ticks);
         if (combat.targeting.target === foe) decals.add(DECAL.target, foe.renderPosition(alpha, at), 0, 0.95, 0.95, "#fff3c9");
       }
     }
     this.drawDuel(alpha, ticks);
-    this.rings = this.rings.filter(ring => now - ring.born < ring.life);
-    for (const ring of this.rings) decals.add(DECAL.ring, ring.at, 0, ring.radius, ring.radius, ring.color, { share: 1 - (1 - (now - ring.born) / ring.life) ** 2 });
+    this.stamps = this.stamps.filter(({ born, life }) => now - born < life);
+    for (const { kind, at: center, facing = 0, radius, color, born, life, inward } of this.stamps) {
+      const age = (now - born) / life;
+      if (age < 0) continue;
+      const share = inward ? (1 - age) ** 1.5 : 1 - (1 - age) ** 2;
+      // Vòng tự tan theo tiến độ; các hình khác nở nhanh rồi mờ dần ở cuối.
+      if (kind === DECAL.ring) decals.add(kind, center, facing, radius, radius, color, inward ? { share, half: 1 } : { share });
+      else { const size = radius * Math.min(1, 0.35 + age * 5); decals.add(kind, center, facing, size, size, color, { share: Math.min(1, age * 6), alpha: Math.min(1, (1 - age) * 2.5) }); }
+    }
     decals.end();
 
     let balls = 0;
@@ -102,7 +110,11 @@ export class CombatVfx {
       case "beat": this.beat(this.combat.party.active.spec.id, event.name, event.beat, event.facing, feet); break;
       case "action": if (event.name === "dodge") this.dust(feet, 6); break;
       case "hit": this.spark(event.at, ELEMENT_COLORS[event.element], event.quiet ? 2 : event.heavy ? 9 : 5); break;
-      case "reaction": this.steam(event.at, event.spec.radius); break;
+      case "reaction": REACTION_VFX[event.spec.id](this, event.at, event.spec); break;
+      case "spread":
+        // Vệt lửa mực bò từ con này sang con kia
+        for (let i = 0; i < 14; i += 1) { const t = i / 13; this.puffs.add(event.from.x + (event.to.x - event.from.x) * t, event.from.y + 0.15 + (event.to.y - event.from.y) * t, event.from.z + (event.to.z - event.from.z) * t, rand(-0.3, 0.3), rand(0.6, 1.8), rand(-0.3, 0.3), { size: rand(0.18, 0.36), life: rand(0.4, 0.7), color: i % 2 ? pick(INKS) : pick(EMBERS), delay: t * 0.22 }); }
+        break;
       case "slain":
         for (let i = 0; i < 16; i += 1) { const a = rand(0, TWO_PI), v = rand(0.4, 2.2); this.puffs.add(event.at.x, event.at.y + rand(0.2, 1.3), event.at.z, Math.sin(a) * v, rand(0.6, 2.4), Math.cos(a) * v, { size: rand(0.18, 0.42), life: rand(0.6, 1.1), color: i % 4 ? pick(ASH) : pick(EMBERS), delay: rand(0.1, 0.45) }); }
         break;
@@ -133,6 +145,7 @@ export class CombatVfx {
     if (duel?.active) {
       const { boss } = duel;
       boss.renderPosition(alpha, at);
+      this.afflicted(at, boss, ticks);
       if (targeting.target === boss) decals.add(DECAL.target, at, 0, BOSS.radius + 0.75, BOSS.radius + 0.75, "#fff3c9");
       if (boss.state === "windup") {
         const share = boss.time / boss.windup, color = boss.aimLocked && boss.move !== "wave" ? WARN : WARN_HOT;
@@ -193,7 +206,17 @@ export class CombatVfx {
     }
   }
 
-  ring(at: THREE.Vector3, radius: number, life: number, color: string) { this.rings.push({ at: at.clone(), radius, life, color, born: vfxTime.value }); }
+  ring(at: THREE.Vector3, radius: number, life: number, color: string) { this.stamp(at, radius, { kind: DECAL.ring, life, color }); }
+  stamp(at: THREE.Vector3, radius: number, stamp: Stamp) { this.stamps.push({ ...stamp, at: at.clone(), radius, born: vfxTime.value + (stamp.delay ?? 0) }); }
+
+  /** Dấu hiệu kéo dài trên địch: vết nứt dưới chân khi đang yếu, lửa viền mực khi lửa còn lan được. */
+  private afflicted(at: THREE.Vector3, { weak, burn, spec: { radius, height } }: Target, ticks: number) {
+    if (weak.left > 0) this.decals.add(DECAL.crack, at, 1.3, radius + 0.7, radius + 0.7, "#4a2418", { alpha: Math.min(1, weak.left * 2) });
+    if (burn.left <= 0) return;
+    const ink = burn.spread > 0;
+    if (ink) this.decals.add(DECAL.inkfire, at, 0, radius + 0.6, radius + 0.6, "#ff5a22", { alpha: Math.min(1, burn.left * 2) });
+    for (let i = 0; i < ticks; i += 1) if (Math.random() < 0.6) this.puffs.add(at.x + rand(-radius, radius), at.y + rand(0.1, height * 0.7), at.z + rand(-radius, radius), rand(-0.2, 0.2), rand(1, 2.4), rand(-0.2, 0.2), { size: rand(0.12, 0.3), life: rand(0.35, 0.6), color: ink && i % 2 ? pick(INKS) : pick(EMBERS), drag: 1.2 });
+  }
 
   private dust(at: THREE.Vector3, count: number, reach = 0.3) {
     for (let i = 0; i < count; i += 1) { const a = rand(0, TWO_PI); this.puffs.add(at.x + Math.sin(a) * reach, at.y + 0.12, at.z + Math.cos(a) * reach, Math.sin(a) * rand(0.6, 1.8), rand(0.3, 0.9), Math.cos(a) * rand(0.6, 1.8), { size: rand(0.14, 0.3), life: rand(0.3, 0.55), color: "#efe0bd", drag: 4 }); }
@@ -203,19 +226,6 @@ export class CombatVfx {
   private spark(at: THREE.Vector3, color: string, count: number) {
     for (let i = 0; i < count; i += 1) { const a = rand(0, TWO_PI), v = rand(2, 5.5); this.puffs.add(at.x, at.y + rand(0.7, 1.2), at.z, Math.sin(a) * v, rand(0.5, 4), Math.cos(a) * v, { size: rand(0.06, 0.13), life: rand(0.22, 0.42), kind: "spark", color, drag: 3, gravity: 9 }); }
     if (count > 4) this.puffs.add(at.x, at.y + 0.95, at.z, 0, 0, 0, { size: count > 6 ? 0.62 : 0.42, life: 0.13, kind: "spark", color });
-  }
-
-  /** Nổ Hơi: vòng hơi bung ra, cột hơi bốc lên, tàn than văng theo. */
-  private steam(at: THREE.Vector3, radius: number) {
-    this.ring(at, radius * 1.25, 0.55, STEAM);
-    this.ring(at, radius * 0.8, 0.4, "#ffb347");
-    this.puffs.add(at.x, at.y + 0.9, at.z, 0, 0, 0, { size: 2.3, life: 0.16, kind: "spark", color: "#fff1c9" });
-    for (let i = 0; i < 26; i += 1) {
-      const a = (i / 26) * TWO_PI + rand(-0.1, 0.1), v = rand(7, 11.5);
-      this.puffs.add(at.x + Math.sin(a) * 0.4, at.y + rand(0.25, 0.7), at.z + Math.cos(a) * 0.4, Math.sin(a) * v, rand(0.2, 1.6), Math.cos(a) * v, { size: rand(0.45, 0.85), life: rand(0.55, 0.95), color: pick(MISTS), drag: 3.1 });
-    }
-    for (let i = 0; i < 16; i += 1) this.puffs.add(at.x + rand(-0.6, 0.6), at.y + rand(0.2, 0.8), at.z + rand(-0.6, 0.6), rand(-1, 1), rand(3.5, 8.5), rand(-1, 1), { size: rand(0.5, 0.95), life: rand(0.7, 1.2), color: pick(MISTS), drag: 2.2, delay: rand(0, 0.1) });
-    for (let i = 0; i < 22; i += 1) { const a = rand(0, TWO_PI), v = rand(3, 9); this.puffs.add(at.x, at.y + 0.8, at.z, Math.sin(a) * v, rand(3, 9), Math.cos(a) * v, { size: rand(0.07, 0.15), life: rand(0.6, 1), kind: "spark", color: pick(EMBERS), gravity: 13, drag: 1 }); }
   }
 
   private fillZone(center: THREE.Vector3, radius: number, fire: boolean) {

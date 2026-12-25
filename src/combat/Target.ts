@@ -1,7 +1,12 @@
 import type * as THREE from "three";
 import type { Marks } from "./Elements";
 
-export interface HitOptions { lift?: number; stagger?: boolean; stun?: number; quiet?: boolean }
+export interface HitOptions { lift?: number; stagger?: boolean; stun?: number; /** Trùm không choáng, chỉ ngừng ra đòn mới chừng này giây. */ daze?: number; quiet?: boolean }
+
+/** spread, hops: lửa còn lan được, xem ReactionSpec.burn. */
+export interface Burn { left: number; damage: number; next: number; time: number; spread: number; hops: number }
+/** Đang nhận thêm chừng này phần sát thương. */
+export interface Weak { left: number; more: number }
 
 /** Thứ đánh được: địch thường và trùm. Combat, khóa mục tiêu và HUD chỉ biết tới chừng này. */
 export interface Target {
@@ -9,7 +14,8 @@ export interface Target {
   /** Bàn chân. */
   readonly position: THREE.Vector3;
   readonly marks: Marks;
-  readonly burn: { left: number; damage: number; next: number };
+  readonly burn: Burn;
+  readonly weak: Weak;
   hp: number;
   slow: number;
   readonly alive: boolean;

@@ -153,6 +153,23 @@ describe("giáp và giai đoạn", () => {
     expect(made.count("reaction")).toBe(1);
   });
 
+  test("Rạn Vỡ cũng làm nứt giáp; Nhật Thực giữ trùm không ra đòn mới 2 giây; Cộng Hưởng không kéo được trùm", () => {
+    const made = duel(4), { boss, combat } = made, react = (id: string) => { boss.marks["rest"] = 0; combat["react"](REACTIONS.find(each => each.id === id)!, boss); };
+    made.wake();
+    react("shatter");
+    expect(boss.cracks).toBe(1);
+    expect(boss.weak.left).toBeGreaterThan(0);
+    const at = boss.position.clone();
+    react("resonance");
+    react("eclipse");
+    expect(boss.cracks).toBe(1);
+    Object.assign(boss, { rest: 0 });
+    let time = 0;
+    made.play(4, () => { if (!combat.frozen) time += 1 / 60; return boss.state === "walk"; });
+    expect(time).toBeGreaterThan(1.95);
+    expect(boss.position.distanceTo(at)).toBeLessThan(0.4);
+  });
+
   test("trùm không bị đẩy, không bị hất, không bị ngắt đòn", () => {
     const made = duel(), { boss } = made;
     made.wake();

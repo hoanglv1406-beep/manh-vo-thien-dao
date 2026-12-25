@@ -88,7 +88,9 @@ export class Slashes {
   update() { this.mesh.visible = vfxTime.value <= this.busyUntil; }
 }
 
-export interface PuffOptions { size?: number; life?: number; gravity?: number; drag?: number; kind?: "puff" | "spark"; color?: THREE.ColorRepresentation; delay?: number; alpha?: number }
+/** puff: cụm khói. spark: đốm sáng. shard: mảnh vỡ xoay. eclipse: đĩa đen viền sáng khép dần. rainbow: vòng cung bảy màu. */
+const PUFF = { puff: 0, spark: 1, shard: 2, eclipse: 3, rainbow: 4 };
+export interface PuffOptions { size?: number; life?: number; gravity?: number; drag?: number; kind?: keyof typeof PUFF; color?: THREE.ColorRepresentation; delay?: number; alpha?: number }
 
 /** Hạt: cụm khói tròn và tàn lửa. Quỹ đạo tính trên GPU, CPU chỉ ghi lúc sinh ra. */
 export class Puffs {
@@ -133,15 +135,43 @@ export class Puffs {
           float drag = max(more.y, 0.01);
           vec3 p = born + speed * (1.0 - exp(-drag * t)) / drag;
           p.y -= 0.5 * more.x * t * t;
-          float size = info.z * mix(mix(0.45, 1.0, 1.0 - pow(1.0 - clamp(vAge, 0.0, 1.0), 3.0)), 1.0 - vAge, vSpark);
+          float grow = mix(0.45, 1.0, 1.0 - pow(1.0 - clamp(vAge, 0.0, 1.0), 3.0));
+          float size = info.z * (vSpark < 0.5 ? grow : vSpark < 1.5 ? 1.0 - vAge : vSpark < 2.5 ? 1.0 : min(1.0, vAge * 7.0 + 0.2));
+          float spin = vSpark > 1.5 && vSpark < 2.5 ? t * 9.0 + born.x * 7.0 : 0.0;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          mv.xy += position.xy * size;
+          mv.xy += mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * position.xy * size;
           gl_Position = vAge < 0.0 || vAge > 1.0 ? vec4(0.0, 0.0, 2.0, 1.0) : projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
         varying vec2 vAt; varying float vAge; varying vec3 vHue; varying float vSpark; varying float vAlpha;
         void main() {
           float r = length(vAt);
+          if (vSpark > 1.5) {
+            float gone = 1.0 - smoothstep(0.75, 1.0, vAge), alpha = 1.0;
+            vec3 color = vHue;
+            if (vSpark < 2.5) {
+              // Mảnh vỡ: tam giác lệch, nửa sáng nửa tối
+              if (vAt.y < -0.6 || vAt.y > 0.9 - abs(vAt.x - 0.2) * 1.8) discard;
+              color *= vAt.x > 0.1 ? 0.72 : 1.05;
+            } else if (vSpark < 3.5) {
+              // Mặt trời bị che: đĩa đen trượt vào giữa vầng sáng, viền mỏng dần rồi lóe
+              float shut = smoothstep(0.0, 0.7, vAge), disc = length(vAt - vec2(0.55 * (1.0 - shut), 0.3 * (1.0 - shut)));
+              float rays = 0.66 + 0.1 * sin(atan(vAt.y, vAt.x) * 12.0) * step(0.6, shut);
+              if (disc < 0.5) color = vec3(0.045, 0.03, 0.09);
+              else if (r < 0.56) color = vec3(1.0, 0.97, 0.82);
+              else { alpha = r < rays ? 0.75 : 0.35 * (1.0 - smoothstep(rays, 1.0, r)); }
+            } else {
+              // Cầu vồng: mọc từ chân bên trái sang bên phải
+              float band = (r - 0.66) / 0.3, along = atan(vAt.y, -vAt.x) / 3.14159;
+              if (vAt.y < 0.0 || band < 0.0 || band > 1.0 || along > vAge * 3.0) discard;
+              float step6 = floor(band * 6.0);
+              color = step6 < 1.0 ? vec3(0.45, 0.32, 0.9) : step6 < 2.0 ? vec3(0.2, 0.5, 0.95) : step6 < 3.0 ? vec3(0.25, 0.75, 0.38) : step6 < 4.0 ? vec3(1.0, 0.82, 0.25) : step6 < 5.0 ? vec3(1.0, 0.5, 0.18) : vec3(0.95, 0.24, 0.24);
+              alpha = 0.85 * smoothstep(0.0, 0.18, vAt.y);
+            }
+            gl_FragColor = vec4(color, vAlpha * alpha * gone);
+            #include <colorspace_fragment>
+            return;
+          }
           // Khói bị ăn mòn dần từ một phía, nên tan thành mảnh chứ không chỉ mờ đi
           float bite = smoothstep(0.25, 1.0, vAge);
           float hole = length(vAt - vec2(0.35, 0.45)) ;
@@ -164,7 +194,7 @@ export class Puffs {
     this.from.setXYZ(i, x, y, z);
     this.speed.setXYZ(i, vx, vy, vz);
     this.info.setXYZ(i, vfxTime.value + delay, life, size);
-    this.more.setXYZW(i, gravity, drag, kind === "spark" ? 1 : 0, alpha);
+    this.more.setXYZW(i, gravity, drag, PUFF[kind], alpha);
     tint.set(color).toArray(this.color.array, i * 3);
     this.from.needsUpdate = this.speed.needsUpdate = this.info.needsUpdate = this.more.needsUpdate = this.color.needsUpdate = true;
     this.busyUntil = Math.max(this.busyUntil, vfxTime.value + delay + life);
@@ -173,7 +203,7 @@ export class Puffs {
   update() { this.mesh.visible = vfxTime.value <= this.busyUntil; }
 }
 
-export const DECAL = { sector: 0, line: 1, ring: 2, fire: 3, mist: 4, target: 5, wave: 6 } as const;
+export const DECAL = { sector: 0, line: 1, ring: 2, fire: 3, mist: 4, target: 5, wave: 6, crack: 7, inkfire: 8, ink: 9 } as const;
 
 /** Hình trên mặt đất: báo hiệu đòn, vòng nổ, vùng lửa, vùng sương, vòng khóa. Danh sách dựng lại mỗi khung hình. */
 export class Decals {
@@ -227,8 +257,9 @@ export class Decals {
             float along = vAt.y * 0.5 + 0.5, edge = abs(vAt.x);
             alpha = max(step(0.86, edge) * 0.9, along < share ? 0.5 : 0.18) * (1.0 - smoothstep(0.75, 1.0, along));
           } else if (kind < 2.5) {
-            float width = 0.3 * (1.0 - share) + 0.02;
-            alpha = step(r, share) * smoothstep(share - width, share, r) * (1.0 - smoothstep(0.55, 1.0, share));
+            // vInfo.y = 1: vòng co vào, đậm dần khi về tới tâm
+            float width = vInfo.y > 0.5 ? 0.1 : 0.3 * (1.0 - share) + 0.02;
+            alpha = step(r, share) * smoothstep(share - width, share, r) * (vInfo.y > 0.5 ? 0.95 * (1.0 - smoothstep(0.7, 1.0, share)) : 1.0 - smoothstep(0.55, 1.0, share));
             color = mix(color, vec3(1.0), smoothstep(share - width * 0.45, share, r));
           } else if (kind < 3.5) {
             float edge = 0.93 + 0.03 * wave(vAt * 2.0);
@@ -240,6 +271,27 @@ export class Decals {
             float edge = 0.94 + 0.02 * wave(vAt * 1.5);
             if (r > edge) discard;
             alpha = r > edge - 0.05 ? 0.75 : 0.2 + 0.14 * step(0.9, wave(vAt * 1.2) * 0.3 + r * 0.7);
+          } else if (kind > 8.5) {
+            // Vũng mực: mép loang không đều, vân sẫm nhạt trôi chậm
+            float edge = 0.88 + 0.045 * wave(vAt * 1.7) * 0.8;
+            if (r > edge) discard;
+            alpha = r > edge - 0.045 ? 0.95 : 0.72;
+            color = mix(color, vec3(0.42, 0.33, 0.72), r > edge - 0.045 ? 0.75 : step(1.1, wave(vAt * 2.2 + 3.0)) * 0.4);
+          } else if (kind > 7.5) {
+            // Lửa viền mực: ruột là lửa, mép là mực đen ăn lan ra ngoài
+            float edge = 0.86 + 0.05 * wave(vAt * 2.3);
+            if (r > edge) discard;
+            float hot = edge - 0.16 + 0.03 * wave(vAt * 4.0);
+            alpha = r > hot ? 0.9 : 0.5 + 0.3 * step(0.5, wave(vAt * 2.0));
+            color = r > hot ? vec3(0.07, 0.045, 0.13) : mix(color, vec3(1.0, 0.8, 0.3), step(hot - 0.09, r));
+          } else if (kind > 6.5) {
+            // Vết nứt: bảy tia gãy khúc, to ở giữa nhọn ở đầu
+            float turn = atan(vAt.x, vAt.y) * 1.1141 + sin(r * 11.0) * 0.16 + sin(r * 23.0) * 0.07;
+            float off = abs(fract(turn) - 0.5) / 1.1141 * r, ray = fract(sin(floor(turn) * 12.99) * 43758.5);
+            float thin = 0.075 * (1.0 - r / (0.7 + 0.3 * ray));
+            if (r > share || off > thin && r > 0.13) discard;
+            alpha = 0.92;
+            color = mix(color, vec3(1.0, 0.72, 0.42), step(thin * 0.62, off) * step(0.13, r));
           } else if (kind > 5.5) {
             // Sóng chuông: vòng dày cố định theo mét (vInfo.y là phần bán kính), mép ngoài sáng nhất, phía trong tan dần
             float inside = (1.0 - r) / vInfo.y;

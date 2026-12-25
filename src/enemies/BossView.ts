@@ -70,7 +70,7 @@ export class BossView {
     cracks.forEach((bone, i) => bone.scale.setScalar(i < broken ? 1 : HIDDEN));
     if (boss.state === "dying") joints.root.scale.setScalar(Math.max(HIDDEN, 1 - smoothstep(boss.time, BOSS.dying * 0.72, BOSS.dying)));
     else joints.root.scale.setScalar(1);
-    look.set(boss.flash * 0.6, now.glow, boss.marks.mark === "mist" || boss.slow > 0 ? 0.8 : 0, boss.marks.mark === "ember" || boss.burn.left > 0 ? 0.45 + Math.sin(t * 14) * 0.25 : 0);
+    look.set(boss.flash * 0.6, now.glow, boss.marks.has("mist") || boss.slow > 0 ? 0.8 : 0, boss.marks.has("ember") || boss.burn.left > 0 ? 0.45 + Math.sin(t * 14) * 0.25 : 0);
   }
 }
 

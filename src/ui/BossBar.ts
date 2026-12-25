@@ -1,5 +1,6 @@
 import type { Combat } from "../combat/Combat";
 import { BOSS } from "../data/boss";
+import { showMarks } from "./CombatHud";
 import { TEXT } from "../data/strings";
 
 const make = (tag: string, className: string, parent?: HTMLElement) => {
@@ -13,13 +14,13 @@ const make = (tag: string, className: string, parent?: HTMLElement) => {
 export function createBossBar(layer: HTMLElement, combat: Combat) {
   const root = make("section", "boss-bar"), name = make("h2", "boss-name", root), track = make("div", "boss-track", root), ghost = make("i", "boss-ghost", track), fill = make("i", "boss-fill", track);
   make("b", "boss-notch", track).style.left = `${BOSS.second.at * 100}%`;
-  const armor = make("div", "boss-armor", root), pips = Array.from({ length: BOSS.cracks }, () => make("i", "boss-pip", armor)), state = make("span", "boss-state", armor);
+  const armor = make("div", "boss-armor", root), pips = Array.from({ length: BOSS.cracks }, () => make("i", "boss-pip", armor)), state = make("span", "boss-state", armor), marks = make("span", "boss-marks", armor);
   name.textContent = BOSS.name;
   root.setAttribute("aria-label", BOSS.name);
   track.setAttribute("role", "meter");
   track.setAttribute("aria-label", TEXT.bossHealth);
   layer.prepend(root);
-  let shown = "", ghostHp = 1;
+  let shown = "", held = "", ghostHp = 1;
   return (dt: number) => {
     const boss = combat.duel?.boss, on = !!boss && (boss.active || (boss.state === "dying" && boss.time < 1.6));
     root.classList.toggle("on", on);
@@ -29,6 +30,8 @@ export function createBossBar(layer: HTMLElement, combat: Combat) {
     ghostHp = Math.max(share, ghostHp - dt * 0.12);
     const text = boss.state === "stunned" ? TEXT.bossState.stunned(Math.ceil(BOSS.stun - boss.time)) : boss.state === "breaking" ? TEXT.bossState.breaking : TEXT.bossState.armor;
     // Chỉ ghi vào trang khi có gì đổi
+    const having = boss.marks.list.map(({ mark }) => mark).join(" ");
+    if (having !== held) { held = having; showMarks(marks, having); }
     const now = `${share.toFixed(4)} ${ghostHp.toFixed(3)} ${boss.cracks} ${text}`;
     if (now === shown) return;
     shown = now;

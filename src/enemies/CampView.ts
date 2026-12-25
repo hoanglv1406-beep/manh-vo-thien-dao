@@ -43,7 +43,7 @@ export class CampView {
       bones.root.rotation.set(0, foe.renderFacing(alpha), 0);
       bones.root.scale.setScalar(Math.max(HIDDEN, gone));
       this.pose(foe, bones, now, t);
-      look.set(foe.flash, Math.max(0, now.glow), foe.marks.mark === "mist" || foe.slow > 0 ? 1 : 0, foe.marks.mark === "ember" || foe.burn.left > 0 ? 0.55 + Math.sin(t * 14) * 0.3 : 0);
+      look.set(foe.flash, Math.max(0, now.glow), foe.marks.has("mist") || foe.slow > 0 ? 1 : 0, foe.marks.has("ember") || foe.burn.left > 0 ? 0.55 + Math.sin(t * 14) * 0.3 : 0);
     });
   }
 

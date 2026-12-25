@@ -1,38 +1,38 @@
-import { MARK_TIME, REACTIONS, type Element, type Mark, type ReactionSpec } from "../data/combat";
+import { MARK_TIME, MARKS_MOST, REACTIONS, type Mark, type ReactionSpec } from "../data/combat";
 
-export const markOf = (element: Element): Mark | null => (element === "sound" ? null : element);
-
-/** Dấu nguyên tố trên một con địch. Mỗi lúc chỉ có một dấu: dấu thứ hai hoặc làm mới, hoặc gây phản ứng. */
+/**
+ * Dấu nguyên tố trên một con địch. Hai dấu phản ứng với nhau thì nổ; không thì nằm cạnh nhau,
+ * nên người này đánh không xóa mất dấu của người kia. Quá số dấu thì dấu cũ nhất rơi ra.
+ */
 export class Marks {
-  mark: Mark | null = null;
-  left = 0;
+  /** Cũ trước, mới sau. */
+  readonly list: { mark: Mark; left: number }[] = [];
   private rest = 0;
+
+  /** Dấu mới nhất. */
+  get mark(): Mark | null { return this.list.at(-1)?.mark ?? null; }
+  has(mark: Mark) { return this.list.some(each => each.mark === mark); }
 
   step(dt: number) {
     this.rest = Math.max(0, this.rest - dt);
-    this.left = Math.max(0, this.left - dt);
-    if (this.left === 0) this.mark = null;
+    for (let i = this.list.length - 1; i >= 0; i -= 1) if ((this.list[i].left -= dt) <= 0) this.list.splice(i, 1);
   }
 
-  /** Thêm dấu. Trả về phản ứng nếu dấu mới gặp dấu cũ khác loại; khi đó cả hai dấu mất. */
+  /** Thêm dấu. Trả về phản ứng nếu dấu mới khớp với một dấu đang có; khi đó mọi dấu mất. */
   apply(mark: Mark): ReactionSpec | null {
     if (this.rest > 0) return null;
-    const reaction = this.mark && this.mark !== mark ? REACTIONS.find(({ pair }) => pair.includes(mark) && pair.includes(this.mark!)) : undefined;
-    if (reaction) {
-      this.mark = null;
-      this.left = 0;
-      this.rest = reaction.rest;
-      return reaction;
-    }
-    this.mark = mark;
-    this.left = MARK_TIME;
+    const reaction = REACTIONS.find(({ pair: [a, b] }) => (a === mark && this.has(b)) || (b === mark && this.has(a)));
+    if (reaction) { this.clear(reaction.rest); return reaction; }
+    const old = this.list.findIndex(each => each.mark === mark);
+    if (old >= 0) this.list.splice(old, 1);
+    this.list.push({ mark, left: MARK_TIME });
+    if (this.list.length > MARKS_MOST) this.list.shift();
     return null;
   }
 
   /** Bị cuốn vào phản ứng của con khác thì cũng nghỉ, để không nổ dây chuyền vô tận. */
   clear(rest = 0) {
-    this.mark = null;
-    this.left = 0;
+    this.list.length = 0;
     this.rest = Math.max(this.rest, rest);
   }
 }

@@ -48,7 +48,7 @@ export const TEXT = {
   duel: {
     wake: "Pho tượng thức giấc!",
     jumpWave: "Nhảy qua sóng chuông!",
-    armorHint: "Giáp gốm cản đòn. Nổ Hơi của Nhiên và Mộc làm nứt được giáp.",
+    armorHint: "Giáp gốm cản đòn. Nổ Hơi (Nhiên với Mộc) hoặc Rạn Vỡ (Lam với Thạch) làm nứt được giáp.",
     crack: (have: number, all: number) => `Giáp nứt ${have} trên ${all}`,
     stun: "Giáp vỡ rồi, đánh mạnh vào!",
     second: "Vỏ gốm vỡ tung, tượng nổi giận!",

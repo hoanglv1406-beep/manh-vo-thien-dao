@@ -1,17 +1,16 @@
 import * as THREE from "three";
 import type { Combat, CombatEvent } from "../combat/Combat";
 import type { GameInput } from "../core/input";
-import { COMBAT, ELEMENT_COLORS } from "../data/combat";
+import { COMBAT, ELEMENT_COLORS, type Element } from "../data/combat";
 import { HERO_ACTIONS, type CombatAction } from "../data/controls";
 import { TEXT } from "../data/strings";
+import { ELEMENT_ICONS } from "./icons";
 import { keyName } from "../settings/keys";
 import { settings } from "../settings/settings";
 
 /** Số trên đầu địch: bao lâu thì tan, giây. */
 const NUMBER_TIME = 0.85, NUMBERS = 28;
 const ICONS = {
-  ember: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M13 2c1 4-4 6-4 10a3 3 0 0 0 6 .5c2 2 2.500 4 1.500 6A7 7 0 0 1 5 16c0-6 6-8 8-14z"/></svg>`,
-  mist: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.500c4 5 6.500 8 6.500 11.500a6.500 6.500 0 0 1-13 0C5.500 10.500 8 7.500 12 2.500z"/></svg>`,
   skill: { lam: "M4 12 14 3l-2 7 8-1-10 12 2-8z", nhien: "M12 21 3 9c5-6 13-6 18 0zM12 21 8 7M12 21l4-14", moc: "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z" },
   ultimate: { lam: "M3 8c5-5 13-4 14 2s-8 6-7 1M5 16c5 4 12 4 16-1", nhien: "M12 3c3 5-3 6 1 10 2-1 2-3 2-3 4 5 1 11-4 11S4 15 7 10c1 2 2 2 2 2-1-4 3-5 3-9z", moc: "M7 14a4 4 0 0 1 0-8 6 6 0 0 1 11 1 3.500 3.500 0 0 1 0 7zM8 17l-1 4M12.500 17l-1 4M17 17l-1 4" },
 };
@@ -24,6 +23,11 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, 
 };
 /** Chỉ ghi vào trang khi giá trị thật sự đổi. */
 const cached = (write: (value: string) => void) => { let last = ""; return (value: string) => { if (value !== last) { last = value; write(value); } }; };
+
+/** Dấu nguyên tố, ghi bằng tên cách nhau khoảng trắng. */
+export function showMarks(holder: HTMLElement, value: string) {
+  holder.innerHTML = value ? value.split(" ").map(mark => `<i style="color:${ELEMENT_COLORS[mark as Element]}">${ELEMENT_ICONS[mark as Element]}</i>`).join("") : "";
+}
 
 /** Máu, chân dung ba người, hồi chiêu, số sát thương, thanh máu địch, và các nút chiến đấu cho điện thoại. */
 export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameInput, pictures: HTMLCanvasElement[]) {
@@ -87,10 +91,10 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
   const numbers = Array.from({ length: NUMBERS }, () => ({ element: make("span", "number-pop"), at: new THREE.Vector3(), age: NUMBER_TIME, life: NUMBER_TIME, drift: 0, rise: 0 }));
   let nextNumber = 0;
   const foes = combat.foes.map(foe => {
-    const holder = make("div", "foe"), track = make("div", "foe-bar"), hp = make("i", ""), mark = make("span", "foe-mark");
+    const holder = make("div", "foe"), track = make("div", "foe-bar"), hp = make("i", ""), mark = make("span", "foe-marks");
     track.append(hp);
     holder.append(mark, track);
-    return { foe, holder, on: false, hp: cached(value => { hp.style.transform = value; }), mark: cached(value => { mark.className = `foe-mark ${value}`; mark.innerHTML = value ? ICONS[value as "ember"] : ""; }) };
+    return { foe, holder, on: false, hp: cached(value => { hp.style.transform = value; }), mark: cached(value => showMarks(mark, value)), weak: cached(value => { holder.classList.toggle("weak", value !== ""); }) };
   });
   world.append(...foes.map(({ holder }) => holder), ...numbers.map(({ element }) => element));
   root.append(sting, vital, team, pad, note);
@@ -185,7 +189,8 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
         holder.style.transform = `translate(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px)`;
         holder.classList.toggle("locked", combat.targeting.target === foe);
         each.hp(scale(foe.hp / foe.spec.hp));
-        each.mark(foe.marks.mark ?? "");
+        each.mark(foe.marks.list.map(({ mark }) => mark).join(" "));
+        each.weak(foe.weak.left > 0 ? "yếu" : "");
       }
       for (const number of numbers) {
         if (number.age >= number.life) continue;

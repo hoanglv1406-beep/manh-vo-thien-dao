@@ -1,10 +1,10 @@
 /** Luật chiến đấu chung: né, khựng hình, dấu nguyên tố, phản ứng, khóa mục tiêu. Mét, giây, radian. */
 
-export type Element = "sound" | "ember" | "mist";
-/** Nguyên tố để lại dấu trên địch. Âm Thanh chưa có cặp phản ứng nào ở bước 2 nên chưa để lại dấu. */
-export type Mark = "ember" | "mist";
+export type Element = "sound" | "clay" | "light" | "ember" | "ink" | "mist";
+/** Dấu để lại trên địch: nguyên tố nào cũng để lại dấu. */
+export type Mark = Element;
 
-export const ELEMENT_COLORS: Record<Element, string> = { sound: "#5fe0cf", ember: "#ff7a35", mist: "#a9dcff" };
+export const ELEMENT_COLORS: Record<Element, string> = { sound: "#5fe0cf", clay: "#e0a067", light: "#ffe27a", ember: "#ff7a35", ink: "#a48bff", mist: "#a9dcff" };
 
 export const COMBAT = {
   /** Bấm sớm chừng này giây vẫn được nhớ. */
@@ -31,6 +31,8 @@ export const COMBAT = {
 
   /** Khựng hình: không bao giờ dài hơn max, và nghỉ gap giây mới khựng tiếp. */
   freeze: { max: 0.12, gap: 0.09, hurt: 0.06, reaction: 0.12 },
+  /** Phản ứng kéo: mỗi mét còn cách tâm (trừ near mét) thêm chừng này m/s. Lực bám của địch hãm lại vừa tới nơi. */
+  pull: { near: 1.1, speed: 7.6 },
   shake: { hurt: 0.5, reaction: 0.95, boss: 0.6 },
 
   swapWait: 0.5,
@@ -54,18 +56,43 @@ export const COMBAT = {
   },
 } as const;
 
+/** Dấu tan sau chừng này giây. Mỗi địch giữ được nhiều nhất chừng này dấu không phản ứng với nhau. */
 export const MARK_TIME = 6;
+export const MARKS_MOST = 2;
 
-export const REACTIONS = [
-  {
-    pair: ["ember", "mist"] as [Mark, Mark],
-    name: "Nổ Hơi",
-    radius: 4, damage: 260, push: 9.5, lift: 6.5, stun: 1.3,
-    /** Con vừa phản ứng phải chờ chừng này giây mới mang dấu lại được. */
-    rest: 1,
-    energy: 18,
-    /** Số vết nứt để lại trên giáp trùm. */
-    crack: 1,
-  },
+export type ReactionId = "steam" | "shatter" | "eclipse" | "rainbow" | "wildfire" | "resonance";
+/** Một phản ứng. Trường nào không ghi thì không có tác dụng đó; Combat đọc từng trường, không hỏi tên. */
+export interface ReactionSpec {
+  id: ReactionId;
+  pair: readonly [Mark, Mark];
+  name: string;
+  /** Màu số sát thương. */
+  element: Element;
+  radius: number; damage: number;
+  push: number; lift: number; stun: number;
+  /** Con vừa phản ứng phải chờ chừng này giây mới mang dấu lại được. */
+  rest: number;
+  energy: number;
+  /** Số vết nứt để lại trên giáp trùm. */
+  crack: number;
+  /** Địch nhận thêm chừng này phần sát thương, trong bao lâu. */
+  weaken?: { more: number; time: number };
+  /** Trùm không ra đòn mới trong chừng này giây. */
+  daze?: number;
+  /** Hồi máu cả đội theo phần máu tối đa, cách nhau ít nhất every giây. */
+  heal?: { share: number; every: number };
+  /** Cháy lan: sang con chưa cháy đứng gần hơn spread mét, tối đa hops lượt kể từ con đầu. */
+  burn?: { damage: number; time: number; spread: number; hops: number };
+  /** Kéo mọi con trong bán kính về tâm thay vì đẩy ra. */
+  pull?: boolean;
+}
+
+/** Một dấu mới khớp với hai dấu cũ cùng lúc thì lấy phản ứng đứng trước trong bảng. */
+export const REACTIONS: readonly ReactionSpec[] = [
+  { id: "steam", pair: ["ember", "mist"], name: "Nổ Hơi", element: "mist", radius: 4, damage: 260, push: 9.5, lift: 6.5, stun: 1.3, rest: 1, energy: 18, crack: 1 },
+  { id: "shatter", pair: ["sound", "clay"], name: "Rạn Vỡ", element: "clay", radius: 3, damage: 180, push: 2, lift: 0, stun: 0, rest: 1, energy: 16, crack: 1, weaken: { more: 0.35, time: 8 } },
+  { id: "eclipse", pair: ["light", "ink"], name: "Nhật Thực", element: "ink", radius: 4, damage: 150, push: 0, lift: 0, stun: 2, rest: 2.5, energy: 16, crack: 0, daze: 2 },
+  { id: "rainbow", pair: ["mist", "light"], name: "Cầu Vồng", element: "light", radius: 3, damage: 110, push: 1.5, lift: 0, stun: 0, rest: 1.5, energy: 14, crack: 0, heal: { share: 0.1, every: 6 } },
+  { id: "wildfire", pair: ["ink", "ember"], name: "Cháy Loang", element: "ember", radius: 1.5, damage: 90, push: 0, lift: 0, stun: 0, rest: 1.5, energy: 14, crack: 0, burn: { damage: 60, time: 5, spread: 3, hops: 2 } },
+  { id: "resonance", pair: ["sound", "mist"], name: "Cộng Hưởng", element: "sound", radius: 8, damage: 90, push: 0, lift: 0, stun: 0, rest: 2, energy: 12, crack: 0, pull: true },
 ];
-export type ReactionSpec = (typeof REACTIONS)[number];

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Capsule } from "three/addons/math/Capsule.js";
 import { Marks } from "../combat/Elements";
-import type { HitOptions, Target } from "../combat/Target";
+import type { Burn, HitOptions, Target, Weak } from "../combat/Target";
 import { angleDelta, smooth } from "../core/random";
 import { FOE_RULES as RULES, FOES, type FoeKind, type FoeSpec } from "../data/enemies";
 import type { CollisionWorld, Contacts } from "../world/Collision";
@@ -38,7 +38,8 @@ export class Enemy implements Target {
   /** Chớp trắng khi trúng đòn, 1 về 0. */
   flash = 0;
   flinch = 0;
-  burn = { left: 0, damage: 0, next: 0 };
+  burn: Burn = { left: 0, damage: 0, next: 0, time: 0, spread: 0, hops: 0 };
+  weak: Weak = { left: 0, more: 0 };
   /** Quãng đường đã nhảy, để vẽ nhịp nhảy. */
   travelled = 0;
 
@@ -74,7 +75,7 @@ export class Enemy implements Target {
     this.facing = this.beforeFacing = this.homeFacing;
     this.hp = this.spec.hp;
     this.marks.clear();
-    this.burn.left = this.slow = this.flash = this.flinch = this.stun = 0;
+    this.burn.left = this.weak.left = this.slow = this.flash = this.flinch = this.stun = 0;
     this.rest = this.nextRest() * 0.5;
     this.enter("idle");
   }
@@ -113,6 +114,7 @@ export class Enemy implements Target {
         this.velocity.x += x * push * 0.4;
         this.velocity.z += z * push * 0.4;
       } else {
+        if (stun > 0) { this.stun = stun; this.enter("stunned"); }
         if (this.state !== "windup" || stagger) {
           this.velocity.x = x * push;
           this.velocity.z = z * push;

@@ -166,6 +166,8 @@ export class Combat {
   }
   private recount() { this.foes = this.camps.flatMap(camp => camp.foes); }
 
+  /** Trạm đang đứng cạnh. */
+  get visitingId() { return this.visiting?.id; }
   get player() { return this.options.player; }
   /** Cú né hiện tại là lùi lại, không phải lao tới. */
   get steppingBack() { return this.stepBack; }
@@ -214,6 +216,18 @@ export class Combat {
     this.player.drive = null;
     this.freeze = this.wipeTime = 0;
     this.flasks = COMBAT.flask.most;
+  }
+
+  /** Dịch chuyển tới một trạm: bỏ mọi thứ đang dở, không hồi máu, không đặt lại trại. */
+  settleAt(station: Station) {
+    this.zones.length = 0;
+    this.arrows.clear();
+    this.wall.clear();
+    this.targeting.target = null;
+    this.fighter.reset(this.party.active.spec);
+    this.player.drive = null;
+    this.player.stamina.refill();
+    this.station = station;
   }
 
   step(dt: number, input: CombatInput, view: number) {

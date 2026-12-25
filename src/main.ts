@@ -33,7 +33,7 @@ import { settings } from "./settings/settings";
 import { Adventure } from "./adventure/Adventure";
 import { AdventureView } from "./adventure/AdventureView";
 import { Progress } from "./adventure/Progress";
-import { questStep } from "./adventure/Quest";
+import { questStep, questTarget } from "./adventure/Quest";
 import { CHESTS } from "./data/adventure";
 import { STEP_TEXT } from "./data/quest";
 import { browserSlot, type SaveData } from "./save/save";
@@ -47,6 +47,7 @@ import { createQuestHud } from "./ui/QuestHud";
 import { createSettingsMenu } from "./ui/SettingsMenu";
 import { createStartCard } from "./ui/StartCard";
 import { createTeamMenu } from "./ui/TeamMenu";
+import { createWorldMap } from "./ui/WorldMap";
 import { createSky } from "./world/Sky";
 import { CollisionWorld } from "./world/Collision";
 import { Regions } from "./world/regions/Regions";
@@ -58,7 +59,7 @@ import { updateViewInfo, windTime } from "./world/toon";
 import { VILLAGE } from "./world/Village";
 
 const layer = document.querySelector<HTMLElement>("#layer")!;
-const card = createStartCard(layer, { resume: play, continueGame: () => begin(true), newGame: () => begin(false), settings: openSettings, station: () => { toStation?.(); play(); }, team: () => openTeam(true) });
+const card = createStartCard(layer, { resume: play, continueGame: () => begin(true), newGame: () => begin(false), settings: openSettings, station: () => { toStation?.(); play(); }, team: () => openTeam(true), map: () => openMap(true) });
 const menu = createSettingsMenu(layer, () => card.back());
 /** Cầm vũ khí trên tay thêm chừng này giây sau khi hết đánh. */
 const COMBAT_READY = 3.5;
@@ -72,13 +73,13 @@ const slot = browserSlot();
 /** Mở bằng ?phong-thu, chỉ trong bản phát triển: không bao giờ đọc hay ghi bản lưu. */
 const inLab = import.meta.env.DEV && new URLSearchParams(location.search).has("phong-thu");
 /** Áp bản lưu vào thế giới, hoặc bắt đầu bản lưu mới. Có sau khi dựng xong làng. */
-let enter: ((saved: SaveData | null) => void) | undefined;
+let enter: ((saved: SaveData | null) => Promise<void>) | undefined;
 
 /** Từ menu chính vào game. Thế giới lúc này còn nguyên như mới dựng, nên Chơi mới không phải dọn gì. */
 function begin(again: boolean) {
   const { found } = slot;
   if (!again && !inLab) slot.startOver();
-  enter?.(again && !inLab && found.status === "ready" ? found.data : null);
+  void enter?.(again && !inLab && found.status === "ready" ? found.data : null);
   play();
 }
 
@@ -109,6 +110,13 @@ function openTeam(fromCard = false) {
   else { stage.setPaused(true); input.setActive(false); }
   teamMenu?.show();
 }
+let worldMap: ReturnType<typeof createWorldMap> | undefined, mapFromCard = false;
+function openMap(fromCard = false) {
+  mapFromCard = fromCard;
+  if (fromCard) card.hide();
+  else { stage.setPaused(true); input.setActive(false); }
+  worldMap?.show();
+}
 /**
  * Đang khóa chuột thì trình duyệt nuốt phím Esc để nhả chuột, và menu mở theo pointerlockchange trong input.ts.
  * Ở đây lo các trường hợp còn lại. Vài trình duyệt gửi cả hai cho cùng một lần bấm, nên bỏ Esc đến ngay sau khi vừa dừng.
@@ -117,6 +125,7 @@ addEventListener("keydown", event => {
   if (event.code !== "Escape" || event.repeat || performance.now() - pausedAt < 250) return;
   if (menu.isOpen) menu.close();
   else if (teamMenu?.isOpen) teamMenu.close();
+  else if (worldMap?.isOpen) worldMap.close();
   else if (!stage.paused) pause();
   else if (started) play();
 });
@@ -163,16 +172,25 @@ async function build() {
     if (graphics.shake && !shake) camera.shake(1);
     shake = graphics.shake;
   });
+  /** Đang chờ vùng mới sau màn mờ. */
+  let travelling = false;
   const combat = new Combat({ world, player: hero, ground, station: VILLAGE.station, stations: [...VILLAGE.stations, ...terraceStations, ...lab ? [lab.LAB_STATION] : []], boss: true, onBlow: blow => adventure.blow(blow), onSlain: foe => adventure.slain(foe), onBossDown: () => adventure.bossDown(), onRevive: () => camera.behind(hero.facing) });
   const progress = new Progress(), growth = new Growth(progress), adventure = new Adventure({ world, ground, combat, progress, growth });
   const save = () => inLab || hud.saved(slot.write(captureGame(combat, progress, growth)));
-  enter = saved => {
-    if (saved) {
-      restoreProgress(saved, progress);
-      restoreGrowth(saved, growth);
-      adventure.restore();
-      restoreParty(saved, combat, world);
-    } else save();
+  enter = async saved => {
+    if (!saved) { save(); return; }
+    restoreProgress(saved, progress);
+    restoreGrowth(saved, growth);
+    adventure.restore();
+    // Lưu ở vùng khác thì vùng đó phải có đất rồi mới đặt người vào được.
+    const spot = saved.place ?? combat.stations.find(({ id }) => id === saved.station)?.point, region = spot ? regions.idAt(spot.x, spot.z) : "lang", state = regions.stateOf(region);
+    if (state === "away" || state === "building") {
+      travelling = true;
+      await regions.arrive(region, breathe);
+      travelling = false;
+    }
+    restoreParty(saved, combat, world);
+    camera.behind(hero.facing);
   };
   const vfx = new CombatVfx(combat, ground), camps = new Map<Camp, CampView>();
   const showCamp = (camp: Camp) => { const view = new CampView(camp); camps.set(camp, view); stage.scene.add(view.group); };
@@ -196,6 +214,17 @@ async function build() {
     combat, growth, faces,
     onChange: () => { adventure.applyRewards(); save(); },
     onClose: () => { if (teamFromCard) card.back("team"); else play(); },
+  });
+  const goalAt = new THREE.Vector3();
+  worldMap = createWorldMap(layer, {
+    combat, progress, level: () => growth.level, bridgeOpen: () => progress.flags.has("shardTaken"),
+    goal: () => ({ text: STEP_TEXT[questStep(progress)], at: questTarget(progress, hero.position, ground, goalAt, adventure.bridge.shown) }),
+    onTravel: station => {
+      play();
+      combat.settleAt(station);
+      void travel(regions.idAt(station.point.x, station.point.z), station.point, station.facing);
+    },
+    onClose: () => { if (mapFromCard) card.back("map"); else play(); },
   });
   const bossBar = createBossBar(layer, combat);
   const questHud = createQuestHud(layer, input, adventure, progress, ground);
@@ -224,8 +253,6 @@ async function build() {
 
   /** Đang nói chuyện thì không phím nào tới được nhân vật. */
   const quiet = { ...idle, held: () => false, takePress: () => false };
-  /** Đang chờ vùng mới sau màn mờ. */
-  let travelling = false;
   /** Tới một chỗ ở vùng khác: tối màn hình, dựng xong mới đặt người. */
   const travel = async (region: string, point: THREE.Vector3, facing: number) => {
     if (travelling) return;
@@ -249,6 +276,7 @@ async function build() {
     if (stalePictures && !stage.renderer.getContext().isContextLost()) { stalePictures = false; faces.paint(stage.renderer); }
     time += dt;
     if (input.takePress("team") && !stage.paused && !travelling) openTeam();
+    if (input.takePress("map") && !stage.paused && !travelling) openMap();
     windTime.value = time;
     hero.renderPosition(alpha, feet);
     const facing = hero.renderFacing(alpha);
@@ -277,6 +305,9 @@ async function build() {
       if (event.type === "gate") { combatHud.say(TEXT.gateOpened, 3.6); camera.shake(0.8); }
       if (event.type === "shard") combatHud.say(TEXT.shardTaken, 5);
       if (event.type === "ropeBridge") combatHud.sayNext(TEXT.ropeBridge, 5);
+      // Sân làng là chỗ bắt đầu, khỏi báo.
+      if (event.type === "area" && progress.areas.size > 1) combatHud.sayNext(TEXT.newArea(event.name), 1.8);
+      if ((event.type === "area" || event.type === "stationFound") && !duel.active) save();
       if (event.type === "level") combatHud.sayNext(TEXT.levelUp(event.level), 3);
       if (["chest", "solved", "met", "level", "cleared", "gate", "bossDown", "shard"].includes(event.type)) save();
     }

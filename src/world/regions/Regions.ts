@@ -70,6 +70,8 @@ export class Regions {
 
   /** Độ cao mặt đất, theo vùng gần điểm này nhất. */
   readonly ground = (x: number, z: number) => this.nearest(x, z).spec.ground(x, z);
+  /** Vùng gần điểm này nhất. */
+  idAt(x: number, z: number) { return this.nearest(x, z).spec.id; }
   stateOf(id: string): RegionState { return this.slot(id).state; }
   contentOf(id: string) { return this.slot(id).content; }
 

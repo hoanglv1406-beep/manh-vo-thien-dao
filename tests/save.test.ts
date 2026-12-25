@@ -69,7 +69,7 @@ test("bản lưu hỏng được cất riêng rồi chơi như chưa có; mục 
   expect(clean.members).toEqual({ lam: { hp: 0, energy: 0 } });
   expect(clean.chests).toEqual(["a", "bản-sau"]);
   expect(clean.puzzles).toEqual([]);
-  expect(clean.quest).toEqual({ metElder: false, gateOpen: false, bossDown: true, shardTaken: false });
+  expect(clean.quest).toEqual({ metElder: false, gateOpen: false, bossDown: true, shardTaken: false, metDam: false, damFixed: false, thachJoined: false, bullDown: false, shard2Taken: false });
 });
 
 test("bản lưu của game mới hơn không bị ghi đè; chọn Chơi mới thì cất riêng rồi mới thay", () => {

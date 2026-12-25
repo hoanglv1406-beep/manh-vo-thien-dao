@@ -6,6 +6,7 @@ import { ACTIONS, type Action } from "../data/controls";
 import { GATE, NPCS, TALK, TEMPLE, TEMPLE_ISLE, type NpcId } from "../data/quest";
 import type { Growth } from "../growth/Growth";
 import type { Enemy } from "../enemies/Enemy";
+import { areaAt } from "../world/areas";
 import type { CollisionWorld } from "../world/Collision";
 import { RopeBridge } from "../world/terraces/ropeBridge";
 import { Gate } from "./Gate";
@@ -36,7 +37,10 @@ export type AdventureEvent =
   | { type: "bossDown" }
   | { type: "shard"; at: THREE.Vector3 }
   /** Cầu dây sang Ruộng Bậc Thang bắt đầu trải ra. */
-  | { type: "ropeBridge" };
+  | { type: "ropeBridge" }
+  /** Lần đầu bước vào một khu có tên, và lần đầu ghé một trạm. */
+  | { type: "area"; name: string }
+  | { type: "stationFound" };
 
 export type PromptKind = "chest" | "pinwheel" | "gate" | "gateShut" | "shard" | NpcId;
 /** Việc làm được ngay tại chỗ đứng khi bấm phím Tương tác. */
@@ -136,6 +140,7 @@ export class Adventure {
     if (bridge === "shown") this.events.push({ type: "bridge" });
     if (bridge === "solved") this.solve("cau-suong");
 
+    this.explore();
     this.remind();
 
     if (this.talk) { this.prompt = null; this.stepTalk(input); return; }
@@ -145,6 +150,16 @@ export class Adventure {
       this.prompt.use();
       this.prompt = this.findPrompt();
     }
+  }
+
+  /** Bản đồ: ghi lại khu đang đứng và trạm gần nhất. */
+  private explore() {
+    const { combat: { player: { position, state }, station, visitingId }, progress } = this.options;
+    if (state === "ground" || state === "climb") {
+      const area = areaAt(position.x, position.z);
+      if (area && !progress.areas.has(area.id)) { progress.areas.add(area.id); this.events.push({ type: "area", name: area.name }); }
+    }
+    for (const id of [station.id, visitingId]) if (id && !progress.stations.has(id)) { progress.stations.add(id); this.events.push({ type: "stationFound" }); }
   }
 
   private remind() {

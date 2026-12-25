@@ -187,6 +187,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #a9dcea; ove
 .gear:hover { background: rgb(40 28 36 / .7); }
 .playing .gear { display: grid; }
 .gear.team-open { right: 70px; }
+.gear.map-open { right: 124px; }
 
 .stick, .layer > .touch-jump { display: none; }
 .stick { position: absolute; width: 124px; height: 124px; margin: -62px 0 0 -62px; scale: var(--touch-size, 1); opacity: var(--touch-opacity, 1); border-radius: 50%; background: rgb(40 28 36 / .22); border: 2px solid rgb(255 248 230 / .75); }
@@ -362,6 +363,39 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #a9dcea; ove
 .touch-on .saved { right: 16px; top: calc(max(16px, env(safe-area-inset-top)) + 54px); }
 .touch-on .fps { right: auto; left: 12px; top: auto; bottom: 10px; }
 
+/* Bản đồ: tờ bản đồ bên trái, thông tin vùng và trạm bên phải. Màn hình đứng thì xếp dọc. */
+.settings.map-menu { left: 50%; translate: -50% -50%; width: min(1120px, calc(100vw - 32px)); height: min(800px, calc(100dvh - 24px)); }
+.map-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 270px; }
+.map-sheet { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #c4dedd; }
+.map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map-pins { position: absolute; inset: 0; }
+.map-pins > * { position: absolute; translate: -50% -50%; }
+.map-area, .map-zone { pointer-events: none; color: var(--ink); text-align: center; white-space: nowrap; text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 6px var(--paper), 0 1px 2px var(--paper); }
+.map-area { font-size: 14px; font-weight: 650; }
+.map-zone b { display: block; font-size: 16px; font-weight: 750; }
+.map-zone span { font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.map-station { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 2px solid var(--paper); border-radius: 50%; background: #d9571f; color: #ffe9a8; cursor: pointer; box-shadow: 0 2px 6px rgb(40 28 36 / .4); }
+.map-station::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; }
+.map-station:hover, .map-station:focus-visible { background: #b83f10; z-index: 1; }
+.map-station[aria-disabled="true"] { background: #8a7a74; color: var(--straw); cursor: not-allowed; }
+.map-flag { width: 18px; height: 18px; rotate: 45deg; border: 3px solid var(--paper); border-radius: 3px; background: #f2b134; box-shadow: 0 0 0 1.5px var(--ink), 0 2px 6px rgb(40 28 36 / .5); pointer-events: none; }
+.map-me { width: 26px; height: 26px; pointer-events: none; filter: drop-shadow(0 1px 2px rgb(40 28 36 / .6)); }
+.map-side { min-height: 0; overflow-y: auto; padding: 16px 22px 18px; border-left: 1px solid var(--edge); scrollbar-color: var(--edge) transparent; }
+.map-side h2 { margin: 20px 0 5px; font-size: 16px; font-weight: 700; }
+.map-side h2:first-child { margin-top: 0; font-size: 20px; }
+.map-side p { margin: 0 0 4px; line-height: 1.45; }
+.map-level { font-weight: 600; font-variant-numeric: tabular-nums; }
+.map-warn { color: var(--lacquer-deep); font-weight: 600; }
+.map-small { color: var(--ink-soft); font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.map-side .map-lock { margin-bottom: 8px; padding: 8px 12px; border-radius: 8px; background: var(--straw); font-size: 14.5px; }
+.map-list { display: grid; gap: 8px; }
+.map-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; padding: 6px 12px; border: 1px solid var(--edge); border-radius: 10px; background: none; color: var(--ink); font: inherit; font-size: 15px; font-weight: 650; text-align: left; cursor: pointer; }
+.map-row small { font-size: 13px; font-weight: 600; color: var(--lacquer-deep); white-space: nowrap; }
+.map-row:hover:not([aria-disabled="true"]) { background: var(--straw); }
+.map-row[aria-disabled="true"] { cursor: not-allowed; color: var(--ink-soft); }
+.map-row[aria-disabled="true"] small { color: var(--ink-soft); }
+.map-menu .settings-foot { justify-content: flex-end; }
+
 /* Phím chia hai cột cho thẻ không cao quá màn hình. */
 @media (min-width: 800px) and (pointer: fine) {
   .card:not(.settings) { width: min(680px, calc(100vw - 32px)); }
@@ -384,6 +418,14 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #a9dcea; ove
   .choice { grid-column: 1 / 3; }
   .key-row { grid-template-columns: minmax(0, 1fr) 88px 112px; gap: 6px; }
   .key { flex-basis: 84px; }
+  .settings.map-menu { left: 16px; translate: none; height: min(800px, 92dvh); }
+  .map-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .map-side { border-left: 0; border-top: 1px solid var(--edge); padding: 12px 18px; }
+  .map-menu .tabs { gap: 16px; }
+  .map-menu .tab { font-size: 14.5px; white-space: nowrap; }
+  .map-zone span { font-size: 12.5px; }
+  .map-area { font-size: 12.5px; }
+  .map-zone b { font-size: 14px; }
   .settings.team-menu { height: min(760px, 88dvh); }
   .team-lock { margin: 10px 18px 0; }
   .slots { gap: 8px; }
@@ -409,6 +451,14 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #a9dcea; ove
   .keys div { padding: 4px 0; }
   .play { min-height: 44px; }
   .settings { padding: 10px 0 0; }
+  .settings.map-menu { width: calc(100vw - 32px); }
+  .map-menu h1 { display: none; }
+  .map-body { grid-template-columns: minmax(0, 1fr) 236px; }
+  .map-side { padding: 10px 16px; }
+  .map-side h2 { margin-top: 12px; }
+  .map-zone b { font-size: 13px; }
+  .map-zone span { font-size: 12px; }
+  .map-area { font-size: 12.5px; }
   .settings-foot { padding-top: 8px; padding-bottom: 10px; }
   .team-menu .page-note { margin: 4px 0 8px; }
   .slot { grid-template-columns: 48px minmax(0, 1fr); padding: 6px; }

@@ -22,7 +22,8 @@ export function quest(at: [number, number, number] = [0, 0.5, 20], progress = ne
   const main = last = adventure, input = made.input, seen: string[] = [];
   const play = (seconds: number, each?: (time: number) => boolean | void, view = 0) => made.play(seconds, time => {
     main.step(DT, made.input);
-    seen.push(...main.drain().map(event => event.type));
+    // Khu mới và trạm mới có test riêng (map.test.ts), để riêng ra cho các test khác dễ đọc.
+    seen.push(...main.drain().map(event => event.type).filter(type => type !== "area" && type !== "stationFound"));
     return each?.(time);
   }, view);
   const put = (x: number, y: number, z: number, facing = 0) => { made.player.teleport(new THREE.Vector3(x, y, z), facing); play(0.4); };

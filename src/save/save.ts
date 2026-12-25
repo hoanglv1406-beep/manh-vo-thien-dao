@@ -6,7 +6,7 @@ import { WEAPON } from "../data/growth";
  * không sửa hàm cũ: bản lưu của người chơi ở phiên bản nào cũng phải đọc được.
  * Mọi thứ ghi bằng id chữ, không ghi số thứ tự, nên thêm bớt nội dung không làm lệch bản lưu.
  */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const SAVE_KEY = "manh-vo-thien-dao/luu-game";
 /** Bản lưu không đọc được, hoặc của game mới hơn, được chép sang đây trước khi bị thay. */
 export const BACKUP_KEY = "manh-vo-thien-dao/luu-game-du-phong";
@@ -31,6 +31,9 @@ export interface SaveData {
   flasks: number;
   chests: string[];
   puzzles: string[];
+  /** Khu đã đi và trạm đã ghé, cho bản đồ. */
+  areas: string[];
+  stations: string[];
   quest: Record<QuestFlag, boolean>;
 }
 
@@ -41,6 +44,20 @@ export const MIGRATIONS: Record<number, (raw: Raw) => Raw> = {
   1: raw => ({ ...raw, version: 2, team: ["lam", "nhien", "moc"], growth: { xp: 0, copper: 0, heroes: {} } }),
   // Cân bằng 4A: bình máu. Bản cũ được cấp sẵn một bình.
   2: raw => ({ ...raw, version: 3, flasks: 1 }),
+  // Bước 4B: bản đồ và Ruộng Bậc Thang. Khu và trạm đã ghé suy ra từ việc đã làm; ai chơi trước đợt này đã có Thạch từ đầu.
+  3: raw => {
+    const list = (value: unknown) => (Array.isArray(value) ? value : []), quest = isObject(raw.quest) ? raw.quest : {};
+    const areas = new Set(["san-lang"]), stations = new Set(["lang"]);
+    for (const id of [...list(raw.chests), ...list(raw.puzzles)]) if (Object.hasOwn(AREA_OF, id)) areas.add(AREA_OF[id]);
+    if (quest.gateOpen === true) areas.add("vach-gio");
+    if (quest.bossDown === true || raw.station === "den") { areas.add("vach-gio").add("den"); stations.add("den"); }
+    return { ...raw, version: 4, areas: [...areas], stations: [...stations], quest: { ...quest, thachJoined: true } };
+  },
+};
+/** Rương và câu đố của phiên bản 3 nằm ở khu nào. Chỉ dùng để chuyển bản lưu cũ, không sửa. */
+const AREA_OF: Record<string, string> = {
+  "hien-nha": "mep-tay", "go-vach": "vach-gio", "dinh-vach": "vach-gio", "thap-dieu": "dao-dieu", "trai-dich": "dao-dieu", "khe-vach": "vach-gio", "dao-nho": "dao-nho", "dao-suong": "dao-suong",
+  "chong-chong": "bai-dong", "thap-den": "bai-dong", "cau-suong": "mep-tay",
 };
 
 const isObject = (value: unknown): value is Raw => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -73,7 +90,7 @@ export function cleanSave(raw: Raw): SaveData {
     team: ids(raw.team), growth: { xp: number(growth.xp, 0, 1e9, 0), copper: number(growth.copper, 0, 1e9, 0), heroes },
     version: SAVE_VERSION, savedAt: number(raw.savedAt, 0, 1e15, 0), place: cleanPlace(raw.place), station: text(raw.station), active: text(raw.active),
     flasks: Math.floor(number(raw.flasks, 0, 99, 1)),
-    members, chests: ids(raw.chests), puzzles: ids(raw.puzzles),
+    members, chests: ids(raw.chests), puzzles: ids(raw.puzzles), areas: ids(raw.areas), stations: ids(raw.stations),
     quest: Object.fromEntries(QUEST_FLAGS.map(flag => [flag, quest[flag] === true])) as SaveData["quest"],
   };
 }

@@ -25,6 +25,8 @@ export const TEXT = {
   toStation: "Về trạm đèn lồng",
   openMenu: "Mở menu tạm dừng",
   openTeam: "Đội hình và nâng cấp",
+  openMap: "Bản đồ",
+  newArea: (name: string) => `Vừa tới ${name}`,
   needsHero: (name: string, key: string | null) => `Câu đố này cần ${name}. ${key ? `Nhấn ${key}` : "Chạm nút Đội hình"} để đổi đội.`,
   lockHint: "Bấm vào màn hình để khóa chuột, hoặc giữ chuột rồi kéo để xoay góc nhìn.",
   paused: "Tạm dừng",
@@ -99,6 +101,7 @@ export const TEXT = {
     [key.interact, "Mở rương, nói chuyện, xoay đồ vật"],
     [`${key.hero1} ${key.hero2} ${key.hero3}`, "Đổi người trong đội"],
     [key.team, "Đội hình, nâng cấp"],
+    [key.map, "Bản đồ, dịch chuyển giữa các trạm"],
     ["Esc", "Tạm dừng"],
   ],
   controlsTouch: [
@@ -109,8 +112,33 @@ export const TEXT = {
     ["Nút quả bầu", "Uống bình máu"],
     ["Chạm chân dung", "Đổi người trong đội"],
     ["Nút hình ba người", "Đội hình, nâng cấp"],
+    ["Nút hình tờ gấp", "Bản đồ, dịch chuyển giữa các trạm"],
     ["Chạm lời nhắc", "Mở rương, nói chuyện, xoay đồ vật"],
   ],
+} as const;
+
+/** Chữ của bản đồ. */
+export const MAP_TEXT = {
+  title: "Bản đồ",
+  done: "Đóng",
+  all: "Toàn cảnh",
+  goal: "Mục tiêu",
+  you: "Chỗ đang đứng",
+  stations: "Trạm đèn lồng",
+  levels: (from: number, to: number) => `Cấp ${from} đến ${to}`,
+  suggested: (from: number, to: number) => `Cấp đề nghị: ${from} đến ${to}`,
+  tooLow: (from: number, mine: number) => `Nên đạt cấp ${from}. Đội đang ở cấp ${mine}.`,
+  explored: (have: number, all: number) => `Đã đi ${have} trên ${all} khu`,
+  travel: (name: string) => `Dịch chuyển tới ${name}`,
+  go: "Dịch chuyển",
+  unknown: "Trạm chưa biết",
+  notYet: "Chưa ghé",
+  locked: {
+    duel: "Đang đánh trùm nên chưa dịch chuyển được.",
+    fighting: "Đang giao chiến nên chưa dịch chuyển được. Rời xa địch đã.",
+    hurt: "Vừa trúng đòn. Chờ vài giây rồi dịch chuyển.",
+    down: "Cả đội đang gục nên chưa dịch chuyển được.",
+  },
 } as const;
 
 /** Chữ của bảng Đội hình. */
@@ -180,7 +208,7 @@ export const SETTINGS_TEXT = {
   actions: {
     up: "Tiến, leo lên", down: "Lùi, leo xuống", left: "Sang trái", right: "Sang phải", jump: "Nhảy, lượn",
     attack: "Đánh, giữ để đánh nặng", dodge: "Né", skill: "Kỹ năng", ultimate: "Chiêu cuối", lock: "Khóa mục tiêu",
-    hero1: "Đổi sang người 1", hero2: "Đổi sang người 2", hero3: "Đổi sang người 3", flask: "Uống bình máu", interact: "Tương tác", team: "Đội hình, nâng cấp",
+    hero1: "Đổi sang người 1", hero2: "Đổi sang người 2", hero3: "Đổi sang người 3", flask: "Uống bình máu", interact: "Tương tác", team: "Đội hình, nâng cấp", map: "Bản đồ",
   } satisfies Record<Action, string>,
   pressKey: "Nhấn phím…",
   waiting: "Nhấn phím muốn gán, hoặc bấm nút chuột ngay trên ô này. Esc để thôi.",

@@ -42,6 +42,22 @@ export function drawNear(mesh: THREE.InstancedMesh, reach: number) {
   };
 }
 
+/**
+ * Mesh đứng yên có userData.reach: cả khối cách camera xa hơn chừng ấy mét thì ẩn hẳn.
+ * Phải ẩn, vì vẽ 0 đỉnh vẫn tốn một lệnh vẽ.
+ */
+export function hideFar(root: THREE.Object3D) {
+  const list: { mesh: THREE.Mesh; at: THREE.Vector3; reach: number }[] = [];
+  root.updateMatrixWorld(true);
+  root.traverse(each => {
+    if (!(each instanceof THREE.Mesh) || each.userData.reach === undefined) return;
+    each.geometry.computeBoundingSphere();
+    const { center, radius } = each.geometry.boundingSphere!;
+    list.push({ mesh: each, at: center.clone().applyMatrix4(each.matrixWorld), reach: each.userData.reach + radius });
+  });
+  return (eye: THREE.Vector3) => { for (const { mesh, at, reach } of list) mesh.visible = at.distanceTo(eye) < reach; };
+}
+
 /** Một món trong mesh gộp: chỗ đứng, số đỉnh, và xa hơn reach mét thì khỏi vẽ. */
 export interface MergedPiece { at: THREE.Vector3; count: number; reach: number }
 

@@ -55,6 +55,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #a9dcea; ove
   font: inherit; font-size: 15px; font-weight: 600; color: var(--ink); background: transparent;
 }
 .quiet:hover { background: var(--straw); }
+/* Cửa sổ thấp thì thẻ phải cuộn; cụm nút vẫn ghim ở đáy để luôn thấy nút Chơi. */
+.card-choices { position: sticky; bottom: 0; margin-bottom: -12px; padding-bottom: 12px; padding-top: 4px; background: var(--paper); }
 .card-more { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 .card-more .quiet { flex: 1 1 auto; }
 .card-save { margin: 0 0 10px; font-size: 14.5px; line-height: 1.45; color: var(--ink-soft); }

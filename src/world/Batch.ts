@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { OUTLINE } from "../data/look";
-import { addHull, buildingOutline, hideWhenFar } from "./Outline";
+import { addHull, buildingOutline } from "./Outline";
 import { buildingMaterial } from "./toon";
 import type { CollisionWorld, SolidOptions } from "./Collision";
 
@@ -98,7 +98,8 @@ export class Batch {
       const lined = parts.filter(part => part.line).map(part => addHull(part.geometry));
       if (!lined.length) continue;
       const outline = new THREE.Mesh(mergeGeometries(lined).deleteAttribute("normal"), buildingOutline);
-      hideWhenFar(outline);
+      // Cả khối đã xa hơn tầm có viền thì khỏi gửi lên GPU.
+      outline.userData.reach = OUTLINE.to;
       group.add(outline);
     }
     group.name = name;

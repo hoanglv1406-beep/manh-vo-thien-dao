@@ -38,6 +38,7 @@ import { createQuestHud } from "./ui/QuestHud";
 import { createSettingsMenu } from "./ui/SettingsMenu";
 import { createStartCard } from "./ui/StartCard";
 import { createSky } from "./world/Sky";
+import { hideFar } from "./world/Place";
 import { signTexts } from "./world/Signs";
 import { updateViewInfo, windTime } from "./world/toon";
 import { buildVillage, ground } from "./world/Village";
@@ -102,7 +103,8 @@ async function build() {
   // Nhường một nhịp để thẻ "Đang dựng làng" kịp hiện trước khi máy bận.
   await new Promise(resolve => setTimeout(resolve, 30));
   const village = buildVillage(), sky = createSky(), heroes = { lam: createLam(), nhien: createNhien(), moc: createMoc() };
-  stage.scene.add(village.group, sky.group, signTexts(ground), ...Object.values(heroes).map(hero => hero.group));
+  const texts = signTexts(ground), nearTexts = hideFar(texts);
+  stage.scene.add(village.group, sky.group, texts, ...Object.values(heroes).map(hero => hero.group));
   const palm = { colors: { leafsGreen: COLORS.palmLeaf, woodBark: COLORS.bark }, tints: COLORS.palmTints, fader: village.fader, crown: { y: 0.8, r: 0.24 } };
   stage.scene.add(...await Promise.all([
     loadInstances("low-poly-curved-palm-tree.glb", village.trees.palms.filter((_, i) => i % 2 === 0), { height: VEGETATION.palms.height, ...palm }),
@@ -239,6 +241,7 @@ async function build() {
     // Vùng bóng lệch về phía đang nhìn, vì sau lưng camera không cần bóng.
     stage.focus(ahead.set(feet.x - Math.sin(camera.angle) * SHADOW_AHEAD, feet.y, feet.z - Math.cos(camera.angle) * SHADOW_AHEAD));
     village.update(time, dt, stage.camera.position, chest, ahead);
+    nearTexts(stage.camera.position);
     sky.update(time, stage.camera);
     const dark = THREE.MathUtils.clamp((FALL.fadeY - feet.y) / (FALL.fadeY - FALL.killY), 0, 1);
     combatHud.update(live, stage.camera);

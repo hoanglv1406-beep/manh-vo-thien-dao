@@ -3,7 +3,7 @@ import type { Action } from "./controls";
 export const TEXT = {
   title: "Mảnh Vỡ Thiên Đảo",
   chapter: "Làng Diều",
-  intro: "Leo vách đá phía bắc, mở diều, nương theo cột gió sang Đảo Diều.",
+  intro: "Tìm ba ấn, mở cổng đền Chuông Vỡ, giành lại Mảnh Lõi Gió đầu tiên.",
   loading: "Đang dựng làng…",
   continueGame: "Chơi tiếp",
   newGame: "Chơi mới",

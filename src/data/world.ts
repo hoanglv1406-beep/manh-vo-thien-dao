@@ -105,7 +105,7 @@ export const SIGNS: { x: number; z: number; turn: number; boards: { text: string
   { x: 2.35, z: 20.2, turn: -0.22, boards: [{ text: "Làng Diều", arrow: -1 }, { text: "Vách Gió", arrow: -1 }] },
   { x: 1.9, z: -7.6, turn: -0.4, boards: [{ text: "Vách Gió", arrow: -1 }] },
 ];
-export const SIGN = { height: 2.1, width: 1.5, board: 0.42 };
+export const SIGN = { height: 2.1, width: 1.5, board: 0.42, /** Xa hơn chừng này mét thì không đọc nổi nữa, khỏi vẽ chữ. */ textReach: 55 };
 
 export const WINDS: Updraft[] = [
   // Giữa hai đảo: bắt gió để sang Đảo Diều.

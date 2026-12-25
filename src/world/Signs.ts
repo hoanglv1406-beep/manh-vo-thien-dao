@@ -55,6 +55,7 @@ export function signTexts(ground: Ground) {
       label.position.set(arrow * -0.02, boardHeight(row), 0.134);
       label.rotation.z = (row % 2 ? 1 : -1) * 0.025;
       label.receiveShadow = true;
+      label.userData.reach = SIGN.textReach;
       post.add(label);
     });
     group.add(post);

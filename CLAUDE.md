@@ -8,7 +8,7 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 | Lệnh | Việc |
 | --- | --- |
 | `npm run dev` | Chạy bản phát triển |
-| `npm test` | 156 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu, lưu game, khám phá, nhiệm vụ, trùm (Vitest, không cần trình duyệt, 5–20 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
+| `npm test` | 157 test: di chuyển, camera, bản đồ, cài đặt, chiến đấu, lưu game, khám phá, nhiệm vụ, trùm (Vitest, không cần trình duyệt, 5–20 giây tùy máy bận). Chạy một file: `npm test -- stamina` |
 | `npm run typecheck` | Kiểm kiểu |
 | `npm run build`, `npm run preview` | Đóng gói vào `dist/` và chạy thử bản đóng gói |
 
@@ -68,7 +68,7 @@ src/world/
   Trees.ts, Vegetation.ts ba dáng cây tán lá; chọn chỗ trồng, tre
   Signs.ts                biển gỗ. Chữ cần canvas nên main.ts gọi riêng, test không dựng
   Temple.ts               đảo đền và khung cổng; cánh cổng, ấn sáng, cầu đá nằm ở AdventureView
-  Place.ts, Shadows.ts    chỉ vẽ thứ ở gần (`drawNear`, `drawNearPieces`); chỉ đổ bóng cây trong vùng bóng (`castNear`)
+  Place.ts, Shadows.ts    chỉ vẽ thứ ở gần (`drawNear`, `drawNearPieces`, `hideFar`); chỉ đổ bóng cây trong vùng bóng (`castNear`)
   Island, Cliff, StiltHouse, Bridge, Lanterns, WindColumn, Kites, Sky, Place
 src/ui/                   Hud (thanh thể lực, màn mờ, FPS, lời nhắc khóa chuột), BossBar (máu và giáp trùm), QuestHud (mục tiêu, dấu chỉ hướng, lời nhắc Tương tác, hội thoại), marker (chỗ đặt dấu chỉ), CombatHud (máu, chân dung, hồi chiêu, số sát thương, nút cảm ứng), portraits, StartCard (bắt đầu, tạm dừng), SettingsMenu (bảng Cài đặt), style.css
 tests/                    helpers = khu thử bằng khối, villageHelpers = bản đồ thật, combatHelpers = sàn đấu thử, adventureHelpers = bản đồ thật kèm rương và câu đố, run.mjs = cách `npm test` gọi Vitest
@@ -95,7 +95,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Khối va chạm phải kín, có bề dày, mặt trước quay ra ngoài. Không dùng mặt phẳng mỏng làm sàn.
 - Vật mảnh (cột, thân cây, lan can) thêm với `camera: false` để camera không nhảy khi lướt qua.
 - Chỉ vách đá có `climbable: true`.
-- Khối tĩnh có màu đi qua `Batch`; vật lặp lại dùng `InstancedMesh`. Trần: 100 lệnh vẽ, 450.000 tam giác, 9 ms GPU trên Intel UHD ở 1920×889 (đang ở 90, 445.293 và 6,4–7,6: vẫn sát trần, thêm gì trong làng thì phải bớt chỗ khác). Mây chỉ gửi đám trong khung nhìn; sỏi, hoa, rương, dân làng chỉ gửi món ở gần; cây chỉ đổ bóng khi nằm trong vùng bóng. Đo so sánh thì đóng gói hai bản và đo luân phiên trong một trình duyệt, số đo từng lần lệch tới 20% khi máy bận.
+- Khối tĩnh có màu đi qua `Batch`; vật lặp lại dùng `InstancedMesh`. Trần: 100 lệnh vẽ, 450.000 tam giác, 9 ms GPU trên Intel UHD ở 1920×889 (đang ở 95, 445.293 và 6,4–8,3: vẫn sát trần, thêm gì trong làng thì phải bớt chỗ khác). Mây chỉ gửi đám trong khung nhìn; sỏi, hoa, rương, dân làng chỉ gửi món ở gần; cây chỉ đổ bóng khi nằm trong vùng bóng; mesh đứng yên có `userData.reach` thì `hideFar` ẩn khi ở xa (vẽ 0 đỉnh vẫn tốn một lệnh vẽ nên phải ẩn). Đo so sánh thì đóng gói hai bản và đo luân phiên trong một trình duyệt, số đo từng lần lệch tới 20% khi máy bận.
 - `toonSteps` phải bắt đầu bằng hai số 0, nếu không mặt khuất nắng lộ sọc bóng.
 - Sửa shader của vật liệu có sẵn thì dùng `patch()`, không gán thẳng `onBeforeCompile`, nếu không đoạn sửa trước bị mất.
 - Vật có thể che Lam phải dùng vật liệu `fadeable`; tán cây, đèn đăng ký thêm vào `Fader`. Mờ bằng lưới chấm nên vật vẫn là vật đục.
@@ -152,7 +152,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 | 1. Làng diều: chạy, nhảy, leo, lượn, thể lực, camera | Xong (2026-12-24): test tự động đạt, đã thử hết tiêu chí trong Chrome thật bằng phím giả lập. Đã nâng hình ảnh, ảnh trước và sau ở [docs](docs/so-sanh-hinh-anh-buoc-1.jpg). Chờ người dùng cảm nhận độ mượt |
 | Menu Cài đặt (ngoài lộ trình) | Xong (2026-12-24): Điều khiển, Hình ảnh, Âm thanh; tự lưu; đã thử từng mục, tải lại trang, khung điện thoại đứng và ngang |
 | 2. Chiến đấu, Nhiên và Mộc, đổi nhân vật, Nổ Hơi, 2 loại địch | Xong (2026-12-25): test đạt, đã thử hết tiêu chí trong Chrome bằng phím, chuột và cảm ứng giả lập, cả bản đóng gói. Chờ người dùng thử lực đòn, độ khó, độ dễ đọc của báo hiệu |
-| 3. Trùm, rương, câu đố, lưu game | Xong cả 4 phần (2026-12-25): 3.1 lưu game, 3.2 rương và ba câu đố, 3.3 dân làng, nhiệm vụ, đảo đền, 3.4 trùm. Đang nghiệm thu cả bước |
+| 3. Trùm, rương, câu đố, lưu game | Xong cả 4 phần (2026-12-25): 3.1 lưu game, 3.2 rương và ba câu đố, 3.3 dân làng, nhiệm vụ, đảo đền, 3.4 trùm. Test đạt, đã chơi trọn chuỗi bằng phím giả lập trên bản đóng gói, tải lại ở từng mốc lưu; đã đi lại bước 1, 2, Cài đặt, khung điện thoại. Chờ người dùng thử độ khó trùm, độ dễ hiểu của gợi ý, điện thoại thật |
 | 4. Nhân vật, phản ứng, vùng còn lại | Chưa làm |
 | 5. Âm thanh, hiệu ứng, cân bằng, tối ưu | Chưa làm |
 
@@ -170,5 +170,6 @@ Còn nợ từ bước 2:
 - Trại đặt lại (con đã chết cũng sống lại) khi về trạm, gục cả đội, hoặc bỏ chạy quá 45 m giữa trận. Dọn sạch rồi thì để yên. Bản lưu không ghi trại: mở lại game thì trại sống lại.
 
 Còn nợ từ bước 3:
-- Trận trùm ở 1920×889 (Intel UHD): giai đoạn 1 5,7 ms GPU, giai đoạn 2 đủ địch và sóng đôi 4,7–5,4 ms, đứng cuối sân nhìn về làng 6,7 ms với 96 lệnh vẽ (góc sát trần nhất); 87–120 FPS.
+- Trận trùm ở 1920×889 (Intel UHD), giai đoạn 2 đủ địch, sóng đôi, đang ra đòn: 57–95 lệnh vẽ, 178.000–295.000 tam giác, 5,8–6,6 ms GPU, 85–93 FPS. Góc sát trần nhất là góc tây sân đền nhìn về làng (95 lệnh vẽ).
+- Đo luân phiên với bản cuối bước 2 ở 3 góc: GPU 6,4–7,3 ms so với 6,6–7,4, 81–91 FPS so với 78–93, khung chậm hơn 60 FPS 0–4,9% so với 0–5,8%. Không chậm đi.
 - Độ dài trận: người chơi máy thắng trong 91–129 giây. Chờ người dùng đánh thử rồi mới chỉnh máu trùm.

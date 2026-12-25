@@ -63,12 +63,3 @@ export function outlineMaterial({ each = false } = {}) {
 }
 
 export const buildingOutline = outlineMaterial();
-
-/** Cả khối đã xa hơn tầm có viền thì khỏi gửi lên GPU. */
-export function hideWhenFar(line: THREE.Mesh) {
-  line.geometry.computeBoundingSphere();
-  const { center, radius } = line.geometry.boundingSphere!, count = line.geometry.getAttribute("position").count;
-  line.onBeforeRender = (_renderer, _scene, camera) => {
-    line.geometry.setDrawRange(0, Math.hypot(camera.position.x - center.x, camera.position.y - center.y, camera.position.z - center.z) - radius > OUTLINE.to ? 0 : count);
-  };
-}

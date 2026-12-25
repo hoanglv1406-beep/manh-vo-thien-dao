@@ -19,6 +19,7 @@ import { groundHeight, insideRim, islandGeometry } from "./Island";
 import { createFlyingKites, kiteGeometry } from "./Kites";
 import { addLanternPoles, lanternMeshes, type Hook } from "./Lanterns";
 import { castNear } from "./Shadows";
+import { hideFar } from "./Place";
 import { addSigns } from "./Signs";
 import { addRail, addStairs, addStiltHouse, STAIR_FOOT } from "./StiltHouse";
 import { addTemple, addTempleGate } from "./Temple";
@@ -203,6 +204,7 @@ export function buildVillage() {
 
   // Id đi vào bản lưu nên không đổi. Trạm đầu là chỗ về khi chưa ghé trạm nào.
   const stations = ([["lang", LANTERN_STATION], ["den", TEMPLE.station]] as const).map(([id, { x, z, facing }]) => ({ id, point: new THREE.Vector3(x, ground(x, z) + 0.05, z), facing }));
+  const nearOnly = hideFar(group);
   return {
     group, world, trees, updrafts: WINDS, killY: FALL.killY, facing: SPAWN.facing,
     spawn: new THREE.Vector3(SPAWN.x, village(SPAWN.x, SPAWN.z) + 0.05, SPAWN.z),
@@ -212,6 +214,7 @@ export function buildVillage() {
     /** eye là camera, lam là ngực Lam, shade là tâm vùng bóng. */
     update(time: number, dt: number, eye: THREE.Vector3, lam: THREE.Vector3, shade = lam) {
       for (const each of shades) each.update(shade);
+      nearOnly(eye);
       kites.update(time);
       grass.update(eye);
       pebbles.update(eye);

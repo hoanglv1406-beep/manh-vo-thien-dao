@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { LOOK_OF_WORLD as LOOK } from "../src/data/world";
-import { drawNearPieces, placeAll } from "../src/world/Place";
+import { drawNearPieces, hideFar, placeAll } from "../src/world/Place";
 import { castNear, shadowAcross, toSun } from "../src/world/Shadows";
 
 describe("chỉ vẽ thứ nhìn thấy được", () => {
@@ -19,6 +19,19 @@ describe("chỉ vẽ thứ nhìn thấy được", () => {
     expect(twin.count).toBe(0);
     expect(mesh.castShadow).toBe(false);
     expect(mesh.count).toBe(4);
+  });
+
+  it("khối có tầm nhìn: tính từ mép khối, xa quá thì ẩn, lại gần thì hiện", () => {
+    const root = new THREE.Group(), far = new THREE.Mesh(new THREE.SphereGeometry(10)), always = new THREE.Mesh(new THREE.SphereGeometry(10));
+    root.position.x = 100;
+    far.userData.reach = 40;
+    root.add(far, always);
+    const update = hideFar(root);
+    for (const [x, seen] of [[0, false], [49, false], [51, true], [100, true]] as const) {
+      update(new THREE.Vector3(x, 0, 0));
+      expect(far.visible).toBe(seen);
+      expect(always.visible).toBe(true);
+    }
   });
 
   it("mesh gộp: món xa không gửi đi, món gần đủ mọi đỉnh", () => {

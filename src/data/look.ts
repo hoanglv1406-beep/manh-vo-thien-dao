@@ -33,7 +33,7 @@ export const GRASS = {
   perMeter: 20,
   height: 0.23, spread: 0.2, blades: 7, cell: 13,
   /** Thưa dần từ thinFrom tới thinTo còn thinShare, tắt hẳn ở end. Mặt đất cùng màu nên không thấy ranh giới. */
-  thinFrom: 8, thinTo: 22, thinShare: 0.22, fadeFrom: 27, end: 47,
+  thinFrom: 8, thinTo: 21, thinShare: 0.22, fadeFrom: 27, end: 46,
 };
 
 /** Các mức bóng đổ trong Cài đặt: cỡ tranh bóng, điểm ảnh. */

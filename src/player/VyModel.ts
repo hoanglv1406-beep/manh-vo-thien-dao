@@ -8,17 +8,20 @@ const BAMBOO = "#c8b45c", BAMBOO_DARK = "#8f7d35", LIGHT = "#ffe48a", LANTERN = 
 /** Nửa dây cung: từ đầu cánh cung tới tay cầm dây. */
 const CORD_LONG = 0.56, TIP_BACK = 0.2;
 
+/** Hạt nhỏ: 20 tam giác thay cho 64 của ball. */
+const bead = (r: number, x: number, y: number, z: number) => new THREE.IcosahedronGeometry(r * 1.08, 0).translate(x, y, z);
+
 /** Cung tre: cánh cung dọc theo trục z của bàn tay, lưng cung hướng ra trước (-y), dây ở phía người bắn (+y). */
 const bow = (): Part[] => {
   const limbs = [-1, 1].flatMap(side => {
     const curve = new THREE.CatmullRomCurve3([[0, 0.05], [0.035, 0.3], [0.13, 0.48], [TIP_BACK, CORD_LONG]].map(([y, z]) => new THREE.Vector3(0, y, side * z)));
     return [
-      [new THREE.TubeGeometry(curve, 8, 0.019, 6), BAMBOO],
-      ...[0.2, 0.42].map(z => [ball(0.027, 0, z < 0.3 ? 0.02 : 0.095, side * z, 1, 1, 0.5), BAMBOO_DARK] as Part),
-      [ball(0.03, 0, TIP_BACK, side * (CORD_LONG + 0.005)), GOLD],
+      [new THREE.TubeGeometry(curve, 6, 0.019, 5), BAMBOO],
+      ...[0.2, 0.42].map(z => [bead(0.024, 0, z < 0.3 ? 0.02 : 0.095, side * z), BAMBOO_DARK] as Part),
+      [bead(0.03, 0, TIP_BACK, side * (CORD_LONG + 0.005)), GOLD],
     ] as Part[];
   });
-  return [...limbs, [stick(0.027, 0.17).rotateX(Math.PI / 2), GOLD_DARK], [ball(0.03, 0, -0.03, 0.1), LANTERN], [ball(0.03, 0, -0.03, -0.1), LANTERN]];
+  return [...limbs, [stick(0.027, 0.17).rotateX(Math.PI / 2), GOLD_DARK], [bead(0.03, 0, -0.03, 0.1), LANTERN], [bead(0.03, 0, -0.03, -0.1), LANTERN]];
 };
 const cord = (): Part[] => [[stick(0.006, CORD_LONG).translate(0, -CORD_LONG / 2, 0), CORD]];
 
@@ -47,15 +50,15 @@ export function createVy() {
     // Ống tên hình đèn lồng ở hông phải
     ...([
       [new THREE.SphereGeometry(0.092, 10, 7).scale(1, 1.25, 1), LIGHT],
-      ...[0, 1, 2, 3].map(i => [new THREE.TorusGeometry(0.095, 0.007, 4, 12).scale(1, 1.25, 1).rotateY((i / 4) * Math.PI), LANTERN]),
+      ...[0, 1, 2, 3].map(i => [new THREE.TorusGeometry(0.095, 0.008, 3, 10).scale(1, 1.25, 1).rotateY((i / 4) * Math.PI), LANTERN]),
       [new THREE.CylinderGeometry(0.06, 0.066, 0.035, 9).translate(0, 0.112, 0), GOLD_DARK], [new THREE.CylinderGeometry(0.05, 0.035, 0.035, 9).translate(0, -0.115, 0), GOLD_DARK],
       ...[[-0.022, 0.012], [0.022, 0.016], [0, -0.024]].flatMap(([x, z]) => [[stick(0.007, 0.2).translate(x, 0.2, z), BAMBOO], [new THREE.BoxGeometry(0.03, 0.07, 0.006).translate(x, 0.27, z), SKY]]),
     ] as Part[]).map(([shape, color]) => [shape.rotateZ(0.38).rotateX(-0.3).translate(-0.205, 0.0, -0.07), color] as Part),
   ]);
   attach(head, [[ball(0.187, 0, 0.18, 0, 1, 1.02, 0.96), SKIN], [ball(0.028, 0.186, 0.17, 0), SKIN], [ball(0.028, -0.186, 0.17, 0), SKIN]], { soft: 1 });
   attach(head, [
-    [new THREE.SphereGeometry(0.206, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5).rotateX(-0.42).translate(0, 0.2, -0.012), HAIR],
-    [ball(0.202, 0, 0.16, -0.052, 1, 1.02, 0.84), HAIR],
+    [new THREE.SphereGeometry(0.206, 16, 7, 0, Math.PI * 2, 0, Math.PI * 0.5).rotateX(-0.42).translate(0, 0.2, -0.012), HAIR],
+    [new THREE.SphereGeometry(0.202, 14, 9).scale(1, 1.02, 0.84).translate(0, 0.16, -0.052), HAIR],
     // Mái rẽ ngôi giữa, hai lọn cong ôm mặt
     ...([-1, 1] as const).flatMap(side => [
       [lock([[side * 0.006, 0.396, 0.05], [side * 0.07, 0.372, 0.17], [side * 0.135, 0.258, 0.168]], 0.052), side > 0 ? HAIR : HAIR_LIGHT],
@@ -64,7 +67,7 @@ export function createVy() {
       [lock([[side * 0.196, 0.23, -0.02], [side * 0.18, 0.12, -0.1], [side * 0.08, 0.05, -0.18]], 0.05), side > 0 ? HAIR : HAIR_LIGHT],
     ] as Part[]),
     // Trâm đèn cài lệch
-    [stick(0.008, 0.2).rotateZ(0.9).translate(-0.15, 0.36, -0.03), GOLD_DARK], [ball(0.038, -0.215, 0.405, -0.03, 1, 1.2, 1), LIGHT], [ball(0.016, -0.215, 0.455, -0.03), GOLD], [ball(0.014, -0.215, 0.357, -0.03), LANTERN],
+    [stick(0.008, 0.2).rotateZ(0.9).translate(-0.15, 0.36, -0.03), GOLD_DARK], [ball(0.038, -0.215, 0.405, -0.03, 1, 1.2, 1), LIGHT], [bead(0.016, -0.215, 0.455, -0.03), GOLD], [bead(0.014, -0.215, 0.357, -0.03), LANTERN],
   ]);
   attach(hairL, [[lock([[-0.004, 0.03, 0], [0.022, -0.08, 0.02], [-0.004, -0.23, 0.045]], 0.028), HAIR_LIGHT]]);
   attach(hairR, [[lock([[0.004, 0.03, 0], [-0.022, -0.08, 0.02], [0.004, -0.23, 0.045]], 0.028), HAIR]]);
@@ -72,7 +75,7 @@ export function createVy() {
   // Bím tóc dài vắt bên trái
   attach(ribbon, [
     ...[0, 1, 2, 3, 4].map(i => [ball(0.056 - i * 0.005, 0.012 * (i % 2 ? 1 : -1), -0.02 - i * 0.075, -0.02 - i * 0.012, 1.1, 0.95, 0.9), i % 2 ? HAIR_LIGHT : HAIR] as Part),
-    [new THREE.TorusGeometry(0.03, 0.014, 5, 10).rotateX(Math.PI / 2).translate(0, -0.375, -0.075), GOLD], [lock([[0, -0.37, -0.075], [0.012, -0.43, -0.085], [0.004, -0.5, -0.09]], 0.036, [0, -0.4, 0.2]), HAIR_LIGHT],
+    [new THREE.TorusGeometry(0.03, 0.014, 4, 8).rotateX(Math.PI / 2).translate(0, -0.375, -0.075), GOLD], [lock([[0, -0.37, -0.075], [0.012, -0.43, -0.085], [0.004, -0.5, -0.09]], 0.036, [0, -0.4, 0.2]), HAIR_LIGHT],
   ]);
   attach(eyes, eyePair({ iris: "#3f6fb5", glow: "#8fc2f5", tall: 1.08, wide: 1.04, slant: 0.05 }), { outline: false, soft: 1 });
   attach(head, [

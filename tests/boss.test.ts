@@ -3,9 +3,13 @@ import { describe, expect, test } from "vitest";
 import { Progress } from "../src/adventure/Progress";
 import { questStep } from "../src/adventure/Quest";
 import { BOSS, DUEL, GUARDS, SLAM, SWEEP, type BossMoveName } from "../src/data/boss";
+import { DEFAULT_TEAM, type HeroId } from "../src/data/characters";
 import { COMBAT, REACTIONS } from "../src/data/combat";
+import { HERO_ACTIONS } from "../src/data/controls";
+import { NODE_IDS } from "../src/data/growth";
 import { TEMPLE } from "../src/data/quest";
 import type { DuelNews } from "../src/enemies/Duel";
+import { Growth } from "../src/growth/Growth";
 import { cleanSave } from "../src/save/save";
 import { captureGame, restoreParty, restoreProgress } from "../src/save/session";
 import { village } from "./villageHelpers";
@@ -331,9 +335,18 @@ describe("bắt đầu, thua, thắng", () => {
   });
 });
 
-/** Người chơi máy: phản xạ trễ, né đòn tay, nhảy sóng, đánh khi rảnh, phối Nhiên với Mộc. miss: tỷ lệ không kịp phản ứng. */
-function bot(miss: number, seed: number) {
-  const made = duel(5), { boss, combat, player, input, fight } = made, news: DuelNews[] = [];
+/** Người chơi máy: phản xạ trễ, né đòn tay, nhảy sóng, đánh khi rảnh, phối Nhiên với Mộc. Đội khác thì cứ kỹ năng ai hồi xong là đổi sang người đó. miss: tỷ lệ không kịp phản ứng. */
+function bot(miss: number, seed: number, { team = DEFAULT_TEAM, xp = 0, weapon = 0 }: { team?: readonly HeroId[]; xp?: number; weapon?: number } = {}) {
+  const made = duel(5), { boss, combat, player, input, fight } = made, news: DuelNews[] = [], old = team === DEFAULT_TEAM;
+  if (!old) { combat.party.choose(team); combat.party.index = 0; combat.fighter.reset(combat.party.active.spec); }
+  if (xp || weapon) {
+    const growth = new Growth(new Progress());
+    growth.earned.xp = xp;
+    for (const id of team) { growth.of(id).weapon = weapon; for (const node of NODE_IDS) growth.openNode(id, node); }
+    for (const member of combat.party.roster) { member.spec = growth.specOf(member.spec.id); member.hp = member.maxHp = member.spec.hp; }
+    combat.party.power = growth.power;
+    combat.fighter.reset(combat.party.active.spec);
+  }
   let state = seed, planned = "", reacts = true, time = 0, taken = 0, booms = 0;
   const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
   made.play(420, now => {
@@ -355,6 +368,15 @@ function bot(miss: number, seed: number) {
     if (boss.state === "windup" && boss.move !== "wave" && boss.reaches(position, 0.6)) {
       if (reacts && boss.windup - boss.time < 0.17) input.tap("dodge");
       if (boss.windup - boss.time < 0.5) { go(-dx / far, -dz / far); return; }
+    }
+    if (!old) {
+      const { party } = combat, ready = party.members.findIndex(member => member.hp > 0 && member.cooldown <= 0);
+      if (far > 3) go(dx / far, dz / far);
+      else if (party.active.energy >= COMBAT.energyMax) input.tap("ultimate");
+      else if (ready < 0) input.tap("attack");
+      else if (party.index !== ready) input.tap(HERO_ACTIONS[ready]);
+      else input.tap("skill");
+      return;
     }
     // Phối nguyên tố: Mộc phủ sương rồi Nhiên đốt, còn lại để Lam đánh
     const { party } = combat, [, nhien, moc] = party.members, ready = nhien.cooldown <= 0 && nhien.hp > 0 && moc.cooldown <= 0 && moc.hp > 0;
@@ -383,4 +405,16 @@ describe("độ khó", () => {
     expect(still.combat.party.wiped).toBe(true);
     expect(SLAM.reach).toBeGreaterThan(BOSS.radius);
   }, 60000);
+
+  /** Bảng cân bằng, chỉ chạy khi đặt BOT=1. SEEDS và TEAMS chọn phần cần đo. */
+  const teams: Record<string, Parameters<typeof bot>[2]> = {
+    "đội cũ": {}, "đội cũ cấp 7": { xp: 1200, weapon: 1 },
+    "Thạch Vy Dạ": { team: ["thach", "vy", "da"] }, "Thạch Vy Dạ cấp 7": { team: ["thach", "vy", "da"], xp: 1200, weapon: 1 },
+    "Lam Thạch Mộc": { team: ["lam", "thach", "moc"] }, "Vy Dạ Nhiên": { team: ["vy", "da", "nhien"] },
+    ...Object.fromEntries((["lam", "nhien", "moc", "thach", "vy", "da"] as const).map(id => [`có ${id}`, { team: [id, ...(["lam", "nhien", "moc"] as const).filter(other => other !== id).slice(0, 2)] as HeroId[] }])),
+  };
+  test.runIf(process.env.BOT).each(Object.entries(teams).filter(([name]) => name.includes(process.env.TEAMS ?? "")))("bảng cân bằng: %s", (name, options) => {
+    const runs = Array.from({ length: Number(process.env.SEEDS ?? 4) }, (_, i) => bot(0.15, (i + 1) * 977, options));
+    console.log(name, "|", runs.map(({ won, time, hp, taken, booms, news }) => `${won ? "" : "THUA "}${time.toFixed(0)}s máu ${hp.toFixed(2)} mất ${taken} pư ${booms} choáng ${news.filter(what => what === "stun").length}`).join(" | "));
+  }, 120000);
 });

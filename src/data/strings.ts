@@ -113,6 +113,9 @@ export const TEAM_TEXT = {
   tabs: { team: "Đội hình", grow: "Nâng cấp" },
   note: "Chọn một chỗ, rồi chọn người đưa vào chỗ đó.",
   everyone: "Sáu người bạn",
+  reactions: "Phản ứng của đội",
+  noReactions: "Ba nguyên tố này không phản ứng với nhau. Đổi một người thì đánh dễ hơn.",
+  cracks: "nứt giáp trùm",
   hold: "Giữ nút đánh",
   slot: (index: number, name: string, fallen: boolean) => `Chỗ ${index}: ${name}${fallen ? ", đã gục" : ""}`,
   locked: {

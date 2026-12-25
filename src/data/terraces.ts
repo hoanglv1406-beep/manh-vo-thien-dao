@@ -61,6 +61,30 @@ export const LAKE = {
   high: 0.12, low: -2.5,
 };
 
+/** Mực nước dâng hoặc hạ chừng này mét mỗi giây. */
+export const WATER_SPEED = 0.5;
+/** Tay quay cửa nước, theo thứ tự ba hồ. Luôn nằm trên bờ khô, để mực nước nào cũng tới được. */
+export const CRANKS: { angle: number; out: number }[] = [{ angle: -19.6, out: 75.4 }, { angle: 19.6, out: 59.2 }, { angle: -31.5, out: 43.4 }];
+export const CRANK = { reach: 1.9, height: 1.25 };
+/** Mỗi hồ một dấu khắc, có trên tay quay và trên bia ở guồng. */
+export const LAKE_SYMBOLS = ["leaf", "wave", "moon"] as const;
+
+/** Ba câu đố nước. Mỗi câu cho một thứ để sửa đập. */
+export const FIELD_PUZZLES = ["bac-nuoc", "be-tre", "ba-guong"] as const;
+export type FieldPuzzle = (typeof FIELD_PUZZLES)[number];
+/** Hang đá dưới chân bờ dốc của Hồ Cạn: nước cao thì ngập kín cửa. Bề trong, tính từ đáy hồ. */
+export const CAVE = { angle: -33, width: 2.3, height: 2.25, depth: 3.1, wall: 0.45, reach: 1.8 };
+/** Bè tre trong Hồ Bè, trượt theo cung tròn quanh đỉnh núi. from là chỗ lúc đầu, to là chỗ cập bệ đá. */
+export const RAFT = { from: 31, to: 46, out: 51.7, long: 2.6, wide: 2, thick: 0.42, /** Mặt bè cao hơn mặt nước. */ above: 0.25, speed: 1.9, grip: 3.2, drag: 1.4, reach: 0.22 };
+/** Bệ đá giữa hồ, mặt bệ cao hơn mặt nước lúc cao chừng này: đứng trên bè nhảy thì tới, đang bơi thì không. */
+export const PIER = { angle: 46, out: 53.7, size: 1.7, above: 1.55, reach: 1.9 };
+/** Ba guồng cùng quay khi ba hồ ở đúng mức này. */
+export const WHEEL_GOAL = [true, true, false] as const;
+/** Bia trước mỗi guồng. */
+export const STELE_OUT = 42.9;
+/** Mỏm đá giữa Hồ Guồng: nước cao thì bơi ra leo lên được. */
+export const ISLET = { angle: -60, out: 38, radius: 1.7, above: 0.4 };
+
 /** Sân trùm trên đỉnh. */
 export const ARENA = { x: SUMMIT.x, z: SUMMIT.z, radius: 14 };
 

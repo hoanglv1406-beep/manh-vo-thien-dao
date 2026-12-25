@@ -1,4 +1,4 @@
-import { QUEST_FLAGS, type QuestFlag } from "../adventure/Progress";
+import { QUEST_FLAGS, startingWater, type QuestFlag, type WaterState } from "../adventure/Progress";
 import { WEAPON } from "../data/growth";
 
 /**
@@ -34,6 +34,9 @@ export interface SaveData {
   /** Khu đã đi và trạm đã ghé, cho bản đồ. */
   areas: string[];
   stations: string[];
+  /** Mức nước từng hồ (true là cao), và chỗ của bè trên tuyến, 0..1. */
+  water: WaterState;
+  raft: number;
   quest: Record<QuestFlag, boolean>;
 }
 
@@ -73,6 +76,12 @@ function cleanPlace(raw: unknown): SavedPlace | null {
   return { x: x as number, y: y as number, z: z as number, facing: number(facing, -1000, 1000, 0) };
 }
 
+function cleanWater(raw: unknown): WaterState {
+  const water = startingWater();
+  if (isObject(raw)) for (const id of Object.keys(water) as (keyof WaterState)[]) if (typeof raw[id] === "boolean") water[id] = raw[id];
+  return water;
+}
+
 /** Dựng lại bản lưu hợp lệ. Mục nào hỏng thì chỉ mục đó về mặc định. */
 export function cleanSave(raw: Raw): SaveData {
   const members: SaveData["members"] = {}, quest = isObject(raw.quest) ? raw.quest : {};
@@ -90,7 +99,7 @@ export function cleanSave(raw: Raw): SaveData {
     team: ids(raw.team), growth: { xp: number(growth.xp, 0, 1e9, 0), copper: number(growth.copper, 0, 1e9, 0), heroes },
     version: SAVE_VERSION, savedAt: number(raw.savedAt, 0, 1e15, 0), place: cleanPlace(raw.place), station: text(raw.station), active: text(raw.active),
     flasks: Math.floor(number(raw.flasks, 0, 99, 1)),
-    members, chests: ids(raw.chests), puzzles: ids(raw.puzzles), areas: ids(raw.areas), stations: ids(raw.stations),
+    members, chests: ids(raw.chests), puzzles: ids(raw.puzzles), areas: ids(raw.areas), stations: ids(raw.stations), water: cleanWater(raw.water), raft: number(raw.raft, 0, 1, 0),
     quest: Object.fromEntries(QUEST_FLAGS.map(flag => [flag, quest[flag] === true])) as SaveData["quest"],
   };
 }

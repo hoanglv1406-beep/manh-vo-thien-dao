@@ -62,6 +62,21 @@ export const PLAYER = {
     pressClearance: 0.9,
   },
 
+  /** Bơi: không tốn thể lực, không chìm. */
+  swim: {
+    /** Nước ngập quá chừng này thì chân hổng khỏi đáy. */
+    deep: 1.1,
+    /** Lúc nổi, bàn chân ở dưới mặt nước chừng này: đầu và vai nhô lên. */
+    float: 1.05,
+    speed: 3.4,
+    grip: 5,
+    turnRate: 8,
+    /** Nổi lên, chìm xuống tới mức cân bằng nhanh chừng nào. */
+    lift: 6,
+    liftMost: 2.6,
+    liftGrip: 7,
+  },
+
   stamina: {
     max: 100,
     regen: 25,

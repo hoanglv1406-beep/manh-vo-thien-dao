@@ -73,6 +73,8 @@ export class Regions {
   /** Vùng gần điểm này nhất. */
   idAt(x: number, z: number) { return this.nearest(x, z).spec.id; }
   stateOf(id: string): RegionState { return this.slot(id).state; }
+  /** Vùng đã tải và camera đủ gần để vẽ chi tiết. Đồ động của vùng chỉ hiện lúc này. */
+  detailed(id: string) { const { state, distant } = this.slot(id); return state === "here" && !distant; }
   contentOf(id: string) { return this.slot(id).content; }
 
   /** Gọi mỗi khung hình. budget: được dùng bao nhiêu mili giây. */

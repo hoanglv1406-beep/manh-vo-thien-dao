@@ -57,11 +57,11 @@ export function createQuestHud(layer: HTMLElement, input: GameInput, adventure: 
         shownGoal = goalNow;
       }
 
-      const kind = adventure.prompt?.kind ?? "";
-      if (kind !== shownPrompt) {
-        shownPrompt = kind;
-        if (kind) label.textContent = TEXT.prompts[kind];
-        prompt.classList.toggle("on", kind !== "");
+      const offered = adventure.prompt, words = offered ? offered.label ?? TEXT.prompts[offered.kind] : "";
+      if (words !== shownPrompt) {
+        shownPrompt = words;
+        if (words) label.textContent = words;
+        prompt.classList.toggle("on", words !== "");
       }
 
       const speech = adventure.talk, talkNow = speech ? `${speech.npc} ${speech.index}` : "";

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { smooth } from "../core/random";
 import { FOE_RULES } from "../data/enemies";
+import { plainWhenFar } from "../player/HeroRig";
 import { release } from "../world/regions/release";
 import type { Camp } from "./Camp";
 import type { Enemy } from "./Enemy";
@@ -27,10 +28,11 @@ export class CampView {
     this.now = camp.foes.map(() => ({ y: 0, lean: 0, tilt: 0, twist: 0, head: 0, armL: 0, armR: 0, armRSide: 0, size: 1, glow: 0, rate: 14 }));
   }
 
-  update(dt: number, alpha: number) {
+  update(dt: number, alpha: number, feet: THREE.Vector3) {
     const { camp, model } = this;
     this.group.visible = camp.near && camp.foes.some(foe => foe.state !== "dead");
     if (!this.group.visible) return;
+    plainWhenFar(this.group, Math.min(...camp.foes.map(({ position }) => position.distanceTo(feet))));
     this.time += dt;
     camp.foes.forEach((foe, index) => {
       const bones = model.foes[index], look = model.looks[index];

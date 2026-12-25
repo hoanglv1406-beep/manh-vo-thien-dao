@@ -5,7 +5,7 @@ import { PLAYER } from "../data/player";
 import type { CollisionWorld, Contacts } from "../world/Collision";
 import { Stamina } from "./Stamina";
 
-export type PlayerState = "ground" | "air" | "climb" | "glide";
+export type PlayerState = "ground" | "air" | "climb" | "glide" | "swim";
 
 export interface PlayerInput {
   /** -1..1: phải và tới trước, theo góc nhìn. */
@@ -18,6 +18,9 @@ export interface PlayerInput {
 
 /** Cột gió: trong hình trụ này diều được nâng lên. */
 export interface Updraft { x: number; z: number; radius: number; bottom: number; top: number; lift: number }
+
+/** Nước sâu trong thế giới: độ cao mặt nước tại một điểm, null là không có hồ ở đó. */
+export interface WaterSource { surface(x: number, z: number): number | null }
 
 /** Đòn đánh, cú né hay cú bị hất đang điều khiển người chơi thay cho phím đi. */
 export interface Drive {
@@ -36,12 +39,13 @@ export interface PlayerOptions {
   /** Rơi thấp hơn độ cao này thì hồi sinh. */
   killY: number;
   updrafts?: readonly Updraft[];
+  water?: WaterSource;
   onRespawn?: () => void;
   /** Vừa tiếp đất, kèm tốc độ rơi (m/s). */
   onLand?: (speed: number) => void;
 }
 
-const { body: BODY, move: MOVE, jump: JUMP, climb: CLIMB, glide: GLIDE, stamina: COST, respawn: RESPAWN } = PLAYER;
+const { body: BODY, move: MOVE, jump: JUMP, climb: CLIMB, glide: GLIDE, swim: SWIM, stamina: COST, respawn: RESPAWN } = PLAYER;
 /** Dịch chuyển: dò từng đoạn, bước qua được bậc cao và chỗ hụt thấp chừng này mét. Gặp mép thì lùi lại vài đoạn. */
 const BLINK = { stride: 0.25, step: 0.3, drop: 0.5, back: 2 };
 const JUMP_SPEED = Math.sqrt(2 * JUMP.gravity * JUMP.height);
@@ -84,8 +88,9 @@ export class PlayerController {
   private readonly mantleFrom = new THREE.Vector3();
   private readonly mantleTo = new THREE.Vector3();
 
+  /** Hướng người chơi đang muốn đi trên mặt bằng, dài tối đa 1. */
+  readonly wish = new THREE.Vector3();
   // Bộ nhớ dùng lại, để mỗi bước không sinh rác.
-  private readonly wish = new THREE.Vector3();
   private readonly contacts: Contacts = { walkable: false, wall: false };
   private readonly probe = new Capsule(new THREE.Vector3(), new THREE.Vector3(0, 1, 0), BODY.radius);
   private readonly origin = new THREE.Vector3();
@@ -195,12 +200,15 @@ export class PlayerController {
     }
     this.climbCooldown = Math.max(0, this.climbCooldown - dt);
 
-    if (this.state === "ground") this.stepGround(dt);
+    if (this.options.water && this.mantle === 0) this.enterWater(this.options.water);
+
+    if (this.state === "swim") this.stepSwim(dt, this.options.water!);
+    else if (this.state === "ground") this.stepGround(dt);
     else if (this.state === "air") this.stepAir(dt, input);
     else if (this.state === "glide") this.stepGlide(dt, input);
     else this.stepClimb(dt, input);
 
-    this.stamina.update(dt, this.state === "ground");
+    this.stamina.update(dt, this.state === "ground" || this.state === "swim");
     this.rememberSafePlace(dt);
     if (this.position.y < this.options.killY) this.respawn();
   }
@@ -213,6 +221,37 @@ export class PlayerController {
     this.stamina.refill();
     this.respawns += 1;
     this.options.onRespawn?.();
+  }
+
+  // --- Nước ---
+
+  /** Chân đã hổng khỏi đáy thì nổi lên bơi. Đang rơi hay lượn thì chỉ cần chạm nước mà bên dưới còn sâu. */
+  private enterWater(water: WaterSource) {
+    if (this.state === "swim" || (this.state === "air" && this.velocity.y > 0)) return;
+    const at = this.position, surface = water.surface(at.x, at.z);
+    if (surface === null) return;
+    const depth = surface - at.y;
+    if (depth <= SWIM.deep) {
+      if (this.state === "ground" || depth < 0.3) return;
+      this.origin.copy(at).y += 0.1;
+      if (this.world.solidRay(this.origin, DOWN, SWIM.deep - depth + 0.1) >= 0) return;
+    }
+    this.state = "swim";
+    this.jumpBuffer = this.coyote = this.airTime = this.fallTime = 0;
+    this.airPress = false;
+    this.climbMove.set(0, 0);
+  }
+
+  private stepSwim(dt: number, water: WaterSource) {
+    const at = this.position, surface = water.surface(at.x, at.z);
+    if (surface === null) { this.state = "air"; this.stepAirMove(dt); return; }
+    this.steer(dt, SWIM.speed, SWIM.grip, SWIM.turnRate);
+    // Bật khỏi mặt nước cao bằng nhảy từ đất, nên trèo được lên bè và bờ thấp.
+    if (this.jumpBuffer > 0 && surface - at.y < SWIM.deep + 0.15) { this.jump(); this.stepAirMove(dt); return; }
+    const want = THREE.MathUtils.clamp((surface - SWIM.float - at.y) * SWIM.lift, -SWIM.liftMost, SWIM.liftMost);
+    this.velocity.y += (want - this.velocity.y) * smooth(SWIM.liftGrip, dt);
+    this.move(dt, false);
+    if (this.contacts.walkable && surface - this.position.y < SWIM.deep) this.land();
   }
 
   // --- Đất ---

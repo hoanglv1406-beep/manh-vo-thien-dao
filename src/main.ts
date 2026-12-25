@@ -11,7 +11,8 @@ import { CAMERA } from "./data/camera";
 import { BOSS } from "./data/boss";
 import { COMBAT, ELEMENT_COLORS } from "./data/combat";
 import { HEROES } from "./data/characters";
-import { TEXT } from "./data/strings";
+import { FIELD_TEXT, TEXT } from "./data/strings";
+import { LAKES } from "./data/terraces";
 import { SHADOW_AHEAD } from "./data/look";
 import { PLAYER } from "./data/player";
 import { FALL } from "./data/world";
@@ -32,6 +33,7 @@ import { keyName } from "./settings/keys";
 import { settings } from "./settings/settings";
 import { Adventure } from "./adventure/Adventure";
 import { AdventureView } from "./adventure/AdventureView";
+import { FieldsView } from "./adventure/FieldsView";
 import { Progress } from "./adventure/Progress";
 import { questStep, questTarget } from "./adventure/Quest";
 import { CHESTS } from "./data/adventure";
@@ -55,6 +57,7 @@ import { terraceRegion } from "./world/regions/terraces";
 import { villageRegion } from "./world/regions/village";
 import { RopeBridgeView } from "./world/terraces/ropeBridge";
 import { terraceStations } from "./world/terraces/Terraces";
+import { Water } from "./water/Water";
 import { updateViewInfo, windTime } from "./world/toon";
 import { VILLAGE } from "./world/Village";
 
@@ -143,7 +146,8 @@ async function build() {
   const palms = await Promise.all([loadModel("low-poly-curved-palm-tree.glb"), loadModel("low-poly-tall-palm-tree.glb")]);
   // Phòng thử nghiệm chỉ có trong bản phát triển, mở bằng ?phong-thu. Bản đóng gói không chứa dòng nào của nó.
   const lab = inLab ? await import("./lab/lab") : null;
-  const world = new CollisionWorld(PLAYER.move.walkableNormalY), regions = new Regions([villageRegion(palms), terraceRegion(), ...lab ? [lab.LAB_REGION] : []], {
+  const progress = new Progress(), water = new Water(progress);
+  const world = new CollisionWorld(PLAYER.move.walkableNormalY), regions = new Regions([villageRegion(palms), terraceRegion(water), ...lab ? [lab.LAB_REGION] : []], {
     world, scene: stage.scene, prepare: mesh => stage.renderer.compileAsync(mesh, stage.camera, stage.scene),
   });
   const { ground } = regions, sky = createSky(), heroes = { lam: createLam(), nhien: createNhien(), moc: createMoc(), thach: createThach(), vy: createVy(), da: createDa() };
@@ -151,7 +155,7 @@ async function build() {
   await regions.arrive(lab ? lab.LAB_REGION.id : "lang", breathe);
 
   const hero = player = new PlayerController({
-    world, ...VILLAGE, ...lab?.LAB_START,
+    world, water, ...VILLAGE, ...lab?.LAB_START,
     onRespawn: () => camera.behind(hero.facing),
     onLand: speed => {
       const { landFrom, landFull } = CAMERA.shake;
@@ -175,7 +179,7 @@ async function build() {
   /** Đang chờ vùng mới sau màn mờ. */
   let travelling = false;
   const combat = new Combat({ world, player: hero, ground, station: VILLAGE.station, stations: [...VILLAGE.stations, ...terraceStations, ...lab ? [lab.LAB_STATION] : []], boss: true, onBlow: blow => adventure.blow(blow), onSlain: foe => adventure.slain(foe), onBossDown: () => adventure.bossDown(), onRevive: () => camera.behind(hero.facing) });
-  const progress = new Progress(), growth = new Growth(progress), adventure = new Adventure({ world, ground, combat, progress, growth });
+  const growth = new Growth(progress), adventure = new Adventure({ world, ground, combat, progress, growth, water });
   const save = () => inLab || hud.saved(slot.write(captureGame(combat, progress, growth)));
   enter = async saved => {
     if (!saved) { save(); return; }
@@ -196,8 +200,8 @@ async function build() {
   const showCamp = (camp: Camp) => { const view = new CampView(camp); camps.set(camp, view); stage.scene.add(view.group); };
   const dropCamp = (camp: Camp) => { combat.removeCamp(camp); camps.get(camp)?.dispose(); camps.delete(camp); };
   const relics = new AdventureView(adventure, progress, vfx), duel = combat.duel!, giant = new BossView(duel.boss);
-  const ropeBridge = new RopeBridgeView(adventure.ropeBridge);
-  stage.scene.add(relics.group, giant.group, vfx.group, ropeBridge.group);
+  const ropeBridge = new RopeBridgeView(adventure.ropeBridge), fieldsView = new FieldsView(adventure, progress, vfx);
+  stage.scene.add(relics.group, fieldsView.group, giant.group, vfx.group, ropeBridge.group);
   combat.camps.forEach(showCamp);
   // Cho nhân vật đứng hẳn xuống đất trước khung hình đầu tiên.
   const idle = { x: 0, y: 0, jumpHeld: false, takeJumpPress: () => false };
@@ -296,6 +300,11 @@ async function build() {
     }
     for (const event of adventure.drain()) {
       relics.handle(event);
+      fieldsView.handle(event);
+      if (event.type === "water") combatHud.say(FIELD_TEXT.water(LAKES.find(({ id }) => id === event.lake)!.name, event.high), 2.4);
+      if (event.type === "raft") combatHud.say(FIELD_TEXT.raft, 2.2);
+      if (event.type === "needsRaft") combatHud.say(FIELD_TEXT.needsRaft, 2.6);
+      if (event.type === "water" || event.type === "raft") save();
       if (event.type === "chest") combatHud.say(`${TEXT.rewards[event.spec.kind]}. ${TEXT.chestCount(progress.chests.size, CHESTS.length)}.`, 3.6);
       if (event.type === "solved") combatHud.say(TEXT.solved[event.puzzle], 3.6);
       if (event.type === "needs") combatHud.say(TEXT.needsHero(HEROES.find(({ id }) => id === event.hero)!.name, input.touch ? null : keyName(settings.value.controls.keys.team[0])), 4.5);
@@ -338,11 +347,13 @@ async function build() {
     else camera.update(dt, feet, { x: dt * 0.05, y: 0 }, false);
     sight.from.copy(stage.camera.position);
     stage.camera.getWorldDirection(sight.way);
-    for (const camp of camps.values()) camp.update(moving, alpha);
+    for (const camp of camps.values()) camp.update(moving, alpha, feet);
     giant.update(moving, alpha, feet);
     const home = regions.stateOf("lang") === "here";
     relics.group.visible = home;
     if (home) relics.update(live, feet, stage.camera.position);
+    fieldsView.group.visible = regions.detailed("ruong-bac-thang");
+    if (fieldsView.group.visible) fieldsView.update(live, alpha, hero, feet, stage.camera.position);
     ropeBridge.update(stage.camera.position);
     vfx.update(live, alpha, feet);
 

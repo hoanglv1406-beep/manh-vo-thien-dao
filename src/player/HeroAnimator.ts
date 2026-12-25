@@ -91,6 +91,18 @@ export class HeroAnimator {
         legL: [0.25 * drag + s * 0.07, 0, 0.06], shinL: [0.42 + s * 0.08, 0, 0], legR: [0.05 * drag - s * 0.07, 0, -0.06], shinR: [0.62 - s * 0.08, 0, 0],
       };
       rate = 12;
+    } else if (state === "swim") {
+      // Bơi ếch: người ngả tới trước khi đi, đứng nước khi dừng.
+      const go = Math.min(1, pace / PLAYER.swim.speed);
+      this.stride += dt * (2.6 + go * 2.6);
+      const s = Math.sin(this.stride), pull = s * 0.5 + 0.5, kick = Math.sin(this.stride + 1.1) * 0.5 + 0.5;
+      pose = {
+        hips: [0.62 * go, 0, 0], torso: [0.12 + 0.1 * go, 0, 0], head: [-0.5 * go, 0, 0],
+        armL: [-1.25 - 0.25 * go, 0, 0.25 + pull * 1.15], armR: [-1.25 - 0.25 * go, 0, -0.25 - pull * 1.15], foreL: [-0.25 - (1 - pull) * 0.7, 0, 0], foreR: [-0.25 - (1 - pull) * 0.7, 0, 0],
+        legL: [-0.5 * kick + 0.1, 0, 0.1 + kick * 0.38], shinL: [0.25 + kick * 1.05, 0, 0], legR: [-0.5 * kick + 0.1, 0, -0.1 - kick * 0.38], shinR: [0.25 + kick * 1.05, 0, 0],
+      };
+      bob = Math.sin(t * 2.1) * 0.03;
+      rate = 12;
     } else if (state === "air") {
       const up = player.velocity.y > 0;
       pose = up
@@ -189,7 +201,7 @@ export class HeroAnimator {
     if (this.open > 0.03) glider.scale.set(this.open, Math.max(0.3, this.open), Math.max(0.3, this.open));
     else glider.scale.setScalar(HIDDEN);
     // Rút và cất vũ khí: phóng to thật nhanh, nhìn như bật ra từ sau lưng.
-    this.armed += ((armed && state !== "climb" && state !== "glide" ? 1 : 0) - this.armed) * smooth(28, dt);
+    this.armed += ((armed && state !== "climb" && state !== "glide" && state !== "swim" ? 1 : 0) - this.armed) * smooth(28, dt);
     const drawn = Math.max(HIDDEN, this.armed);
     joints.handL.scale.setScalar(drawn);
     joints.handR.scale.setScalar(drawn);

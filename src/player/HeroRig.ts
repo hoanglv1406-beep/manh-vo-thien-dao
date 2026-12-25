@@ -89,6 +89,14 @@ export function skinPieces(group: THREE.Group, bones: THREE.Bone[], pieces: RigP
   });
 }
 
+/** Đứng xa hơn chừng này mét thì viền mỏng hơn một điểm ảnh và bóng nằm ngoài vùng bóng: bỏ cả hai, còn một lệnh vẽ. */
+const LINE_REACH = 48;
+export function plainWhenFar(group: THREE.Object3D, away: number) {
+  // skinPieces thêm thân rồi tới viền, đứng sau các xương.
+  const [body, line] = group.children.slice(-2);
+  body.castShadow = line.visible = away < LINE_REACH;
+}
+
 /** Lớp viền cho mesh có xương: phồng theo pháp tuyến, dày cố định theo mét. */
 export const skinLine = (options: THREE.MeshBasicMaterialParameters = {}) => patch(hideWithoutOutline(new THREE.MeshBasicMaterial({ color: LASH, side: THREE.BackSide, ...options })), "viền nhân vật", shader => {
   shader.uniforms.outlinePower = viewInfo.outline;

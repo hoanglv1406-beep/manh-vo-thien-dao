@@ -9,6 +9,8 @@ import type { Enemy } from "../enemies/Enemy";
 import { areaAt } from "../world/areas";
 import type { CollisionWorld } from "../world/Collision";
 import { RopeBridge } from "../world/terraces/ropeBridge";
+import { Water } from "../water/Water";
+import { Fields, type FieldEvent } from "./Fields";
 import { Gate } from "./Gate";
 import { chestSpots } from "./layout";
 import { Lamps } from "./Lamps";
@@ -40,16 +42,17 @@ export type AdventureEvent =
   | { type: "ropeBridge" }
   /** Lần đầu bước vào một khu có tên, và lần đầu ghé một trạm. */
   | { type: "area"; name: string }
-  | { type: "stationFound" };
+  | { type: "stationFound" }
+  | FieldEvent;
 
-export type PromptKind = "chest" | "pinwheel" | "gate" | "gateShut" | "shard" | NpcId;
-/** Việc làm được ngay tại chỗ đứng khi bấm phím Tương tác. */
-export interface Prompt { kind: PromptKind; at: THREE.Vector3; use: () => void }
+export type PromptKind = "chest" | "pinwheel" | "gate" | "gateShut" | "shard" | "crank" | "stone" | "timber" | NpcId;
+/** Việc làm được ngay tại chỗ đứng khi bấm phím Tương tác. label: lời nhắc riêng, thay cho lời chung của loại đó. */
+export interface Prompt { kind: PromptKind; at: THREE.Vector3; use: () => void; label?: string }
 
 export interface Talk { npc: NpcId; name: string; lines: readonly string[]; index: number }
 
 export interface AdventureInput { takePress(action: Action): boolean }
-export interface AdventureOptions { world: CollisionWorld; ground: (x: number, z: number) => number; combat: Combat; progress: Progress; /** Không có thì mọi người giữ chỉ số gốc. */ growth?: Growth }
+export interface AdventureOptions { world: CollisionWorld; ground: (x: number, z: number) => number; combat: Combat; progress: Progress; /** Không có thì mọi người giữ chỉ số gốc. */ growth?: Growth; /** Mực nước dùng chung với người chơi và phần vẽ. */ water?: Water }
 
 /** Rương, câu đố, dân làng, cổng đền. Chạy trong onStep, không đụng DOM hay hình ảnh. */
 export class Adventure {
@@ -59,6 +62,8 @@ export class Adventure {
   readonly gate: Gate;
   /** Cầu dây sang ruộng: có mảnh lõi thứ nhất thì trải ra. */
   readonly ropeBridge: RopeBridge;
+  /** Cửa nước, bè và ba câu đố ở Ruộng Bậc Thang. */
+  readonly fields: Fields;
   readonly folk: { id: NpcId; name: string; at: THREE.Vector3 }[];
   readonly shardAt = new THREE.Vector3(TEMPLE.court.x, TEMPLE_ISLE.y + TEMPLE.court.lift, TEMPLE.court.z);
   /** Đang nói chuyện: nhân vật đứng yên, main.ts không đưa phím cho chiến đấu. */
@@ -80,6 +85,7 @@ export class Adventure {
     this.bridge = new MistBridge(world);
     this.gate = new Gate(world);
     this.ropeBridge = new RopeBridge(world);
+    this.fields = new Fields(world, options.progress, options.water ?? new Water(options.progress));
     this.folk = NPCS.map(({ id, name, ...spot }) => ({ id, name, at: on(spot) }));
   }
 
@@ -101,6 +107,7 @@ export class Adventure {
     if (flags.has("gateOpen")) this.gate.finish();
     if (flags.has("bossDown")) this.options.combat.duel?.finish();
     this.ropeBridge.set(flags.has("shardTaken"));
+    this.fields.restore();
     if (puzzles.has("chong-chong")) this.pinwheels.finish();
     if (puzzles.has("thap-den")) this.lamps.finish();
     if (puzzles.has("cau-suong")) this.bridge.finish();
@@ -139,6 +146,8 @@ export class Adventure {
     const bridge = this.bridge.step(dt, combat.zones, player.position, player.state === "ground");
     if (bridge === "shown") this.events.push({ type: "bridge" });
     if (bridge === "solved") this.solve("cau-suong");
+    this.fields.step(dt, player);
+    this.takeFieldEvents();
 
     this.explore();
     this.remind();
@@ -148,7 +157,15 @@ export class Adventure {
     // Luôn đọc phím, để cú bấm lúc không có việc gì không dồn lại cho lần sau.
     if (input.takePress("interact") && this.prompt) {
       this.prompt.use();
+      this.takeFieldEvents();
       this.prompt = this.findPrompt();
+    }
+  }
+
+  private takeFieldEvents() {
+    for (const event of this.fields.drain()) {
+      this.events.push(event);
+      if (event.type === "solved") this.applyRewards();
     }
   }
 
@@ -175,9 +192,9 @@ export class Adventure {
     const { combat, progress } = this.options, { player } = combat, { position } = player;
     if (player.state !== "ground" || combat.fighter.busy || combat.party.wiped) return null;
     let found: Prompt | null = null, near = Infinity;
-    const offer = (kind: PromptKind, at: THREE.Vector3, reach: number, use: () => void) => {
+    const offer = (kind: PromptKind, at: THREE.Vector3, reach: number, use: () => void, label?: string) => {
       const far = Math.hypot(at.x - position.x, at.z - position.z);
-      if (far < reach && far < near && Math.abs(at.y - position.y) < 1.2) { near = far; found = { kind, at, use }; }
+      if (far < reach && far < near && Math.abs(at.y - position.y) < 1.2) { near = far; found = { kind, at, use, label }; }
     };
     for (const { spec, at } of this.chests) if (!progress.chests.has(spec.id)) offer("chest", at, CHEST.reach, () => this.open(spec, at));
     if (!progress.puzzles.has("chong-chong")) this.posts.forEach((at, index) => offer("pinwheel", at, PINWHEELS.reach, () => this.turn(index)));
@@ -186,6 +203,7 @@ export class Adventure {
       const ready = questStep(progress) === "gate";
       offer(ready ? "gate" : "gateShut", this.gateAt, GATE.reach, () => this.tryGate(ready));
     }
+    this.fields.offer(offer);
     if (questStep(progress) === "shard") offer("shard", this.shardAt, 2.2, () => this.takeShard());
     return found;
   }

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { finish } from "../../core/slices";
 import { seeded } from "../../core/random";
 import { PLAYER } from "../../data/player";
-import { LAKE, LAKES, PADDIES, TERRACE_BAMBOO, TERRACE_COLORS, TERRACE_GRASS, TERRACE_ISLAND, TERRACE_POLES, TERRACE_SIGNS, TERRACE_STATIONS, TERRACE_STRINGS, TERRACE_TREES, TIERS } from "../../data/terraces";
+import { CRANKS, LAKE, LAKES, PADDIES, TERRACE_BAMBOO, TERRACE_COLORS, TERRACE_GRASS, TERRACE_ISLAND, TERRACE_POLES, TERRACE_SIGNS, TERRACE_STATIONS, TERRACE_STRINGS, TERRACE_TREES, TIERS } from "../../data/terraces";
 import { COLORS, VEGETATION } from "../../data/world";
 import { Batch } from "../Batch";
 import { CollisionLayer, CollisionWorld } from "../Collision";
@@ -23,6 +23,7 @@ import { addBridgePosts } from "./ropeBridge";
 import { edgeAt, groundInfo, outward, rad, roadDistance, roads, spot, steps, terraceGround, tierY } from "./shape";
 import { grassy, terraceBytes, terraceGeometry } from "./terrain";
 import { waterMesh } from "./water";
+import { addWaterProps } from "./waterProps";
 
 /** Hai trạm đèn lồng, đứng quay mặt lên núi. */
 export const terraceStations = TERRACE_STATIONS.map(({ id, angle, out }) => { const { x, z } = spot(angle, out); return { id, point: new THREE.Vector3(x, terraceGround(x, z) + 0.05, z), facing: outward(angle) + Math.PI }; });
@@ -104,6 +105,7 @@ export function clearGround(x: number, z: number, margin: number) {
   const { tier } = groundInfo(x, z);
   for (let i = 0; i < 8; i += 1) { const around = groundInfo(x + Math.cos(i * 0.785) * margin, z + Math.sin(i * 0.785) * margin); if (around.tier !== tier || around.bank || around.wet || around.lake) return false; }
   if (steps.some(step => Math.hypot(step.foot.x - x, step.foot.z - z) < margin + 2.4)) return false;
+  if (CRANKS.some(({ angle, out }) => { const crank = spot(angle, out); return Math.hypot(crank.x - x, crank.z - z) < margin + 2; })) return false;
   return [...terraceTrees.oaks, ...terraceTrees.bamboo].every(tree => Math.hypot(tree.x - x, tree.z - z) > margin + 1) && tier < 6;
 }
 
@@ -135,6 +137,7 @@ export function* raiseTerraces(view: WaterView = startingWater) {
   yield;
   addBridgePosts(batch, "south");
   addSigns(batch, terraceGround, terraceSigns);
+  addWaterProps(batch);
   addLotus(batch);
   addRocks(batch);
   yield;
@@ -175,7 +178,7 @@ export function* raiseTerraces(view: WaterView = startingWater) {
       pebbles.update(eye);
       fader.update(dt, eye, lam);
       water.levels.value.set(view.level(0), view.level(1), view.level(2));
-      wheels.update(dt, view.turning);
+      wheels.update(dt, i => view.turning(i));
     },
   };
 }

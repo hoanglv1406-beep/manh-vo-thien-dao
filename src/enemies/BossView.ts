@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { smooth } from "../core/random";
+import { plainWhenFar } from "../player/HeroRig";
 import { BOSS, DUEL, SLAM } from "../data/boss";
 import type { Boss } from "./Boss";
 import { CRACK_PARTS, createBoss } from "./BossModel";
@@ -36,6 +37,7 @@ export class BossView {
     const { boss, group, now, at, model: { joints, shell, cracks, look } } = this;
     group.visible = boss.state !== "gone" && Math.hypot(feet.x - DUEL.center.x, feet.z - DUEL.center.z) < DRAW_REACH;
     if (!group.visible) return;
+    plainWhenFar(group, boss.position.distanceTo(feet));
     const t = this.time += dt, goal = pose(boss, t), share = smooth(goal.rate, dt);
     for (const key of Object.keys(now) as (keyof Pose)[]) now[key] += (goal[key] - now[key]) * share;
 

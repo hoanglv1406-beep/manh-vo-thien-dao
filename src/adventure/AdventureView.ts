@@ -5,24 +5,22 @@ import { angleDelta, smooth } from "../core/random";
 import { CHEST, LAMPS, MIST_BRIDGE, PINWHEELS, WIND_WAY } from "../data/adventure";
 import { GATE, NPCS, SEALS } from "../data/quest";
 import { COLORS } from "../data/world";
-import { skinLine, skinPieces, type Part, type RigPiece } from "../player/HeroRig";
+import type { Part } from "../player/HeroRig";
 import { paint } from "../world/Batch";
-import { drawNearPieces } from "../world/Place";
 import { sealGeometry } from "../world/Temple";
-import { paintedMaterial, patch, toon } from "../world/toon";
+import { paintedMaterial, toon } from "../world/toon";
 import type { Adventure, AdventureEvent } from "./Adventure";
 import { buildFolk, type FolkBones } from "./folk";
 import { INTO_WIND, mistBridgeFrame, stoneBridgeFrame } from "./layout";
 import type { Progress } from "./Progress";
 import { questStep } from "./Quest";
-import { CHEST_COLORS, GOLD, GOLD_DARK } from "./props";
+import { PropRig } from "./propRig";
+import { GOLD, GOLD_DARK } from "./props";
 
 const HIDDEN = 1e-4, rand = (low: number, high: number) => low + Math.random() * (high - low);
 const { smoothstep, clamp } = THREE.MathUtils;
 /** Hạt gợi ý chỉ sinh khi người chơi ở gần hơn chừng này mét. */
 const HINT_REACH = 26;
-/** Xa hơn chừng này mét thì không vẽ nữa: món nào cũng chỉ còn vài điểm ảnh. Cánh cổng to nên luôn vẽ. */
-const DRAW_REACH = 48, LINE_REACH = 26;
 
 /** Phần động của rương và câu đố. Tất cả là một SkinnedMesh, nên bao nhiêu món cũng chỉ ba lệnh vẽ (thân, viền, bóng). */
 export class AdventureView {
@@ -36,7 +34,7 @@ export class AdventureView {
   private readonly shard: THREE.Bone;
   private readonly stones: THREE.Mesh;
   private readonly planks: THREE.Mesh;
-  private readonly sift: ((eye: THREE.Vector3) => void)[];
+  private readonly sift: (eye: THREE.Vector3) => void;
   private readonly plankMaterial: THREE.MeshToonMaterial;
   private readonly plankCount: number;
   private reveal = 0;
@@ -46,38 +44,8 @@ export class AdventureView {
 
   constructor(private readonly adventure: Adventure, private readonly progress: Progress, private readonly vfx: CombatVfx) {
     this.group.name = "rương và câu đố";
-    const bones: THREE.Bone[] = [], pieces: RigPiece[] = [];
-    const joint = (parent: THREE.Object3D, x: number, y: number, z: number, turn = 0) => {
-      const bone = new THREE.Bone();
-      bone.position.set(x, y, z);
-      bone.rotation.y = turn;
-      parent.add(bone);
-      bones.push(bone);
-      return bone;
-    };
-    const attach = (bone: THREE.Bone, parts: Part[], { glow = 0, outline = true } = {}) => {
-      const geometry = mergeGeometries(parts.map(([shape, color]) => paint(shape, color)));
-      geometry.setAttribute("glow", new THREE.BufferAttribute(new Float32Array(geometry.getAttribute("position").count).fill(glow), 1));
-      pieces.push({ bone, geometry, outline });
-    };
-
-    const { width: w, height: h, depth: d } = CHEST, half = d / 2, sin = Math.sin, cos = Math.cos;
-    this.lids = adventure.chests.map(({ spec, at }) => {
-      // Bản lề ở mép sau của rương
-      const box = joint(this.group, at.x - sin(spec.turn) * half, at.y, at.z - cos(spec.turn) * half, spec.turn), bone = joint(box, 0, h, 0), [main, dark] = CHEST_COLORS[spec.kind];
-      const slab = (wide: number, high: number, deep: number, x: number, y: number) => new THREE.BoxGeometry(wide, high, deep).translate(x, y, half);
-      attach(box, [
-        [slab(w, h + 0.12, d, 0, h / 2 - 0.06), main], [slab(w - 0.1, 0.02, d - 0.1, 0, h + 0.004), "#3a2530"], [slab(w + 0.05, 0.09, d + 0.06, 0, 0.035), dark],
-        ...[-w / 2 + 0.09, w / 2 - 0.09].map(x => [slab(0.1, h + 0.14, d + 0.05, x, h / 2 - 0.06), GOLD_DARK] as Part),
-      ]);
-      const vault = (radius: number, long: number, x: number) => new THREE.CylinderGeometry(radius, radius, long, 9, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 0.72, 1).translate(x, 0.015, half);
-      attach(bone, [
-        [vault(half, w, 0), main], [new THREE.BoxGeometry(w - 0.02, 0.03, d - 0.02).translate(0, 0.012, half), "#5a3a2a"],
-        ...[-w / 2 + 0.09, w / 2 - 0.09].map(x => [vault(half + 0.025, 0.1, x), GOLD_DARK] as Part),
-        [new THREE.BoxGeometry(0.17, 0.2, 0.06).translate(0, -0.02, d + 0.01), GOLD],
-      ]);
-      return { bone, open: 0 };
-    });
+    const rig = new PropRig(this.group), { joint, attach } = rig;
+    this.lids = adventure.chests.map(chest => ({ bone: rig.chest(chest), open: 0 }));
 
     this.heads = adventure.posts.map((at, index) => {
       const bone = joint(this.group, at.x, at.y + PINWHEELS.height, at.z), rotor = joint(bone, 0, 0, 0.36), tone = COLORS.cloth[[0, 1, 4][index]];
@@ -124,23 +92,8 @@ export class AdventureView {
       return { bone, size: 0 };
     });
     this.folk = NPCS.map(({ id, turn }, i) => ({ ...buildFolk(id, joint, attach, this.group, adventure.folk[i].at, turn), turn, look: 0 }));
-    this.shard = joint(this.group, adventure.shardAt.x, adventure.shardAt.y + 1.3, adventure.shardAt.z);
-    attach(this.shard, [
-      [new THREE.OctahedronGeometry(0.3, 0).scale(0.7, 1.7, 0.7), "#7ff0dc"], [new THREE.OctahedronGeometry(0.17, 0).scale(0.7, 1.8, 0.7).rotateZ(0.5).translate(0.24, -0.12, 0.05), "#b9fff0"],
-      [new THREE.OctahedronGeometry(0.15, 0).scale(0.7, 1.7, 0.7).rotateZ(-0.6).translate(-0.22, -0.16, -0.04), "#54d6c4"],
-    ], { glow: 0.75 });
-
-    const body = patch(toon({ vertexColors: true, side: THREE.DoubleSide }), "vật khám phá", shader => {
-      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float glow;\nvarying float vGlow;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGlow = glow;");
-      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vGlow;")
-        .replace("#include <opaque_fragment>", "outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.25, vGlow);\n#include <opaque_fragment>");
-    });
-    this.group.updateMatrixWorld(true);
-    const placed = pieces.map(({ bone, geometry, outline }) => ({
-      at: new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld), count: geometry.getAttribute("position").count, reach: this.doors.includes(bone) ? Infinity : DRAW_REACH, outline,
-    }));
-    const [things, line] = skinPieces(this.group, bones, pieces, body, skinLine({ color: "#2b1b24" }));
-    this.sift = [drawNearPieces(things, placed), drawNearPieces(line, placed.filter(piece => piece.outline).map(piece => ({ ...piece, reach: LINE_REACH })))];
+    this.shard = rig.shard(adventure.shardAt);
+    this.sift = rig.finish(this.doors);
 
     // Cầu đá sau cổng: các phiến lát và tảng đá treo bên dưới
     const span = stoneBridgeFrame(), parts: THREE.BufferGeometry[] = [], tiles = 13, tile = span.length / tiles, deck = GATE.bridge.width;
@@ -200,12 +153,12 @@ export class AdventureView {
     const { posts, bridge } = this.adventure;
     if (puzzle === "chong-chong") return posts;
     if (puzzle === "thap-den") return LAMPS.posts.map(({ x, z }) => new THREE.Vector3(x, this.adventure.lampHeight(x, z), z));
-    return bridge.solved ? [new THREE.Vector3(0, 0, 0).applyMatrix4(mistBridgeFrame().frame)] : [];
+    return puzzle === "cau-suong" && bridge.solved ? [new THREE.Vector3(0, 0, 0).applyMatrix4(mistBridgeFrame().frame)] : [];
   }
 
   /** dt = 0 khi tạm dừng. feet: chỗ vẽ người chơi. eye: camera. */
   update(dt: number, feet: THREE.Vector3, eye: THREE.Vector3) {
-    for (const sift of this.sift) sift(eye);
+    this.sift(eye);
     const { adventure, progress, vfx: { puffs } } = this, time = this.time += dt;
     this.emit += dt;
     const tick = this.emit > 0.11;

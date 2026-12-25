@@ -54,6 +54,7 @@ export const TEXT = {
   prompts: {
     chest: "Mở rương", pinwheel: "Xoay chong chóng", gate: "Mở cổng đền", gateShut: "Xem cổng đền", shard: "Nhận Mảnh Lõi Gió",
     elder: "Nói chuyện với Cụ Đạc", lampwright: "Nói chuyện với Dì Thoa",
+    crank: "Quay cửa nước", stone: "Lấy đá kè", timber: "Lăn gỗ lim xuống bè",
   },
   bossHealth: "Máu trùm",
   bossState: { armor: "Giáp", breaking: "Vỏ gốm đang vỡ", stunned: (left: number) => `Vỡ giáp, choáng ${left} giây` },
@@ -82,7 +83,8 @@ export const TEXT = {
   },
   levelUp: (level: number) => `Đội lên cấp ${level}`,
   chestCount: (opened: number, all: number) => `Đã mở ${opened} trên ${all} rương`,
-  solved: { "chong-chong": "Cả ba chong chóng đã đón gió", "thap-den": "Bốn ngọn đèn đã sáng đúng thứ tự", "cau-suong": "Cầu sương đã đọng lại, đi được mãi" },
+  solved: { "chong-chong": "Cả ba chong chóng đã đón gió", "thap-den": "Bốn ngọn đèn đã sáng đúng thứ tự", "cau-suong": "Cầu sương đã đọng lại, đi được mãi",
+    "bac-nuoc": "Đã lấy được đá kè để sửa đập", "be-tre": "Đã chở được gỗ lim để sửa đập", "ba-guong": "Ba guồng cùng quay, đưa đất sét lên để sửa đập" },
   lampWrong: "Sai thứ tự, đèn tắt hết",
   bridgeShown: "Sương đọng thành cầu. Đi nhanh kẻo tan!",
   switchTo: (name: string) => `Đổi sang ${name}`,
@@ -115,6 +117,14 @@ export const TEXT = {
     ["Nút hình tờ gấp", "Bản đồ, dịch chuyển giữa các trạm"],
     ["Chạm lời nhắc", "Mở rương, nói chuyện, xoay đồ vật"],
   ],
+} as const;
+
+/** Chữ riêng của Ruộng Bậc Thang. */
+export const FIELD_TEXT = {
+  crank: (lake: string, raise: boolean) => `${raise ? "Dâng" : "Hạ"} nước ${lake}`,
+  water: (lake: string, high: boolean) => `${lake} đang ${high ? "dâng" : "rút"} nước`,
+  raft: "Bè đã cập bệ đá",
+  needsRaft: "Gỗ lim nặng lắm, phải có bè đỡ ở dưới.",
 } as const;
 
 /** Chữ của bản đồ. */

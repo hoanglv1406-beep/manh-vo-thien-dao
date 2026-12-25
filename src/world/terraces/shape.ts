@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { LAKE, LAKES, PADDIES, ROPE_BRIDGE, STEPS, SUMMIT, TERRACE_ISLAND, TIERS, type LakeSpec } from "../../data/terraces";
+import { CAVE, LAKE, LAKES, PADDIES, PIER, ROPE_BRIDGE, STEPS, SUMMIT, TERRACE_ISLAND, TIERS, type LakeSpec } from "../../data/terraces";
 import { insideRim } from "../Island";
 
 /** Hình dạng ruộng: từ một điểm trên mặt bằng ra tầng, độ cao, có nước hay không. Không có hình ảnh. */
@@ -67,6 +67,18 @@ export function groundInfo(x: number, z: number): GroundInfo {
   return info;
 }
 export const terraceGround = (x: number, z: number) => groundInfo(x, z).y;
+
+/** Điểm này nằm trong lòng hồ nào, -1 là không hồ nào. */
+export function lakeAt(x: number, z: number) {
+  const dx = x - SUMMIT.x, dz = SUMMIT.z - z, out = Math.sqrt(dx * dx + dz * dz);
+  if (out > 80) return -1;
+  const a = Math.atan2(dx, dz);
+  return LAKES.findIndex(lake => bowl(lake, out, a) > 0);
+}
+
+/** Chân tường trong hang dưới bờ dốc Hồ Cạn, và mặt bệ đá giữa Hồ Bè. */
+export const caveFoot = (() => { const out = edgeAt(3, rad(CAVE.angle)) + riser; return { ...spot(CAVE.angle, out), y: tierY(LAKES[0].tier) - LAKE.depth, out }; })();
+export const pierTop = tierY(LAKES[1].tier) + LAKE.high + PIER.above;
 
 /** Khoảng cách từ đỉnh tới mép đảo theo hướng a. */
 export function rimOut(a: number) {

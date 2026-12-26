@@ -48,6 +48,17 @@ describe("chỉ vẽ thứ nhìn thấy được", () => {
     expect(shown()).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].slice(0, 3).concat([6, 7, 8]));
   });
 
+  it("món dán trên vách: đứng sau vách thì không gửi, bớt tầm vẽ thì bớt món", () => {
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry());
+    mesh.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6 * 3), 3));
+    const sift = drawNearPieces(mesh, [{ at: new THREE.Vector3(), count: 3, reach: 40, facing: new THREE.Vector3(1, 0, 0) }, { at: new THREE.Vector3(20, 0, 0), count: 3, reach: 40 }]);
+    const sent = (x: number, view = 1) => { sift(new THREE.Vector3(x, 0, 0), view); return mesh.geometry.drawRange.count; };
+    expect(sent(10)).toBe(6);
+    expect(sent(-10)).toBe(3);
+    expect(sent(-10, 0.3)).toBe(0);
+    expect(mesh.visible).toBe(false);
+  });
+
   it("đảo xa: chỉ gửi đảo trong khung nhìn, quay đủ vòng thì đảo nào cũng hiện, tầm nhìn ngắn thì bớt", () => {
     const sky = createSky(), islets = sky.group.getObjectByName("đảo xa") as THREE.Mesh, all = islets.geometry.getAttribute("position").count;
     const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 700), seen = new Set<number>();

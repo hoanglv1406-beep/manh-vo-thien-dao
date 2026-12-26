@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { finish } from "../../core/slices";
 import { seeded } from "../../core/random";
 import { PLAYER } from "../../data/player";
-import { CRANKS, LAKE, LAKES, PADDIES, TERRACE_BAMBOO, TERRACE_COLORS, TERRACE_GRASS, TERRACE_ISLAND, TERRACE_POLES, TERRACE_SIGNS, TERRACE_STATIONS, TERRACE_STRINGS, TERRACE_TREES, TIERS } from "../../data/terraces";
+import { CRANKS, LAKE, LAKES, PADDIES, TERRACE_BAMBOO, TERRACE_GRASS, TERRACE_ISLAND, TERRACE_POLES, TERRACE_SIGNS, TERRACE_STATIONS, TERRACE_STRINGS, TERRACE_TREES, TIERS } from "../../data/terraces";
 import { COLORS, VEGETATION } from "../../data/world";
 import { Batch } from "../Batch";
 import { CollisionLayer, CollisionWorld } from "../Collision";
@@ -14,16 +14,19 @@ import { addLanternPoles, lanternMeshes } from "../Lanterns";
 import { hideFar, type Place } from "../Place";
 import { castNear } from "../Shadows";
 import { addSigns, type SignSpec } from "../Signs";
-import { paintedMaterial, patch } from "../toon";
+import { paintedMaterial } from "../toon";
 import { treeMeshes } from "../Trees";
 import { bambooMeshes } from "../Vegetation";
+import { banked } from "./bank";
+import { bankDecor } from "./bankDecor";
 import { addTerraceBuildings, createWheels } from "./buildings";
 import { createRice } from "./rice";
 import { addBridgePosts } from "./ropeBridge";
 import { FIELD_CAMPS, FIELD_CHESTS, FIELD_NPCS, SCARECROWS } from "../../data/fieldQuest";
 import { edgeAt, groundInfo, outward, rad, roadDistance, roads, spot, steps, terraceGround, tierY } from "./shape";
 import { grassy, terraceBytes, terraceGeometry } from "./terrain";
-import { waterMesh } from "./water";
+import { dirtEdge } from "./trails";
+import { plunge, waterMesh } from "./water";
 import { addWaterProps } from "./waterProps";
 import { addQuestProps } from "./questProps";
 
@@ -45,32 +48,6 @@ export const terraceTrees = {
   oaks: TERRACE_TREES.map((plan, i) => seated({ ...plan, size: (plan.size ?? 1) * (0.88 + ((i * 5) % 7) * 0.05) }, VEGETATION.oaks.foot, VEGETATION.oaks.sink, i * 2.1)),
   bamboo: TERRACE_BAMBOO.map((plan, i) => seated({ ...plan, size: 0.9 + ((i * 3) % 5) * 0.07 }, VEGETATION.bamboo.foot, VEGETATION.bamboo.sink, i * 1.7)),
 };
-
-/** Bờ dốc là đất nện có vân ngang, cỏ rủ từ mép trên. Tính theo pháp tuyến nên sắc nét mà không cần tranh nền to hơn. */
-function banked<T extends THREE.Material>(material: T): T {
-  const [light, middle, dark] = TERRACE_COLORS.bank.map(color => new THREE.Color(color)), moss = new THREE.Color(COLORS.grass[2]);
-  return patch(material, "bank", shader => {
-    Object.assign(shader.uniforms, { bankLight: { value: light }, bankMiddle: { value: middle }, bankDark: { value: dark }, bankMoss: { value: moss } });
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vBank;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBank = vec2(normal.y, position.y);");
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vBank;\nuniform vec3 bankLight; uniform vec3 bankMiddle; uniform vec3 bankDark; uniform vec3 bankMoss;")
-      .replace("#include <color_fragment>", /* glsl */ `
-        #include <color_fragment>
-        if (vBank.x < 0.6) {
-          float along = vGround.x + vGround.y * 0.6, wave = 0.05 * sin(along * 2.3) + 0.035 * sin(along * 5.9 + 1.0);
-          float up = vBank.y + wave, soft = max(fwidth(up), 0.004);
-          float band = fract(up * 1.35);
-          vec3 soil = mix(bankMiddle, bankLight, smoothstep(0.5 - soft * 1.35, 0.5 + soft * 1.35, band));
-          soil = mix(soil, bankDark, smoothstep(0.86 - soft * 1.35, 0.86 + soft * 1.35, band));
-          // Cỏ rủ răng cưa ở mép trên từng tầng
-          float below = ${TIERS.lip.toFixed(2)} + ceil((vBank.y - ${TIERS.lip.toFixed(2)} - 0.02) / ${TIERS.rise.toFixed(2)}) * ${TIERS.rise.toFixed(2)} - vBank.y;
-          float fringe = 0.26 + 0.16 * abs(fract(along * 1.9) * 2.0 - 1.0) + 0.1 * sin(along * 3.1);
-          diffuseColor.rgb = mix(bankMoss, soil, smoothstep(fringe - soft, fringe + soft, below));
-        }`);
-  });
-}
 
 /** Lá sen và búp sen trên những thửa để trống. */
 function addLotus(batch: Batch) {
@@ -131,7 +108,7 @@ export function* raiseTerraces(view: WaterView = startingWater) {
   group.name = "ruộng bậc thang";
   const { top, under, dark } = terraceGeometry();
   yield;
-  const surface = new THREE.Mesh(top, banked(yield* groundMaterial(TERRACE_ISLAND, roadDistance, 896, terraceBytes))), rock = new THREE.Mesh(under, paintedMaterial);
+  const surface = new THREE.Mesh(top, banked(yield* groundMaterial(TERRACE_ISLAND, dirtEdge, 896, terraceBytes))), rock = new THREE.Mesh(under, paintedMaterial);
   surface.name = "mặt ruộng";
   rock.name = "đá dưới ruộng";
   surface.receiveShadow = surface.castShadow = true;
@@ -160,9 +137,9 @@ export function* raiseTerraces(view: WaterView = startingWater) {
   for (const { x, y, z } of terraceTrees.bamboo) world.add(new THREE.CylinderGeometry(0.55, 0.55, 4, 8).translate(x, y + 1.9, z), { camera: false });
   yield* world.build();
 
-  const edge = (x: number, z: number) => roadDistance(x, z) + edgeWobble(x, z);
+  const edge = (x: number, z: number) => dirtEdge(x, z) + edgeWobble(x, z);
   const grass = yield* createGrass([{
-    count: TERRACE_GRASS.count, height: terraceGround, color: (x, z) => terraceBytes(x, z), open: (x, z) => grassy(x, z) && edge(x, z) > 0.04,
+    count: TERRACE_GRASS.count, height: terraceGround, color: (x, z) => terraceBytes(x, z), open: (x, z) => grassy(x, z) && edge(x, z) > 0.04 && plunge(x, z) > 0.8,
     pick: random => { const angle = random() * Math.PI * 2, far = Math.sqrt(random()) * 66; return { x: TERRACE_ISLAND.x + Math.cos(angle) * far, z: TERRACE_ISLAND.z + Math.sin(angle) * far }; },
   }], { ...LAWN, cell: TERRACE_GRASS.cell });
   const rice = yield* createRice();
@@ -176,8 +153,10 @@ export function* raiseTerraces(view: WaterView = startingWater) {
   yield;
   const woods = [...bamboo, ...yield* treeMeshes(terraceTrees.oaks, fader)], shades = woods.filter(mesh => mesh.castShadow).map(castNear);
   group.add(...woods, ...shades.map(shade => shade.twin));
-  const water = waterMesh(), wheels = createWheels();
-  group.add(water.mesh, ...wheels.meshes);
+  const water = yield* waterMesh(), wheels = createWheels();
+  yield;
+  const decor = yield* bankDecor();
+  group.add(water.mesh, decor.mesh, ...wheels.meshes);
   yield;
   const nearOnly = hideFar(group);
   return {
@@ -188,6 +167,7 @@ export function* raiseTerraces(view: WaterView = startingWater) {
       grass.update(eye);
       rice.update(eye);
       pebbles.update(eye);
+      decor.update(eye);
       fader.update(dt, eye, lam);
       water.levels.value.set(view.level(0), view.level(1), view.level(2));
       wheels.update(dt, i => view.turning(i));

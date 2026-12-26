@@ -394,7 +394,7 @@ async function build() {
     relics.group.visible = home;
     if (home) relics.update(live, feet, stage.camera.position);
     fieldsView.group.visible = regions.detailed("ruong-bac-thang");
-    if (fieldsView.group.visible) fieldsView.update(live, alpha, hero, feet, stage.camera.position);
+    if (fieldsView.group.visible) fieldsView.update(live, alpha, hero, feet, stage.camera.position, combat.foes);
     ropeBridge.update(stage.camera.position);
     vfx.update(live, alpha, feet);
 

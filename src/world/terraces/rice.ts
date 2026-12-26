@@ -1,15 +1,16 @@
 import * as THREE from "three";
 import { seeded } from "../../core/random";
-import { PADDIES, RICE, TERRACE_COLORS, TIERS } from "../../data/terraces";
+import { PADDIES, RICE, TIERS } from "../../data/terraces";
 import { createGrass, type GrassField } from "../Grass";
 import { bytesOf } from "./terrain";
+import { riceTones } from "./tones";
 import { edgeAt, groundInfo, rad, spot } from "./shape";
 
 /** Khóm lúa: lá mảnh xòe từ một gốc, ngọn trĩu ra ngoài. */
 function riceTuft() {
   const points: number[] = [], normals: number[] = [], colors: number[] = [], random = seeded(5);
   for (let blade = 0; blade < RICE.blades; blade += 1) {
-    const angle = blade * 2.4, x = Math.cos(angle), z = Math.sin(angle), tall = RICE.height * (0.72 + random() * 0.4), out = RICE.spread * (0.7 + random() * 0.8), wide = 0.034;
+    const angle = blade * 2.4, x = Math.cos(angle), z = Math.sin(angle), tall = RICE.height * (0.72 + random() * 0.4), out = RICE.spread * (0.7 + random() * 0.8), wide = 0.038;
     points.push(x * 0.03 - z * wide, 0, z * 0.03 + x * wide, x * 0.03 + z * wide, 0, z * 0.03 - x * wide, x * out, tall, z * out);
     normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
     const tip = blade % 3 ? 1.12 : 1.3;
@@ -26,7 +27,7 @@ function riceTuft() {
 export function* createRice() {
   const fields = PADDIES.filter(({ crop }) => crop !== "none").map(({ tier, from, to, crop }): GrassField => {
     const low = (a: number) => edgeAt(tier + 1, a) + TIERS.riser + TIERS.foot + 0.75, high = (a: number) => edgeAt(tier, a) - TIERS.dyke - 0.7;
-    const middle = rad((from + to) / 2), area = rad(to - from) * TIERS.edges[tier] * (high(middle) - low(middle)), tones = TERRACE_COLORS.rice[crop as "young"].map(bytesOf);
+    const middle = rad((from + to) / 2), area = rad(to - from) * TIERS.edges[tier] * (high(middle) - low(middle)), tones = riceTones(tier, crop).map(bytesOf);
     const gap = 0.44;
     return {
       count: Math.round(area * RICE.perMeter * (crop === "young" ? 0.62 : 1)),

@@ -59,7 +59,7 @@ export function hideFar(root: THREE.Object3D) {
 }
 
 /** Một món trong mesh gộp: chỗ đứng, số đỉnh, và xa hơn reach mét thì khỏi vẽ. */
-export interface MergedPiece { at: THREE.Vector3; count: number; reach: number }
+export interface MergedPiece { at: THREE.Vector3; count: number; reach: number; /** Món dán trên vách: hướng vách quay ra. Đứng phía sau vách thì khỏi vẽ. */ facing?: THREE.Vector3 }
 
 /**
  * Như drawNear, cho mesh gộp nhiều món rải khắp bản đồ (pieces đúng thứ tự gộp, chưa có index).
@@ -67,19 +67,21 @@ export interface MergedPiece { at: THREE.Vector3; count: number; reach: number }
  */
 export function drawNearPieces(mesh: THREE.Mesh, pieces: readonly MergedPiece[], shade = 32) {
   const total = pieces.reduce((sum, piece) => sum + piece.count, 0), index = new THREE.BufferAttribute(new Uint32Array(total), 1), last = new THREE.Vector3(Infinity, 0, 0), slack = 3;
-  let used = 0, shaded = 0, start = 0;
+  let used = 0, shaded = 0, start = 0, lastView = 1;
   const placed = pieces.map(piece => ({ ...piece, start: (start += piece.count) - piece.count, far: 0 }));
   mesh.geometry.setIndex(index);
   mesh.onBeforeShadow = () => mesh.geometry.setDrawRange(0, shaded);
   mesh.onAfterShadow = () => mesh.geometry.setDrawRange(0, used);
-  return (eye: THREE.Vector3) => {
-    if (eye.distanceTo(last) < slack) return;
+  /** view: nhân với tầm vẽ của mọi món. */
+  return (eye: THREE.Vector3, view = 1) => {
+    if (eye.distanceTo(last) < slack && view === lastView) return;
     last.copy(eye);
+    lastView = view;
     used = shaded = 0;
     for (const piece of placed) piece.far = piece.at.distanceTo(eye) - slack;
     placed.sort((a, b) => a.far - b.far);
-    for (const { count, reach, far, start } of placed) {
-      if (far >= reach) continue;
+    for (const { at, count, reach, far, facing, start } of placed) {
+      if (far >= reach * view || (facing && (eye.x - at.x) * facing.x + (eye.z - at.z) * facing.z < -slack)) continue;
       for (let i = 0; i < count; i += 1) index.array[used++] = start + i;
       if (far < shade) shaded = used;
     }

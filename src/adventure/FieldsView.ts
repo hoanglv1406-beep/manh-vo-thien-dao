@@ -6,7 +6,11 @@ import { COLORS } from "../data/world";
 import type { Part } from "../player/HeroRig";
 import { PLAYER } from "../data/player";
 import type { PlayerController } from "../player/PlayerController";
+import { WAKES } from "../data/scenery";
 import { edgeAt, groundInfo, outward, rad, spot, steps, terraceGround, tierY } from "../world/terraces/shape";
+import { Wading, Wakes } from "../world/terraces/Wakes";
+import { viewInfo } from "../world/toon";
+import { Wildlife } from "./wildlife";
 import type { Adventure, AdventureEvent } from "./Adventure";
 import type { Progress } from "./Progress";
 import { buildFolk, moveFolk, type Actor } from "./folk";
@@ -27,7 +31,10 @@ const duckParts = (drake: boolean): Part[] => [
   [new THREE.BoxGeometry(0.075, 0.03, 0.12).translate(0, 0.39, 0.32), "#f2a33a"],
 ];
 
-/** Phần động của Ruộng Bậc Thang: tay quay, thước nước, bè, đồ nhặt, bọt nước. Một SkinnedMesh. */
+/** Ai cũng lội được: địch chỉ cần chừng này. */
+export interface Wader { readonly alive: boolean; readonly spec: { radius: number }; renderPosition(alpha: number, target: THREE.Vector3): THREE.Vector3 }
+
+/** Phần động của Ruộng Bậc Thang: tay quay, thước nước, bè, đồ nhặt, cò, bọt nước. Một SkinnedMesh, cộng một nhóm vòng gợn chỉ vẽ khi có người lội. */
 export class FieldsView {
   readonly group = new THREE.Group();
   private readonly cranks: { wheel: THREE.Bone; float: THREE.Bone; base: number }[];
@@ -36,6 +43,10 @@ export class FieldsView {
   private readonly timber: THREE.Bone;
   private readonly sift: (eye: THREE.Vector3) => void;
   private readonly at = new THREE.Vector3();
+  private readonly wild: Wildlife;
+  private readonly wakes = new Wakes();
+  private readonly wading = new Wading();
+  private drip = 0;
   private time = 0;
   private emit = 0;
   private wasSwimming = false;
@@ -99,6 +110,8 @@ export class FieldsView {
       }
     });
 
+    this.wild = new Wildlife(rig, this.group, roving);
+
     // Đập: đống đất đá lấp bậc, và phần kè mới gồm đá, cột gỗ lim, vữa đất sét
     const { angle, top } = steps[5], middle = spot(angle, top + DAM.long / 2 - 0.3), base = fields.damAt.y;
     this.rubble = joint(this.group, middle.x, base, middle.z, outward(angle));
@@ -127,10 +140,46 @@ export class FieldsView {
     this.shard = rig.shard(fields.shardAt);
     this.repaired = progress.flags.has("damFixed") ? 1 : 0;
     this.sift = rig.finish([this.rubble, this.mended], roving);
+    this.group.add(this.wakes.mesh);
+  }
+
+  /** Mặt nước tại một điểm, null là chỗ khô. */
+  private surface(x: number, z: number) {
+    const pool = this.adventure.fields.water.surface(x, z);
+    if (pool !== null) return pool;
+    const { wet, tier } = groundInfo(x, z);
+    return wet > 0.3 ? tierY(tier) + TIERS.water : null;
+  }
+
+  /** Người chơi và địch lội nước: vòng gợn theo bước chân, chạy thì bắn nước. */
+  private wade(dt: number, alpha: number, player: PlayerController, feet: THREE.Vector3, eye: THREE.Vector3, foes: readonly Wader[]) {
+    const { at, wading, wakes } = this;
+    this.drip += dt;
+    const drops = this.drip > 0.07 ? Math.min(3, Math.floor(this.drip / 0.07)) : 0;
+    this.drip -= drops * 0.07;
+    const one = (who: object, { x, y, z }: THREE.Vector3, size: number, swimming: boolean) => {
+      const top = this.surface(x, z), news = wading.step(who, x, z, top !== null && (swimming || (y < top - 0.02 && y > top - 1.4)), dt);
+      if (!news || top === null) return;
+      if (news.ring) wakes.add(x, top, z, news.ring * size);
+      if (swimming) return;
+      if (news.entered) this.splash(x, top, z, viewInfo.scenery.value ? 9 : 4, 0.8);
+      else if (news.pace > WAKES.splash) for (let i = 0; i < drops * (viewInfo.scenery.value ? 2 : 1); i += 1) {
+        const a = rand(0, Math.PI * 2), v = rand(0.3, 1.1);
+        this.vfx.puffs.add(x + Math.sin(a) * 0.22, top + 0.03, z + Math.cos(a) * 0.22, Math.sin(a) * v, rand(1.3, 2.9), Math.cos(a) * v, { size: rand(0.04, 0.1), life: rand(0.35, 0.6), color: i % 3 ? FOAM : "#bfe8ea", gravity: 9, drag: 0.6 });
+      }
+    };
+    one(player, feet, 1, player.state === "swim");
+    for (const foe of foes) {
+      if (!foe.alive) continue;
+      foe.renderPosition(alpha, at);
+      if (at.distanceToSquared(eye) < WAKES.reach * WAKES.reach) one(foe, at, 0.75 + foe.spec.radius * 0.7, false);
+    }
+    wading.forget(who => who === player || foes.includes(who as Wader));
+    wakes.update(dt);
   }
 
   /** Chỗ một con vịt đứng hoặc nổi. */
-  private wade(x: number, z: number) {
+  private float(x: number, z: number) {
     const { y, wet, tier } = groundInfo(x, z), pool = this.adventure.fields.water.surface(x, z);
     return Math.max(y, (wet > 0.3 ? tierY(tier) + TIERS.water : pool ?? -1000) - 0.07);
   }
@@ -161,8 +210,10 @@ export class FieldsView {
   }
 
   /** dt = 0 khi tạm dừng. feet: chỗ vẽ người chơi. eye: camera. */
-  update(dt: number, alpha: number, player: PlayerController, feet: THREE.Vector3, eye: THREE.Vector3) {
+  update(dt: number, alpha: number, player: PlayerController, feet: THREE.Vector3, eye: THREE.Vector3, foes: readonly Wader[] = []) {
     this.moveDucks(dt, feet);
+    this.wild.update(dt, feet, viewInfo.scenery.value > 0);
+    this.wade(dt, alpha, player, feet, eye, foes);
     this.sift(eye);
     const { adventure: { fields, talk }, progress, vfx: { puffs }, at } = this, { water, raft } = fields, time = this.time += dt;
     this.emit += dt;
@@ -254,7 +305,7 @@ export class FieldsView {
         if (!back && Math.hypot(feet.x - px, feet.z - pz) < 7) turn = Math.atan2(feet.x - px, feet.z - pz);
         y = Math.sin(this.time * 2.2 + beat) * 0.012;
       }
-      at.set(px, this.wade(px, pz) + y, pz);
+      at.set(px, this.float(px, pz) + y, pz);
       bone.position.copy(at);
       bone.rotation.set(running ? 0.12 : Math.max(0, Math.sin(this.time * 0.9 + beat * 2) - 0.86) * 2.4, turn, running ? Math.sin(this.time * 13 + beat) * 0.18 : 0, "YXZ");
       bone.scale.setScalar(Math.max(HIDDEN, size));

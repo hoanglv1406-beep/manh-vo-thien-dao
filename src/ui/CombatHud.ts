@@ -204,6 +204,7 @@ export function createCombatHud(layer: HTMLElement, combat: Combat, input: GameI
         mate.energy(scale(member.energy / COMBAT.energyMax));
         mate.wait(member.hp > 0 && member.cooldown > 0 && i !== index ? String(Math.ceil(member.cooldown)) : "");
         mate.card.classList.toggle("fallen", member.hp <= 0);
+        mate.card.classList.toggle("low", member.hp < member.maxHp * 0.3);
         mate.card.classList.toggle("charged", member.energy >= COMBAT.energyMax);
       });
       const [skill, ultimate] = spells;

@@ -1,11 +1,12 @@
 import { HIDDEN_ISLE, MIST_ISLE } from "../data/adventure";
 import { AREAS, CLOUD_ZONES, type MapView } from "../data/map";
 import { TEMPLE, TEMPLE_ISLE, GATE } from "../data/quest";
-import { ARENA, LAKES, PADDIES, ROPE_BRIDGE, SUMMIT, TERRACE_COLORS, TERRACE_HOUSES, TERRACE_ISLAND, TIERS } from "../data/terraces";
+import { ARENA, LAKES, PADDIES, ROPE_BRIDGE, SUMMIT, TERRACE_HOUSES, TERRACE_ISLAND, TIERS } from "../data/terraces";
 import { CLIFF, HOUSES, KITE_ISLAND, PATHS, PLAZA, VILLAGE_ISLAND, type IslandSpec } from "../data/world";
 import { areaAt } from "../world/areas";
 import { rimRadius } from "../world/Island";
 import { edgeAt, rad, rimOut, roads, spot } from "../world/terraces/shape";
+import { fieldTint } from "../world/terraces/tones";
 
 /** Vẽ nền bản đồ từ chính dữ liệu của thế giới, nên đổi bố cục là bản đồ đổi theo. */
 
@@ -145,7 +146,7 @@ function terraces(ctx: CanvasRenderingContext2D, bridgeOpen: boolean) {
   for (let tier = 1; tier < TIERS.edges.length; tier += 1) shape(ctx, arc(-180, 180, a => edgeAt(tier, a)), TIER_TINTS[tier], "#a67a4e", 1.1);
   for (const { tier, from, to, crop } of PADDIES) {
     const inner = (a: number) => edgeAt(tier + 1, a) + TIERS.riser + TIERS.foot, outer = (a: number) => edgeAt(tier, a) - TIERS.dyke;
-    shape(ctx, [...arc(from, to, inner), ...arc(to, from, outer)], TERRACE_COLORS.field[crop], null);
+    shape(ctx, [...arc(from, to, inner), ...arc(to, from, outer)], fieldTint(tier, crop), null);
   }
   for (const line of roads) stroke(ctx, line, DIRT, 1.9);
   for (const { angle, out, wide, deep } of LAKES) {

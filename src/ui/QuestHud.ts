@@ -7,7 +7,7 @@ import type { GameInput } from "../core/input";
 import { TEXT } from "../data/strings";
 import { keyName } from "../settings/keys";
 import { settings } from "../settings/settings";
-import { markerSpot } from "./marker";
+import { clearOf, markerSpot, type MarkerBlock } from "./marker";
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent?: HTMLElement): HTMLElementTagNameMap[K] => {
   const element = document.createElement(tag);
@@ -40,6 +40,22 @@ export function createQuestHud(layer: HTMLElement, input: GameInput, adventure: 
 
   let keyText = "";
   settings.watch(({ controls }) => { key.textContent = keyText = keyName(controls.keys.interact[0] ?? controls.keys.interact[1]); });
+
+  /** Lề an toàn quanh màn hình (20px cộng tai thỏ), đọc từ CSS mỗi khi màn hình đổi cỡ hay xoay. */
+  const safe = { left: 20, right: 20, top: 20, bottom: 20 };
+  new ResizeObserver(() => {
+    const { paddingLeft, paddingRight, paddingTop, paddingBottom } = getComputedStyle(root), read = (text: string) => parseFloat(text) || 20;
+    Object.assign(safe, { left: read(paddingLeft), right: read(paddingRight), top: read(paddingTop), bottom: read(paddingBottom) });
+  }).observe(root, { box: "content-box" });
+  /** Các ô mà mũi tên chỉ hướng phải tránh. Đo lại nửa giây một lần, vì ô mục tiêu đổi cỡ theo chữ. */
+  let blocks: MarkerBlock[] = [], measured = -1;
+  const measure = () => {
+    const base = layer.getBoundingClientRect();
+    blocks = [...layer.querySelectorAll(".team, .vital, .goal, .spell, .gear, .pad-flask")].map(item => item.getBoundingClientRect()).filter(box => box.width > 0)
+      .map(box => ({ left: box.left - base.left, top: box.top - base.top, right: box.right - base.left, bottom: box.bottom - base.top }))
+      // Xếp từ trên xuống để trượt khỏi ô này thì xét tiếp ô dưới nó
+      .sort((a, b) => a.top - b.top);
+  };
 
   let shownPrompt = "", shownGoal = "", shownTalk = "", shownAway = -1, marked = false;
   const at = new THREE.Vector3();
@@ -80,7 +96,9 @@ export function createQuestHud(layer: HTMLElement, input: GameInput, adventure: 
       at.y += 2.6;
       // Cụm nút cảm ứng ở góc phải dưới: màn hình ngang thì chừa bên phải, màn hình đứng thì chừa bên dưới
       const width = layer.clientWidth, height = layer.clientHeight, buttons = input.touch ? settings.value.controls.buttonSize : 0, wide = width > height;
-      const { x, y, angle } = markerSpot(camera, at, { width, height, left: 44, right: buttons && wide ? 48 + 238 * buttons : 44, top: 64, bottom: buttons && !wide ? 60 + 260 * buttons : 96 });
+      const now = performance.now();
+      if (measured < 0 || now - measured > 500) { measured = now; measure(); }
+      const { x, y, angle } = clearOf(markerSpot(camera, at, { width, height, left: safe.left + 24, right: safe.right + (buttons && wide ? 28 + 238 * buttons : 24), top: safe.top + 44, bottom: safe.bottom + (buttons && !wide ? 40 + 260 * buttons : 76) }), blocks, width, height);
       marker.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       pin.hidden = angle !== null;
       arrow.hidden = angle === null;

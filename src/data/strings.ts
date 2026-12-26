@@ -272,6 +272,8 @@ export const SETTINGS_TEXT = {
   resolution: "Độ phân giải",
   resolutionNote: "Khi máy chạy chậm, game tự hạ thêm một chút.",
   outline: "Viền nét",
+  scenery: "Chi tiết cảnh",
+  sceneryNote: "Lấp lánh mặt nước, hơi nước ở thác, giọt bắn, chuồn chuồn.",
   camera: "Camera",
   fov: "Góc nhìn (FOV)",
   shake: "Rung camera",

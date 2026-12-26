@@ -77,8 +77,8 @@ export function createSettingsMenu(layer: HTMLElement, onClose: () => void) {
     });
   }
 
-  function toggle<G extends Group>(page: HTMLElement, group: G, key: Names<G, boolean>, label: string) {
-    const box = make("input", "switch"), line = field(page, label, box);
+  function toggle<G extends Group>(page: HTMLElement, group: G, key: Names<G, boolean>, label: string, note = "") {
+    const box = make("input", "switch"), line = field(page, label, box, note);
     box.type = "checkbox";
     box.setAttribute("role", "switch");
     box.addEventListener("change", () => settings.set(group, { [key]: box.checked } as unknown as Partial<SettingsData[G]>));
@@ -244,6 +244,7 @@ export function createSettingsMenu(layer: HTMLElement, onClose: () => void) {
   slider(graphics, "graphics", "view", T.view, { percent: true });
   slider(graphics, "graphics", "resolution", T.resolution, { percent: true, note: T.resolutionNote });
   slider(graphics, "graphics", "outline", T.outline, { percent: true });
+  toggle(graphics, "graphics", "scenery", T.scenery, T.sceneryNote);
   section(graphics, T.camera);
   slider(graphics, "graphics", "fov", T.fov, { unit: "°" });
   toggle(graphics, "graphics", "shake", T.shake);

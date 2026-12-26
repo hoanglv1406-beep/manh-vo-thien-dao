@@ -68,6 +68,17 @@ test("mức Thấp, Vừa, Cao nhận ra được, chỉnh lệch một mục th
   expect(presetOf({ ...defaults.graphics, fov: 90, showFps: true })).toBe("high");
 });
 
+test("bản cài đặt cũ chưa có Chi tiết cảnh: mức Thấp vẫn là Thấp, các mức khác thì bật", () => {
+  const old = (name: "low" | "medium" | "high") => { const { scenery, ...graphics } = { ...defaults.graphics, ...PRESETS[name] }; void scenery; return cleanSettings({ graphics }, defaults).graphics; };
+  for (const name of ["low", "medium", "high"] as const) expect(presetOf(old(name))).toBe(name);
+  expect(old("low").scenery).toBe(false);
+  expect(old("high").scenery).toBe(true);
+  // Đã tự bật ở mức Thấp thì giữ nguyên
+  expect(cleanSettings({ graphics: { ...PRESETS.low, scenery: true } }, defaults).graphics.scenery).toBe(true);
+  settings.set("graphics", { scenery: false });
+  expect(viewInfo.scenery.value).toBe(0);
+});
+
 test("đổi phím: báo trùng, đổi chỗ, không để hành động nào mất phím", () => {
   const spare = { action: "jump", slot: 1 } as const, main = { action: "jump", slot: 0 } as const;
   expect(assignKey(DEFAULT_KEYS, spare, "KeyG")).toMatchObject({ result: "ok", keys: { jump: ["Space", "KeyG"] } });

@@ -9,7 +9,7 @@ Luôn trả lời người dùng bằng tiếng Việt. Chữ trong game và ch�
 | --- | --- |
 | `npm run dev` | Chạy bản phát triển |
 | `npm run dev` rồi mở `/?phong-thu` | Phòng thử nghiệm: gọi địch, hình nộm, đặt dấu, gây phản ứng, chỉnh cấp, đo sát thương. Chỉ có ở bản dev, không ghi bản lưu |
-| `npm test` | 324 test (thêm 40 mục bảng cân bằng của hai trùm chỉ chạy khi có `BOT=1`): di chuyển, camera, bản đồ, cài đặt, chiến đấu, sáu nhân vật, phản ứng, bình máu, cấp địch theo vùng, lên cấp, lưu game, khám phá, nhiệm vụ, hai trùm, ruộng, nước, bè, bản đồ, tải vùng (Vitest, không cần trình duyệt, 10–60 giây tùy máy bận). Chạy một file: `npm test -- stamina`. Chạy hai nửa cùng lúc: `npm test -- --shard=1/2` và `2/2` |
+| `npm test` | 335 test (thêm 40 mục bảng cân bằng của hai trùm chỉ chạy khi có `BOT=1`): di chuyển, camera, bản đồ, cài đặt, chiến đấu, sáu nhân vật, phản ứng, bình máu, cấp địch theo vùng, lên cấp, lưu game, khám phá, nhiệm vụ, hai trùm, ruộng, nước, bè, bản đồ, tải vùng (Vitest, không cần trình duyệt, 10–60 giây tùy máy bận). Chạy một file: `npm test -- stamina`. Chạy hai nửa cùng lúc: `npm test -- --shard=1/2` và `2/2` |
 | `npm run typecheck` | Kiểm kiểu |
 | `npm run build`, `npm run preview` | Đóng gói vào `dist/` và chạy thử bản đóng gói |
 
@@ -20,7 +20,7 @@ src/main.ts               ghép hệ thống, thứ tự cập nhật
 src/data/                 MỌI chỉ số: player, camera, world (bản đồ, màu, ánh sáng), look (viền, mờ dần, cỏ, sỏi), controls, strings,
                           characters (đòn của sáu người), combat (né, khựng, khóa, bảng phản ứng, tường gốm, bình máu), growth (cấp, vũ khí, cây kỹ năng, phần thưởng), regions (tầm tải, gỡ vùng, `ZONES`: cấp từng vùng), enemies (địch, `foeAt`: chỉ số theo cấp, vị trí và cấp trại),
                           adventure (rương, câu đố, đảo nhỏ, phần thưởng), quest (đảo đền, cổng, dân làng, bước nhiệm vụ, lời thoại), boss (chỉ số trùm, từng đòn, sóng chuông, địch gọi ra)
-                          terraces (bố cục ruộng: tầng, thửa, hồ, bè, tay quay, trạm), fieldQuest (bước, lời thoại, rương, đàn vịt, trại ở ruộng), bull (trâu, cột đá, bùn, cửa nước), map (khu có tên, khung bản đồ)
+                          terraces (bố cục ruộng: tầng, thửa, hồ, bè, tay quay, trạm), fieldQuest (bước, lời thoại, rương, đàn vịt, trại ở ruộng), bull (trâu, cột đá, bùn, cửa nước), map (khu có tên, khung bản đồ), scenery (cò, chuồn chuồn, bù nhìn cảnh, gợn nước: chỉ là hình)
 src/settings/
   settings.ts             MỌI cài đặt của người chơi: kiểu, mặc định, khoảng cho phép, ba mức hình ảnh, kiểm dữ liệu, tự lưu
   keys.ts                 tên phím, gán phím, báo trùng, đổi chỗ
@@ -38,6 +38,7 @@ src/adventure/
   layout.ts               chỗ đặt dùng chung cho luật, hình và va chạm
   props.ts, AdventureView.ts   phần đứng yên gộp vào khối làng; phần động là một SkinnedMesh, cộng ván cầu sương
   Fields.ts, FieldsView.ts     luật và hình ở ruộng: tay quay, ba câu đố nước, đập, đàn vịt, rương, cầu dây
+  wildlife.ts                  cò trắng, chuồn chuồn ở ruộng; xương nằm chung mesh với FieldsView
   Journey.ts                   nhiệm vụ chính nối hai vùng: bước, đích, lời thoại, đều suy ra từ Progress
 src/water/                Water: mực nước ba hồ dâng hạ từ từ; Raft: bè tre trên một cung cố định. Không đụng hình
 src/audio/mixer.ts        kênh nhạc, hiệu ứng → âm lượng tổng. Chưa có nguồn âm nào nối vào
@@ -86,6 +87,8 @@ src/world/
   regions/Regions.ts      tải, gỡ vùng theo khoảng cách; release.ts trả bộ nhớ GPU; village.ts là vùng `lang` và bóng dáng nhìn từ xa
   regions/terraces.ts     vùng `ruong-bac-thang`: hình chi tiết và hình nhìn xa
   terraces/               shape (từ một điểm ra tầng, độ cao, hồ; không có hình), terrain, buildings, rice, water, ropeBridge, waterProps, questProps, strawDoll
+                          bank (vách đất vẽ trong shader), bankDecor (đá, rễ, dây leo, cỏ rủ), tones (màu lúa theo tầng), trails (lối mòn trên bờ ruộng), Wakes (gợn sóng khi lội)
+  noise.ts                ảnh nhiễu dùng chung cho nước, vách
   areas.ts                điểm này thuộc khu có tên nào, cho bản đồ
 src/ui/                   Hud (thanh thể lực, màn mờ, FPS, lời nhắc khóa chuột), BossBar (máu và giáp trùm), QuestHud (mục tiêu, dấu chỉ hướng, lời nhắc Tương tác, hội thoại), marker (chỗ đặt dấu chỉ), CombatHud (máu, chân dung, hồi chiêu, số sát thương, nút cảm ứng), portraits, StartCard (bắt đầu, tạm dừng), SettingsMenu (bảng Cài đặt), TeamMenu (Đội hình, Nâng cấp), WorldMap, mapDrawing (bản đồ phím M), dom (`make`, `cached`), style.css
 tests/                    helpers = khu thử bằng khối, villageHelpers = bản đồ thật, combatHelpers = sàn đấu thử, adventureHelpers = bản đồ thật kèm rương và câu đố (`fieldQuest` là ruộng), bot = người chơi máy chung cho mọi trận trùm, run.mjs = cách `npm test` gọi Vitest
@@ -156,6 +159,13 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 - Chỗ đặt ở ruộng ghi bằng `angle`, `out` tính từ `SUMMIT`, đổi ra tọa độ bằng `spot()`; độ cao lấy từ `terraceGround`, không ghi tay.
 - Nước: mức đã chọn nằm ở `Progress.water` (được lưu), mặt nước đang ở đâu nằm ở `Water.levels`. Mở bản lưu thì gọi `settle()` trước khi đặt người chơi vào chỗ.
 - Không được kẹt vì nước: tay quay luôn ở bờ khô, lòng hồ dốc thoải. `tests/water.test.ts` đi thử đủ 8 tổ hợp mực nước; thêm hồ, đồ vật gần hồ thì phải chạy lại.
+- Màu lúa chỉ lấy từ `fieldTint` (tones.ts): càng cao càng vàng. Bản đồ phím M dùng chung hàm này.
+- `trailDistance`, `dirtEdge` (lối mòn trên bờ ruộng) chỉ để tô đất và chừa cỏ. Luật chơi và chỗ trồng cây vẫn dùng `roadDistance`, đừng thay.
+- Vách ruộng tính nắng mượt theo góc (`bank.ts`), không dùng nấc sáng tối của `toon`: vách cong nên nấc tạo thành một mảng tối cắt ngang ngay sau thác.
+- Mặt nước là một mesh trong suốt, `kind` chọn loại: 0 ruộng, 1–3 hồ, 4 thác, 5 bọt, 6 hơi nước. Thác, bọt, hơi nước tan khi sát camera hoặc nằm giữa camera và người chơi.
+- Hiệu ứng cảnh tốn máy (lấp lánh, hơi nước, chuồn chuồn, bớt hạt nước) tắt theo `graphics.scenery`, shader đọc `viewInfo.scenery`. Mức Thấp để tắt.
+- Mọi ô giao diện cách mép bằng `--safe-left/right/top/bottom` trong style.css (20px cộng tai thỏ), không ghi số riêng. Thanh nào cũng vơi từ phải sang trái (`transform-origin: left`).
+- Mũi tên chỉ hướng tránh các ô giao diện bằng `clearOf` (marker.ts). Thêm ô cố định mới trên màn hình thì thêm lớp của nó vào `measure` trong `QuestHud.ts`.
 - Bè đã cập bệ thì mắc vào đó, không đẩy ra được nữa.
 - Vòng ngoài chỉ biết tới `combat.fight` và giao diện `Fight`, không hỏi riêng từng trùm. `player.pace` là phần tốc độ còn lại trong bùn, lấy từ `combat.bull.pace`; né và lao theo đòn không bị chậm.
 - Sân trùm có vòng chắn thì khai `fence`: Nét Mực của Dạ dừng trong vòng đó. Thiếu nó, một chiêu bấm lúc trâu ở mép làm mất cả trận.
@@ -209,6 +219,7 @@ tests/                    helpers = khu thử bằng khối, villageHelpers = b�
 | 4A. Thạch, Vy, Dạ, Đội hình, đủ phản ứng, lên cấp, tải vùng, phòng thử nghiệm | Xong (2026-12-25): 219 test đạt; đã chơi trọn một mạch từ Chơi mới trong Chrome thật (8 rương, 3 câu đố, 2 trại, cổng, hạ trùm bằng đội Dạ, Vy, Thạch trong 107 giây), tải lại trang ở 6 mốc, kể cả lúc bảng Nâng cấp đang mở; cả bản đóng gói; bản lưu bước 3 mở được. Chờ người dùng thử lực đòn của ba người mới, ngắm bằng Vy, điện thoại thật |
 | Cân bằng 4A: nứt giáp dần, bình máu, cấp địch theo vùng | Xong (2026-12-25): 244 test đạt; đã thử trong Chromium phím F, hủy khi né, tải lại trang, bản lưu cũ, vết nứt, cấp địch, ba khung điện thoại. Chờ người dùng đánh thử trùm |
 | 4B, Ruộng Bậc Thang: cầu dây, bản đồ phím M, bơi, nước và ba câu đố, Thạch vào đội, hai địch mới, Trâu Bùn Ngàn Năm | Xong (2026-12-26): 324 test đạt; đã chơi trọn từ Chơi mới tới Mảnh Lõi thứ hai trên bản đóng gói bằng phím giả lập, tải lại ở từng mốc kể cả lúc nước đang dâng và bè ở giữa hồ; mở được bản lưu v1 tới v4; khung điện thoại đứng và ngang. Ảnh ở [docs/ruong-bac-thang](docs/ruong-bac-thang). Chờ người dùng đánh thử trâu, thử điện thoại thật |
+| Chỉnh hình ảnh và giao diện Ruộng Bậc Thang (không đổi lối chơi, chỉ số) | Xong (2026-12-26): 335 test đạt; bản đóng gói mở được bản lưu v1, v3, v4, console không lỗi; khung điện thoại đứng và ngang có tai thỏ giả. Ảnh trước và sau: `docs/ruong-bac-thang/6-*.jpg`. Chờ người dùng xem lại |
 | 4B, phần còn lại: Rừng Tre Sương, Tàn Tích Tro, cốt truyện Vy và Dạ | Chưa làm |
 | 5. Âm thanh, hiệu ứng, cân bằng, tối ưu | Chưa làm |
 
@@ -324,3 +335,18 @@ Còn nợ từ bước 4B, Ruộng Bậc Thang:
 - Chơi tiếp ngay khi vừa mở trang ở bản lưu nằm trong ruộng phải chờ khoảng 5 giây sau màn mờ. Để bước 5.
 - Trong lượt chơi trọn chưa đánh trại sau đầm; trại này mới chỉ có test tự động.
 - Bơi, bản đồ, nút cửa nước trên điện thoại mới thử bằng khung giả lập.
+
+Còn nợ từ đợt chỉnh hình Ruộng Bậc Thang:
+- FPS bản đóng gói, Intel UHD, 1920×889, 8 lượt luân phiên với bản trước đợt này (mức Thấp 6 lượt, ngang 1344):
+
+  | Góc | GPU cũ / mới | FPS cũ / mới | Tam giác cũ / mới |
+  | --- | --- | --- | --- |
+  | Guồng tầng 3 | 6,4 / 7,3 ms | 83 / 83 | 392.137 / 395.576 |
+  | Nặng nhất ở ruộng (30, 35, nhìn 140) | 7,0 / 7,2 ms | 77 / 81 | 439.126 / 445.512 |
+  | Mép nam làng nhìn sang tây | 5,2 / 5,0 ms | 80 / 86 | 443.318 / 444.882 |
+  | Guồng tầng 3, mức Thấp | 3,3 / 3,3 ms | 132 / 142 | 189.848 / 193.114 |
+
+- Trận trâu giai đoạn 2: 82 FPS, GPU 6,9 ms, 5,7% khung chậm hơn 60 FPS, độ phân giải tự hạ còn 1728.
+- Quét 678 góc ở ruộng: không góc nào vượt trần, nặng nhất khoảng 446.000 tam giác, 94 lệnh vẽ.
+- Quét 448 góc ở làng thấy 2 góc ở mép nam vượt trần tam giác: (24, 48) và (12, 48) nhìn sang tây, 465.784 và 465.608. Bản trước cũng đã vượt (464.772 và 461.653), lúc vừa chuyển mức hình. Chưa sửa.
+- Địch lội nước mới xem bằng cách thả địch xuống ruộng, chưa gặp trong một trận chơi thật.

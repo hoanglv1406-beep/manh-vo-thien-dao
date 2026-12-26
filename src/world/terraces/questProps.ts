@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CHEST } from "../../data/adventure";
 import { FIELD_CHESTS, FIELD_NPCS, SCARECROWS } from "../../data/fieldQuest";
+import { LONE_DOLLS } from "../../data/scenery";
 import type { Part } from "../../player/HeroRig";
 import type { Batch } from "../Batch";
 import { outward, spot, terraceGround } from "./shape";
@@ -15,7 +16,7 @@ export function addQuestProps(batch: Batch) {
   // Thạch có khối bật tắt riêng vì sau này anh đi mất.
   for (const { id, angle, out } of FIELD_NPCS) if (id !== "potter") { const { x, z } = spot(angle, out); batch.at(x, terraceGround(x, z), z, 0, () => batch.ghostBox(0.62, 1.7, 0.62, 0, 0.8, 0, THIN)); }
 
-  SCARECROWS.forEach(({ angle, out, turn = 0 }, i) => {
+  [...SCARECROWS, ...LONE_DOLLS].forEach(({ angle, out, turn = 0 }, i) => {
     const { x, z } = spot(angle, out), { pole, body, head, face, arm } = strawDoll();
     const put = (parts: Part[], x = 0, y = 0, turnZ = 0, line = true) => { for (const [shape, color] of parts) batch.put(shape.rotateZ(turnZ).translate(x, y, 0), color, false, line); };
     batch.at(x, terraceGround(x, z), z, outward(angle) + turn, () => {

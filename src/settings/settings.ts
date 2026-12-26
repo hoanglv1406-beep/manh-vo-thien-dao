@@ -22,6 +22,8 @@ export interface SettingsData {
     shadows: ShadowLevel;
     /** Các tỷ lệ dưới đây: 1 là 100%. */
     grass: number; view: number; resolution: number; outline: number;
+    /** Lấp lánh mặt nước, hơi nước, giọt bắn, chuồn chuồn, bớt đá và dây leo ở vách. Chỉ là hình, không đụng luật chơi. */
+    scenery: boolean;
     fov: number; shake: boolean; showFps: boolean;
   };
   audio: { master: number; music: number; effects: number; muted: boolean };
@@ -47,9 +49,9 @@ const SHADOWS: readonly ShadowLevel[] = ["off", "low", "medium", "high"];
 
 /** Ba mức có sẵn. Mức đang dùng được suy ra từ từng mục, không lưu riêng, nên không bao giờ lệch nhau. */
 export const PRESETS = {
-  low: { shadows: "off", grass: 0.35, view: 0.7, resolution: 0.7, outline: 0 },
-  medium: { shadows: "medium", grass: 0.7, view: 0.85, resolution: 0.85, outline: 1 },
-  high: { shadows: "high", grass: 1, view: 1, resolution: 1, outline: 1 },
+  low: { shadows: "off", grass: 0.35, view: 0.7, resolution: 0.7, outline: 0, scenery: false },
+  medium: { shadows: "medium", grass: 0.7, view: 0.85, resolution: 0.85, outline: 1, scenery: true },
+  high: { shadows: "high", grass: 1, view: 1, resolution: 1, outline: 1, scenery: true },
 } satisfies Record<string, Partial<SettingsData["graphics"]>>;
 export type Preset = keyof typeof PRESETS;
 
@@ -112,6 +114,9 @@ export function cleanSettings(raw: unknown, fallback: SettingsData): SettingsDat
       else if (typeof value === "boolean") clean[group][name] = value;
     }
   }
+  // Bản lưu cài đặt cũ chưa có mục này: ai đang chọn mức Thấp thì vẫn là mức Thấp.
+  const given = isObject(raw) && isObject(raw.graphics) ? raw.graphics : null, { graphics } = clean as unknown as SettingsData;
+  if (given && !("scenery" in given) && presetOf({ ...graphics, scenery: false }) === "low") graphics.scenery = false;
   return clean as unknown as SettingsData;
 }
 

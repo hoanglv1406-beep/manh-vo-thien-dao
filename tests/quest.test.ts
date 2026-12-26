@@ -6,7 +6,7 @@ import { CHESTS, MIST_BRIDGE, MIST_ISLE, PUZZLES } from "../src/data/adventure";
 import { ELDER_LINES, GATE, NPCS, SEALS, TEMPLE, TEMPLE_ISLE } from "../src/data/quest";
 import { captureGame, restoreProgress } from "../src/save/session";
 import { cleanSave } from "../src/save/save";
-import { markerSpot } from "../src/ui/marker";
+import { clearOf, markerSpot } from "../src/ui/marker";
 import { ground } from "../src/world/Village";
 import { quest } from "./adventureHelpers";
 import { DT, FakeInput, run } from "./helpers";
@@ -184,6 +184,16 @@ describe("dấu chỉ hướng", () => {
   test("thấy đích thì ghim đúng chỗ", () => {
     const { x, y, angle } = spot(0, 2, -20);
     expect([Math.round(x), Math.round(y), angle]).toEqual([640, 360, null]);
+  });
+  test("mũi tên tránh khung đội hình và ô mục tiêu, ghim đúng chỗ thì để yên", () => {
+    const team = { left: 1040, top: 250, right: 1260, bottom: 470 }, goal = { left: 20, top: 20, right: 310, bottom: 100 }, spell = { left: 1186, top: 614, right: 1260, bottom: 688 }, blocks = [goal, team, spell];
+    const at = (x: number, y: number, angle: number | null) => { const spot = clearOf({ x, y, angle }, blocks, 1280, 720); return [spot.x, spot.y, spot.angle]; };
+    expect(at(1236, 360, 0)).toEqual([1236, 496, 0]);
+    expect(at(44, 64, 3)).toEqual([44, 126, 3]);
+    expect(at(300, 64, -2)).toEqual([336, 64, -2]);
+    expect(at(1236, 624, 1)).toEqual([1236, 570, 1]);
+    expect(at(1236, 360, null)).toEqual([1236, 360, null]);
+    expect(at(640, 624, 1)).toEqual([640, 624, 1]);
   });
   test("ngoài khung hình và sau lưng thì mũi tên nằm ở mép, đúng phía phải quay", () => {
     for (const [x, z, sign] of [[60, -10, 1], [-60, -10, -1], [15, 20, 1], [-15, 20, -1], [2, 30, 1]]) {

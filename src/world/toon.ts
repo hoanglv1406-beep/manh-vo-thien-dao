@@ -22,6 +22,8 @@ export const viewInfo = {
   outline: { value: 1 },
   grass: { value: 1 },
   view: { value: 1 },
+  /** 1 là đủ chi tiết cảnh, 0 là mức Thấp. */
+  scenery: { value: 1 },
 };
 
 export function updateViewInfo(camera: THREE.PerspectiveCamera, lam: THREE.Vector3, pixelsHigh: number) {
@@ -34,6 +36,7 @@ settings.watch(({ graphics }) => {
   viewInfo.outline.value = graphics.outline;
   viewInfo.grass.value = graphics.grass;
   viewInfo.view.value = graphics.view;
+  viewInfo.scenery.value = Number(graphics.scenery);
 });
 
 type Shader = Parameters<THREE.Material["onBeforeCompile"]>[0];

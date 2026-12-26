@@ -110,11 +110,11 @@ export const WHEELS: { angle: number; out: number }[] = [
 ];
 export const WHEEL = { radius: 2.3, wide: 0.85, spokes: 10, spin: 0.7 };
 
-/** Dòng nước đổ từ tầng tier xuống tầng dưới. */
+/** Dòng nước đổ từ tầng tier xuống tầng dưới. Chỉ để nhìn, không chặn đường. */
 export const FALLS: { tier: number; angle: number; wide: number }[] = [
-  { tier: 1, angle: -5, wide: 1.4 }, { tier: 1, angle: -36, wide: 1.8 }, { tier: 2, angle: -24.5, wide: 1.6 }, { tier: 2, angle: 5, wide: 1.3 },
-  { tier: 3, angle: -6, wide: 1.4 }, { tier: 3, angle: 24.3, wide: 1.6 }, { tier: 4, angle: 8, wide: 1.4 }, { tier: 4, angle: -30, wide: 1.4 },
-  { tier: 5, angle: 45, wide: 2 }, { tier: 5, angle: -36, wide: 1.6 },
+  { tier: 1, angle: -5, wide: 2.6 }, { tier: 1, angle: -36, wide: 3.2 }, { tier: 2, angle: -24.5, wide: 2.9 }, { tier: 2, angle: 5, wide: 2.5 },
+  { tier: 3, angle: -6, wide: 2.6 }, { tier: 3, angle: 24.3, wide: 3.2 }, { tier: 4, angle: 8, wide: 2.6 }, { tier: 4, angle: -28.4, wide: 2.2 },
+  { tier: 5, angle: 45, wide: 3.2 }, { tier: 5, angle: -36, wide: 2.6 },
 ];
 
 export const TERRACE_POLES: { angle: number; out: number }[] = [
@@ -143,13 +143,19 @@ export const TERRACE_BAMBOO: { angle: number; out: number }[] = [
 export const TERRACE_COLORS = {
   mud: "#7b5d43", wetMud: "#6a4d38", lakeBed: "#93805c", arena: "#806449",
   bank: ["#b98a5c", "#a67a4e", "#8f6542"],
-  rice: { young: ["#a6d95c", "#d8f08a"], green: ["#6fb945", "#a9dc5c"], gold: ["#d6b341", "#f4da72"] },
-  /** Màu thửa ruộng khi nhìn từ xa, lúc khóm lúa đã thưa. */
-  field: { none: "#9ccfe0", young: "#a5d6a0", green: "#83c55c", gold: "#dcc25c" },
-  shallow: "#7fb9ae", deep: "#2f7f8c",
+  /** Lúa từ tầng thấp nhất (xanh non) tới tầng cao nhất (vàng óng): gốc, ngọn, và cả thửa khi nhìn từ xa. Xem `tones.ts`. */
+  rice: { leaf: ["#5fb340", "#86bd42", "#b3bb40", "#d2ab3a", "#d99a2e"], tip: ["#a4de5e", "#c3e264", "#e2de6a", "#f3d364", "#fbcb58"], field: ["#7cc557", "#9bc955", "#c0c855", "#dabd52", "#e2ae48"] },
+  /** Thửa để trống, chỉ có nước. */
+  pond: "#9ccfe0",
+  /** Nước từ mép vào giữa, rồi màu trời và mây soi trên mặt nước. */
+  shore: "#b9c79a", shallow: "#6fb8ab", deep: "#1f6f80",
+  mirror: { low: "#b3dbe2", high: "#58a5d2", cloud: "#eef8f6" },
 };
 
+/** Đá, rễ, dây leo, cỏ rủ trên bờ dốc: tầm vẽ, mỗi đoạn dài bao nhiêu mét, và mỗi tầng rải từ -wide tới wide độ. */
+export const BANK_DECOR = { near: 24, chunk: 2.6, wide: [0, 62, 70, 82, 100, 125, 180] };
+
 /** Khóm lúa: số khóm mỗi mét vuông, và tầm nhìn riêng vì lúa cao hơn cỏ. */
-export const RICE = { perMeter: 5.2, height: 0.62, spread: 0.17, blades: 8, cell: 34, thinFrom: 12, thinTo: 31, thinShare: 0.28, fadeFrom: 48, end: 78 };
+export const RICE = { perMeter: 5.2, height: 0.62, spread: 0.18, blades: 7, cell: 34, thinFrom: 12, thinTo: 28, thinShare: 0.24, fadeFrom: 42, end: 66 };
 /** Cỏ trên bờ: số khóm, và ô to hơn ở làng để ít lệnh vẽ hơn. */
-export const TERRACE_GRASS = { count: 19500, cell: 24 };
+export const TERRACE_GRASS = { count: 16800, cell: 24 };

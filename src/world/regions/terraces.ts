@@ -27,7 +27,7 @@ export const terraceRegion = (water?: WaterView): RegionSpec => ({
 /** Núi ruộng nhìn từ làng: các tầng, màu nước và màu lúa theo mặt, vài mái nhà và tán cây. Một mesh, dưới 6.000 tam giác. */
 export function farTerraces() {
   const { top, under } = terraceGeometry(4.4, 6, false), flat = paint(top, "#ffffff"), points = flat.getAttribute("position"), colors = flat.getAttribute("color"), normals = flat.getAttribute("normal");
-  const tint = new THREE.Color(), out: number[] = [], bank = TERRACE_COLORS.bank.map(bytesOf), pond = bytesOf(TERRACE_COLORS.field.none);
+  const tint = new THREE.Color(), out: number[] = [], bank = TERRACE_COLORS.bank.map(bytesOf), pond = bytesOf(TERRACE_COLORS.pond);
   for (let i = 0; i < points.count; i += 3) {
     const x = (points.getX(i) + points.getX(i + 1) + points.getX(i + 2)) / 3, z = (points.getZ(i) + points.getZ(i + 1) + points.getZ(i + 2)) / 3;
     let bytes: number[];

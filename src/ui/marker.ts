@@ -26,3 +26,20 @@ export function markerSpot(camera: THREE.PerspectiveCamera, at: THREE.Vector3, {
   const reach = Math.min(dx > 0 ? (right - cx) / dx : dx < 0 ? (left - cx) / dx : Infinity, dy > 0 ? (floor - cy) / dy : dy < 0 ? (top - cy) / dy : Infinity);
   return { x: cx + dx * reach, y: cy + dy * reach, angle: Math.atan2(dy, dx) };
 }
+
+/** Một ô giao diện, điểm ảnh tính từ góc trên bên trái. */
+export interface MarkerBlock { left: number; top: number; right: number; bottom: number }
+
+/** Số mét nằm dưới mũi tên, nên phía trên một ô phải chừa thêm chừng này. */
+const LABEL = 18;
+
+/** Mũi tên dồn ra mép mà rơi vào ô giao diện thì trượt vào phía trong, hoặc lên xuống về phía giữa màn hình, lấy đường ngắn hơn. Ghim đúng chỗ đích thì để yên. */
+export function clearOf(spot: MarkerSpot, blocks: readonly MarkerBlock[], width: number, height: number, gap = 26): MarkerSpot {
+  if (spot.angle === null) return spot;
+  for (const { left, top, right, bottom } of blocks) {
+    if (spot.x < left - gap || spot.x > right + gap || spot.y < top - gap - LABEL || spot.y > bottom + gap) continue;
+    const inward = left + right < width ? right + gap : left - gap, along = top + bottom > height * 1.2 ? top - gap - LABEL : bottom + gap;
+    if (Math.abs(inward - spot.x) <= Math.abs(along - spot.y)) spot.x = inward; else spot.y = along;
+  }
+  return spot;
+}

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CHESTS, MIST_BRIDGE, MIST_ISLE, WIND_WAY } from "../data/adventure";
+import { MIST_BRIDGE, MIST_ISLE, WIND_WAY, type ChestSpec } from "../data/adventure";
 import { GATE, TEMPLE_ISLE } from "../data/quest";
 import { VILLAGE_ISLAND } from "../data/world";
 import { groundHeight, insideRim } from "../world/Island";
@@ -9,8 +9,8 @@ type Ground = (x: number, z: number) => number;
 /** Góc mà chong chóng đón đúng gió: quay mặt về phía gió thổi tới. */
 export const INTO_WIND = Math.atan2(-WIND_WAY.x, -WIND_WAY.z);
 
-/** Chỗ đặt rương trong thế giới. Luật, hình ảnh và khối va chạm cùng dùng bảng này. */
-export const chestSpots = (ground: Ground) => CHESTS.map(spec => ({ spec, at: new THREE.Vector3(spec.x, spec.y ?? ground(spec.x, spec.z), spec.z) }));
+/** Chỗ đặt rương trong thế giới. Luật, hình ảnh và khối va chạm cùng dùng hàm này. */
+export const chestSpots = (chests: readonly ChestSpec[], ground: Ground) => chests.map(spec => ({ spec, at: new THREE.Vector3(spec.x, spec.y ?? ground(spec.x, spec.z), spec.z) }));
 
 /** Hai đầu cầu sương, mặt trên. Hướng đi từ mép làng sang tâm đảo. */
 export function mistBridgeEnds() {

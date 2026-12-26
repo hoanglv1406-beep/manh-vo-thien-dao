@@ -1,4 +1,3 @@
-import type { HeroId } from "./characters";
 import type { IslandSpec } from "./world";
 
 /** Khám phá: rương, câu đố, đảo nhỏ. Mét, giây, radian. Id đã phát hành thì không đổi, vì bản lưu ghi theo id. */
@@ -10,6 +9,8 @@ export interface ChestSpec {
   turn: number;
   /** Độ cao mặt sàn, khi rương không nằm trên mặt đất. */
   y?: number;
+  /** Rương chỉ hiện ra khi câu đố này đã giải. */
+  after?: string;
 }
 
 export const CHESTS: readonly ChestSpec[] = [
@@ -46,10 +47,7 @@ export const PINWHEELS = {
 };
 
 export type Symbol = "leaf" | "moon" | "wave" | "kite";
-/** Câu đố cần đúng một người: tới gần mà đội thiếu người đó thì nhắc. Đi quá xa rồi quay lại thì nhắc lần nữa. */
-export const PUZZLE_NEEDS: { puzzle: PuzzleId; hero: HeroId; x: number; z: number }[] = [
-  { puzzle: "thap-den", hero: "nhien", x: 33.6, z: -9.8 }, { puzzle: "cau-suong", hero: "moc", x: -34, z: 0.5 },
-];
+/** Tới gần câu đố chừng near mét mà đội thiếu người thì nhắc. Đi quá far rồi quay lại thì nhắc lần nữa. */
 export const NEED_REACH = { near: 6, far: 14 };
 
 export const LAMPS = {

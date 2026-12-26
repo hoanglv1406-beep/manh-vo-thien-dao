@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import type { PromptKind } from "../src/adventure/Adventure";
-import { Fields, type FieldEvent } from "../src/adventure/Fields";
+import type { PromptKind } from "../src/adventure/events";
+import { Fields } from "../src/adventure/Fields";
+import type { ZoneEvent } from "../src/adventure/ZoneRules";
 import { Progress } from "../src/adventure/Progress";
 import { PLAYER } from "../src/data/player";
 import { CAVE, CRANKS, ISLET, LAKE, LAKES, PIER, RAFT, TERRACE_ISLAND } from "../src/data/terraces";
@@ -21,7 +22,7 @@ const HIGH = tierY(LAKES[0].tier) + LAKE.high;
 function fields(at: { x: number; y?: number; z: number }, levels: readonly boolean[] = LAKES.map(({ high }) => high), progress = new Progress()) {
   if (last) last.raft["toggle"].on = false;
   LAKES.forEach(({ id }, i) => { progress.water[id] = levels[i]; });
-  const water = new Water(progress), main = last = new Fields(world, progress, water), input = new FakeInput(), events: FieldEvent[] = [];
+  const water = new Water(progress), main = last = new Fields(world, progress, water), input = new FakeInput(), events: ZoneEvent[] = [];
   const player = makePlayer(world, [at.x, at.y ?? terraceGround(at.x, at.z) + 0.05, at.z], { water });
   /** Đi về một hướng nhìn; each trả về false thì dừng. */
   const play = (seconds: number, each?: (time: number) => boolean | void, view = 0) => {
@@ -207,7 +208,7 @@ describe("ba câu đố nước", () => {
     expect(progress.puzzles.has("ba-guong"), "nước còn đang rút").toBe(false);
     play(4);
     expect(progress.puzzles.has("ba-guong")).toBe(true);
-    expect(events).toContainEqual({ type: "solved", puzzle: "ba-guong" });
+    expect(events).toContainEqual({ type: "solved", zone: "ruong-bac-thang", puzzle: "ba-guong" });
     water.toggle(0);
     play(1);
     expect([0, 1, 2].map(i => water.turning(i))).toEqual([1, 1, 1]);

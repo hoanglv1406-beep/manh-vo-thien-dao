@@ -6,8 +6,8 @@ import type { HeroId } from "../data/characters";
 import type { ActionName } from "../combat/Fighter";
 import { BACKSTEP_POSE, DODGE_POSE, DOWN_POSE, DRINK_POSE, HURT_POSE, STRIKES, type Pose } from "./attackPoses";
 import type { PlayerController } from "./PlayerController";
+import { HIDDEN } from "./skeleton";
 
-const HIDDEN = 1e-4;
 const ZERO: [number, number, number] = [0, 0, 0];
 
 /** Động tác chiến đấu đang làm, để vẽ. */

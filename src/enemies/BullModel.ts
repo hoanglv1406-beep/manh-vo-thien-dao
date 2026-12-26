@@ -1,12 +1,11 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { PILLAR } from "../data/bull";
 import { COLORS } from "../data/world";
 import { limb, skinLine, skinPieces, type Part, type RigPiece } from "../player/HeroRig";
-import { paint } from "../world/Batch";
 import { CRACK_PARTS, fissure, split, type Spot } from "./BossModel";
 import { fadeable, patch } from "../world/toon";
 import { foeMaterial } from "./FoeModel";
+import { addPiece, jointsInto } from "../player/skeleton";
 
 const HIDE = "#6d6675", HIDE_DARK = "#544d5c", BELLY = "#8d8189", MUZZLE = "#c9b2a6", HORN = "#453c48", HORN_RING = "#cdb88a", HOOF = "#33292f";
 const CRUST = "#94724e", CRUST_DARK = "#77593d", CRUST_LIGHT = "#b08f63", WET = "#3a2a28", WET_LIGHT = "#54403a", REED = "#7f9a4a", MOSS = "#6f8f46";
@@ -73,22 +72,9 @@ const veiled = <T extends THREE.Material>(material: T, seen: number[], line = fa
 
 export function createBull(posts: { pillars: readonly { at: THREE.Vector3 }[]; sluices: readonly { at: THREE.Vector3; turn: number }[] }): BullModel {
   const group = new THREE.Group(), bones: THREE.Bone[] = [], pieces: RigPiece[] = [];
-  const joint = (parent: THREE.Object3D, x: number, y: number, z: number, turn = 0) => {
-    const bone = new THREE.Bone();
-    bone.position.set(x, y, z);
-    bone.rotation.y = turn;
-    parent.add(bone);
-    bones.push(bone);
-    return bone;
-  };
+  const joint = jointsInto(bones);
   /** owner 0 là trâu, 1 là đồ quanh sân: hai bộ màu nháy riêng. */
-  const attach = (bone: THREE.Bone, parts: Part[], { ember = 0, outline = true, owner = 0, veil = 0 } = {}) => {
-    const geometry = mergeGeometries(parts.map(([shape, color]) => paint(shape, color))), { count } = geometry.getAttribute("position");
-    geometry.setAttribute("owner", new THREE.BufferAttribute(new Float32Array(count).fill(owner), 1));
-    geometry.setAttribute("ember", new THREE.BufferAttribute(new Float32Array(count).fill(ember), 1));
-    geometry.setAttribute("veil", new THREE.BufferAttribute(new Float32Array(count).fill(veil), 1));
-    pieces.push({ bone, geometry, outline });
-  };
+  const attach = (bone: THREE.Bone, parts: Part[], { ember = 0, outline = true, owner = 0, veil = 0 } = {}) => addPiece(pieces, bone, parts, { owner, ember, veil }, outline);
   const glow = (bone: THREE.Bone, parts: Part[]) => attach(bone, parts, { ember: 1, outline: false });
   const shell: THREE.Bone[] = [], mud: THREE.Bone[] = [];
   const layer = (list: THREE.Bone[], parent: THREE.Bone, parts: Part[]) => { const bone = joint(parent, 0, 0, 0); list.push(bone); attach(bone, parts); };

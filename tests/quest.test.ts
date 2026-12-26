@@ -1,14 +1,14 @@
 import * as THREE from "three";
 import { describe, expect, test } from "vitest";
 import { Progress } from "../src/adventure/Progress";
-import { linesOf, questStep, questTarget } from "../src/adventure/Quest";
+import { linesOf } from "../src/adventure/Quest";
 import { CHESTS, MIST_BRIDGE, MIST_ISLE, PUZZLES } from "../src/data/adventure";
 import { ELDER_LINES, GATE, NPCS, SEALS, TEMPLE, TEMPLE_ISLE } from "../src/data/quest";
 import { captureGame, restoreProgress } from "../src/save/session";
 import { cleanSave } from "../src/save/save";
 import { clearOf, markerSpot } from "../src/ui/marker";
 import { ground } from "../src/world/Village";
-import { quest } from "./adventureHelpers";
+import { quest, questStep, questTarget } from "./adventureHelpers";
 import { DT, FakeInput, run } from "./helpers";
 import { spawnAt, toward, village, walkTo } from "./villageHelpers";
 
@@ -33,7 +33,7 @@ describe("chuỗi nhiệm vụ", () => {
       expect(questStep(again)).toBe(step);
       const world = quest([0, 0.5, 20], again);
       world.adventure.restore();
-      expect(world.adventure.gate.rise).toBe(progress.flags.has("gateOpen") ? 1 : 0);
+      expect(world.adventure.village.gate.rise).toBe(progress.flags.has("gateOpen") ? 1 : 0);
       expect(world.adventure.drain()).toEqual([]);
     };
     reload("meet");
@@ -76,7 +76,7 @@ describe("chuỗi nhiệm vụ", () => {
     for (const id of PUZZLES.slice(0, 2)) made.progress.puzzles.add(id);
     knock(made);
     expect(made.seen).toEqual(["gateShut"]);
-    expect(made.adventure.gate.opened).toBe(false);
+    expect(made.adventure.village.gate.opened).toBe(false);
   });
 
   test("ba ô ấn ứng với ba câu đố", () => { expect(SEALS.map(({ puzzle }) => puzzle).sort()).toEqual([...PUZZLES].sort()); });

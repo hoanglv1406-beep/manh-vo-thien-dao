@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { paint } from "../world/Batch";
 import { hideWithoutOutline } from "../world/Outline";
 import { patch, toon, viewInfo } from "../world/toon";
+import { addPiece, jointsInto } from "./skeleton";
 
 export const WOOD = "#b98350", WOOD_DARK = "#6b432a", CLOTH = "#f4efe0", LASH = "#2b1b24";
 
@@ -122,18 +122,8 @@ export interface BowRig { cords: THREE.Bone[]; nock: THREE.Bone; cordLong: numbe
 export function createRig({ name, thigh = 0.33, shin = 0.39, back = 0.5, shoulder = 0.2, hairSide = [0.178, 0.25, 0.085], nape: napeAt = [0, 0.1, -0.19], ribbon: ribbonAt = [0, 0.372, -0.165], scarf = [0.07, 0.47, -0.13], scarfLength = 0.22, glider: sails }: RigShape) {
   const body = softFace(toon({ vertexColors: true, transparent: true })), line = skinLine({ transparent: true });
   const bones: THREE.Bone[] = [], pieces: RigPiece[] = [];
-  const attach = (bone: THREE.Bone, parts: Part[], { outline = true, soft = 0 } = {}) => {
-    const geometry = mergeGeometries(parts.map(([shape, color]) => paint(shape, color)));
-    geometry.setAttribute("soft", new THREE.BufferAttribute(new Float32Array(geometry.getAttribute("position").count).fill(soft), 1));
-    pieces.push({ bone, geometry, outline });
-  };
-  const joint = (parent: THREE.Object3D, x: number, y: number, z: number) => {
-    const bone = new THREE.Bone();
-    bone.position.set(x, y, z);
-    parent.add(bone);
-    bones.push(bone);
-    return bone;
-  };
+  const attach = (bone: THREE.Bone, parts: Part[], { outline = true, soft = 0 } = {}) => addPiece(pieces, bone, parts, { soft }, outline);
+  const joint = jointsInto(bones);
 
   const group = new THREE.Group(), hipsY = thigh + shin;
   group.name = name;

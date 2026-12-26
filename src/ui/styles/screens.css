@@ -1,0 +1,70 @@
+/* Phím chia hai cột cho thẻ không cao quá màn hình. */
+@media (min-width: 800px) and (pointer: fine) {
+  .card:not(.settings) { width: min(680px, var(--room-wide)); }
+  .keys-desktop { columns: 2; column-gap: 30px; }
+  .keys-desktop div { grid-template-columns: 104px 1fr; break-inside: avoid; }
+}
+@media (pointer: coarse) {
+  .keys-desktop { display: none; }
+  .keys-touch { display: block; }
+}
+@media (max-width: 560px) {
+  .card { left: var(--safe-left); top: auto; bottom: var(--safe-bottom); translate: none; padding: 22px 22px 24px; }
+  /* Chừa phần trên màn hình để thấy hình ảnh thay đổi. */
+  .settings { height: min(620px, 74dvh); padding: 16px 0 0; }
+  .settings h1, .tabs, .page, .settings-foot { padding-left: 18px; padding-right: 18px; }
+  .row { grid-template-columns: minmax(0, 1fr) 82px; gap: 0 12px; padding: 5px 0; }
+  .row-name { grid-column: 1 / 3; }
+  .row:has(.switch) .row-name { grid-column: 1; }
+  .switch { grid-column: 2; }
+  .choice { grid-column: 1 / 3; }
+  .key-row { grid-template-columns: minmax(0, 1fr) 88px 112px; gap: 6px; }
+  .key { flex-basis: 84px; }
+  .settings.map-menu { left: var(--safe-left); translate: none; height: min(800px, 92dvh, var(--room-high)); }
+  .map-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .map-side { border-left: 0; border-top: 1px solid var(--edge); padding: 12px 18px; }
+  .map-menu .tabs { gap: 16px; }
+  .map-menu .tab { font-size: 14.5px; white-space: nowrap; }
+  .map-zone span { font-size: 12.5px; }
+  .map-area { font-size: 12.5px; }
+  .map-zone b { font-size: 14px; }
+  .settings.team-menu { height: min(760px, 88dvh, var(--room-high)); }
+  .team-lock { margin: 10px 18px 0; }
+  .slots { gap: 8px; }
+  .slot { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; padding: 6px; }
+  .slot .face { grid-row: auto; }
+  .slot b { font-size: 16px; }
+  .people { grid-template-columns: minmax(0, 1fr); }
+  .about div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .who { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .who-one { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: center; gap: 6px; text-align: left; padding: 4px; }
+  .who-one .face { margin: 0; border-width: 2px; border-radius: 8px; }
+  .tree { grid-template-columns: minmax(0, 1fr); }
+  .branch { gap: 12px; }
+  .node + .node::before { top: -13px; height: 12px; }
+}
+@media (max-height: 520px) {
+  /* Màn hình thấp: hai cột nút chiếm hết bên phải, nên lời nhắc xuống giữa đáy. */
+  .touch-on .prompt { bottom: calc(2px + var(--safe-bottom)); left: 44%; }
+  .card { padding: 14px 20px 16px; width: min(560px, var(--room-wide)); }
+  .card h1 { font-size: 23px; margin-bottom: 4px; }
+  .card-note { margin-bottom: 8px; }
+  .keys { margin-bottom: 10px; font-size: 13.5px; }
+  .keys div { padding: 4px 0; }
+  .play { min-height: 44px; }
+  .settings { padding: 10px 0 0; }
+  .settings.map-menu { width: var(--room-wide); }
+  .map-menu h1 { display: none; }
+  .map-body { grid-template-columns: minmax(0, 1fr) 236px; }
+  .map-side { padding: 10px 16px; }
+  .map-side h2 { margin-top: 12px; }
+  .map-zone b { font-size: 13px; }
+  .map-zone span { font-size: 12px; }
+  .map-area { font-size: 12.5px; }
+  .settings-foot { padding-top: 8px; padding-bottom: 10px; }
+  .team-menu .page-note { margin: 4px 0 8px; }
+  .slot { grid-template-columns: 48px minmax(0, 1fr); padding: 6px; }
+  .who-one .face { width: 48px; margin: 0 auto 4px; }
+  .team-lock { margin-top: 8px; padding: 6px 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .card, .stamina, .switch, .switch::before, .lock-hint { transition: none; } .goal.fresh { animation: none; } }

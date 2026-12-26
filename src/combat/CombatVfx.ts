@@ -6,10 +6,12 @@ import type { Target } from "./Target";
 import type { ActionName } from "./Fighter";
 import { BOSS, SLAM, SWEEP, WAVE } from "../data/boss";
 import type { DuelNews } from "../enemies/Duel";
-import { EMBERS, INKS, MISTS, pick, rand, REACTION_VFX, type Stamp } from "./reactionVfx";
+import { EMBERS, INKS, MISTS, REACTION_VFX, type Stamp } from "./reactionVfx";
 import { BullVfx } from "./BullVfx";
 import { HeroVfx, type HeroKit } from "./HeroVfx";
-import { DECAL, Decals, Puffs, Slashes, vfxTime, WaveWalls } from "./vfxPools";
+import { DECAL, Decals } from "./Decals";
+import { Puffs, Slashes, vfxTime, WaveWalls } from "./vfxPools";
+import { pick, rand } from "../core/random";
 
 const WARN = "#ff4326", WARN_HOT = "#ff8a2a";
 const ASH = ["#5b4b4d", "#3d3234", "#7a6664"];

@@ -4,8 +4,7 @@ import { DETAIL, TERRACE_REGION } from "../../data/regions";
 import { TERRACE_COLORS, TERRACE_HOUSES, WATCHTOWERS } from "../../data/terraces";
 import { COLORS, HOUSE } from "../../data/world";
 import { paint } from "../Batch";
-import { hideFar } from "../Place";
-import { signTexts } from "../Signs";
+import { hangSigns } from "../Signs";
 import { paintedMaterial } from "../toon";
 import { bytesOf, terraceBytes, terraceGeometry } from "../terraces/terrain";
 import { groundInfo, spot, terraceGround } from "../terraces/shape";
@@ -17,8 +16,7 @@ export const terraceRegion = (water?: WaterView): RegionSpec => ({
   id: "ruong-bac-thang", ...TERRACE_REGION, ground: terraceGround, detail: DETAIL.terraces,
   *raise() {
     const { group, solids, update } = yield* raiseTerraces(water);
-    const texts = signTexts(terraceGround, terraceSigns), nearTexts = hideFar(texts);
-    group.add(texts);
+    const nearTexts = hangSigns(group, terraceGround, terraceSigns);
     return { group, solids, update: (time, dt, eye, lam, shade) => { update(time, dt, eye, lam, shade); nearTexts(eye); } };
   },
   far: farTerraces,

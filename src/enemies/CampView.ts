@@ -7,9 +7,9 @@ import { release } from "../world/regions/release";
 import type { Camp } from "./Camp";
 import type { Enemy } from "./Enemy";
 import { createFoes, type FoeBones } from "./FoeModel";
+import { HIDDEN } from "../player/skeleton";
 
 const { clamp, smoothstep } = THREE.MathUtils;
-const HIDDEN = 1e-4;
 
 /** Dáng đích của một con địch trong khung hình này. Góc là radian. */
 interface Pose { y: number; lean: number; tilt: number; twist: number; head: number; armL: number; armR: number; armRSide: number; look: number; plate: number; size: number; glow: number; rate: number }

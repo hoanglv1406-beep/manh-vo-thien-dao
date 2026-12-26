@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, test } from "vitest";
 import { Progress } from "../src/adventure/Progress";
-import { questStep } from "../src/adventure/Quest";
 import { BOSS, DUEL, GUARDS, SLAM, SWEEP, type BossMoveName } from "../src/data/boss";
 import { HEROES } from "../src/data/characters";
 import { COMBAT, REACTIONS } from "../src/data/combat";
@@ -12,14 +11,14 @@ import type { DuelNews } from "../src/enemies/Duel";
 import { cleanSave } from "../src/save/save";
 import { captureGame, restoreParty, restoreProgress } from "../src/save/session";
 import { village } from "./villageHelpers";
-import { quest } from "./adventureHelpers";
+import { quest, questStep } from "./adventureHelpers";
 import { autoplay, equip, hop, table, type BotOptions } from "./bot";
 
 const { home, floor, center } = DUEL, MOVES = Object.keys(BOSS.moves) as BossMoveName[];
 /** Trận đã mở: cổng xong, người chơi đứng trước mặt tượng ahead mét. */
 function duel(ahead = 4, progress = new Progress()) {
   for (const flag of ["metElder", "gateOpen"] as const) progress.flags.add(flag);
-  const made = quest([center.x, floor + 0.1, home.z + ahead], progress, { boss: true }), { combat, player } = made, fight = combat.duel!, { boss } = fight;
+  const made = quest([center.x, floor + 0.1, home.z + ahead], progress, { fights: ["duel"] }), { combat, player } = made, fight = combat.duel!, { boss } = fight;
   const news = () => made.events.flatMap(event => (event.type === "duel" ? [event.what] : []));
   /** Chạy tới khi điều này xảy ra. */
   const until = (test: () => boolean, most = 20) => { made.play(most, () => !test()); expect(test()).toBe(true); };
@@ -360,7 +359,7 @@ describe("bắt đầu, thua, thắng", () => {
 
     const saved = cleanSave(JSON.parse(JSON.stringify(captureGame(combat, progress)))), again = new Progress();
     restoreProgress(saved, again);
-    const next = quest([0, 0.5, 20], again, { boss: true });
+    const next = quest([0, 0.5, 20], again, { fights: ["duel"] });
     next.adventure.restore();
     restoreParty(saved, next.combat, village.world);
     next.put(center.x, floor + 0.1, center.z + 1.5);

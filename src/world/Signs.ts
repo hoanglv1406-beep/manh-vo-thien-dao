@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { COLORS, SIGN, SIGNS } from "../data/world";
 import type { Batch } from "./Batch";
+import { hideFar } from "./Place";
 import { fadeable, toon } from "./toon";
 
 type Ground = (x: number, z: number) => number;
@@ -24,7 +25,7 @@ export function addSigns(batch: Batch, ground: Ground, signs: readonly SignSpec[
 }
 
 /** Chữ sơn trên biển. Cần canvas 2D nên chỉ gọi trong trình duyệt. */
-export function signTexts(ground: Ground, signs: readonly SignSpec[] = SIGNS) {
+function signTexts(ground: Ground, signs: readonly SignSpec[] = SIGNS) {
   const group = new THREE.Group();
   group.name = "chữ trên biển";
   const materials = new Map<string, THREE.Material>();
@@ -62,4 +63,11 @@ export function signTexts(ground: Ground, signs: readonly SignSpec[] = SIGNS) {
     group.add(post);
   }
   return group;
+}
+
+/** Gắn chữ của mọi biển vào một vùng. Trả về hàm gọi mỗi khung để ẩn chữ ở xa. */
+export function hangSigns(region: THREE.Group, ground: Ground, signs?: readonly SignSpec[]) {
+  const texts = signTexts(ground, signs);
+  region.add(texts);
+  return hideFar(texts);
 }

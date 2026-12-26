@@ -3,9 +3,11 @@ import type { HeroId } from "../data/characters";
 import { ELEMENT_COLORS, WALL } from "../data/combat";
 import type { Combat, CombatEvent } from "./Combat";
 import type { ActionName } from "./Fighter";
-import { EMBERS, INKS, pick, POTS, rand, type VfxKit } from "./reactionVfx";
+import { EMBERS, INKS, POTS, type VfxKit } from "./reactionVfx";
 import { ClayBlocks, LightBolts } from "./solidFx";
-import { DECAL, type Slashes, vfxTime } from "./vfxPools";
+import { DECAL } from "./Decals";
+import { type Slashes, vfxTime } from "./vfxPools";
+import { pick, rand } from "../core/random";
 
 const TWO_PI = Math.PI * 2;
 const { clay: CLAY, light: LIGHT, ink: INK } = ELEMENT_COLORS, GLOW = ["#fff6c9", "#ffe27a", "#ffc94a"];

@@ -1,9 +1,8 @@
 import * as THREE from "three";
 import { COLORS, HOUSE, LANTERN } from "../data/world";
-import type { Batch } from "./Batch";
+import { type Batch, THIN } from "./Batch";
 import type { Hook } from "./Lanterns";
 
-const THIN = { camera: false } as const;
 
 /** Khối lăng trụ: mặt cắt (z, y) kéo dài theo trục x, tâm ở x = 0. */
 function prism(section: [number, number][], length: number) {

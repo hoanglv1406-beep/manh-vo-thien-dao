@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { seeded } from "../core/random";
+import type { Offer } from "../adventure/events";
 import { BULL, BULL_DUEL, CHARGE, FLOOD, MUD_WAVE, PILLAR, SLUICE } from "../data/bull";
 import { PLAYER } from "../data/player";
 import type { CollisionWorld, Toggle } from "../world/Collision";
 import { outward, spot } from "../world/terraces/shape";
 import { Bull, type BullNews } from "./Bull";
-import type { Wave } from "./Duel";
-import type { Fight, FightView } from "./Fight";
+import { Bout, type FightView } from "./Fight";
 
 /** Cột đá. up: 1 là đứng nguyên, 0 là đã đổ. wait: còn chừng này giây mới trồi lại. */
 export interface Pillar { at: THREE.Vector3; up: number; standing: boolean; wait: number; box: Toggle }
@@ -14,31 +14,31 @@ export interface Pillar { at: THREE.Vector3; up: number; standing: boolean; wait
 export interface Sluice { at: THREE.Vector3; turn: number; left: number }
 
 export type BullDuelNews = BullNews | /** Húc đổ một cột. */ "pillar" | "regrow" | "open" | "clog" | "reset";
+type View = FightView<BullDuelNews>;
 
 const { floor, center } = BULL_DUEL, away = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Trận trùm ở Đầm Trâu Ngủ: trâu, bốn cột đá, sóng bùn, bùn ngập và hai cửa nước. Không đụng hình ảnh. */
-export class BullDuel implements Fight {
-  readonly boss: Bull;
+export class BullDuel extends Bout<Bull, BullDuelNews> {
+  readonly id = "bull";
   readonly station = "dam-trau";
+  readonly jolts = ["stomp", "pillar"] as const;
   readonly fence = { x: center.x, z: center.z, radius: BULL_DUEL.fence };
   readonly pillars: Pillar[];
   readonly sluices: Sluice[] = SLUICE.angles.map(angle => { const { x, z } = spot(angle, SLUICE.out); return { at: new THREE.Vector3(x, floor, z), turn: outward(angle) + Math.PI, left: 0 }; });
-  readonly waves: Wave[] = Array.from({ length: 4 }, () => ({ live: false, at: new THREE.Vector3(), radius: 0, before: 0, wait: 0, spent: false }));
   /** Bùn ngập tới đâu, 0 là khô, 1 là đầy. */
   flood = 0;
-  beaten = false;
   /** Cột vừa đổ, và cửa vừa mở hoặc nghẽn, để hiệu ứng biết chỗ. */
   readonly last = new THREE.Vector3();
-  private fled = 0;
-  private struck = 0;
   /** Cú lao này đã trúng người chơi. */
   private rammed = false;
   private readonly nose = new THREE.Vector3();
+  private readonly from = new THREE.Vector3();
   private news: BullDuelNews[] = [];
 
   constructor(world: CollisionWorld, seed = 53) {
-    this.boss = new Bull(seeded(seed));
+    super(new Bull(seeded(seed)), BULL_DUEL, MUD_WAVE);
+    this.boss.around = at => this.around(at);
     this.pillars = PILLAR.angles.map(angle => {
       const { x, z } = spot(angle, PILLAR.out), { radius, height } = PILLAR;
       // Cắm sâu xuống đất, để không hở chân.
@@ -47,7 +47,8 @@ export class BullDuel implements Fight {
     });
   }
 
-  get active() { return this.boss.active; }
+  /** Trâu đi về nằm xuống bên đầm rồi mới xong. */
+  override get over() { return this.boss.state === "calm"; }
   /** Sân đang ngập: cửa nước có việc để làm. */
   get flooding() { return this.active && this.boss.second && this.boss.state !== "breaking"; }
   /** Phần tốc độ chạy người chơi còn giữ được. Né và lao theo đòn thì không bị chậm. */
@@ -68,52 +69,38 @@ export class BullDuel implements Fight {
     this.news.push("open");
   }
 
-  reset() {
-    if (this.beaten) this.boss.finish(); else this.boss.reset();
-    this.clear();
-  }
-  finish() { this.beaten = true; this.reset(); }
-  settle() {
-    this.boss.settle();
-    for (const wave of this.waves) wave.before = wave.radius;
+  offer(offer: Offer) { this.sluices.forEach(({ at }, index) => { if (this.canOpen(index)) offer("sluice", at, SLUICE.reach, () => this.open(index)); }); }
+
+  override step(dt: number, view: View) {
+    this.from.copy(this.boss.position);
+    super.step(dt, view);
   }
 
-  step(dt: number, outer: FightView<BullDuelNews>) {
-    const { boss } = this, { player } = outer;
-    const view: FightView<BullDuelNews> = { ...outer, hurt: (...blow) => { const landed = outer.hurt(...blow); if (landed) this.struck = BULL_DUEL.pushed; return landed; } };
-    this.struck = Math.max(0, this.struck - dt);
-    const wasActive = boss.active, from = boss.position.clone();
-    boss.step(dt, {
-      player, open: view.open, around: at => this.around(at),
-      news: what => {
-        view.news(what);
-        if (what === "charge") this.rammed = false;
-        if (what === "stomp") for (let i = 0; i <= boss.phase; i += 1) this.launch(i * MUD_WAVE.second);
-        if (what === "break" || what === "down") this.stopWaves();
-        if (what === "down") { this.beaten = true; for (const sluice of this.sluices) sluice.left = 0; }
-      },
-    });
+  protected hear(what: BullDuelNews) {
+    if (what === "charge") this.rammed = false;
+    if (what === "stomp") this.launch();
+    if (what === "down") for (const sluice of this.sluices) sluice.left = 0;
+  }
+
+  protected override always(dt: number, view: View) {
     for (const what of this.news.splice(0)) view.news(what);
     const goal = this.tide, most = FLOOD.pace * dt;
     this.flood += THREE.MathUtils.clamp(goal - this.flood, -most, most);
     this.stepPillars(dt, view);
-    if (!wasActive) this.fled = 0;
-    if (!boss.active) return;
+  }
 
-    if (boss.state === "charge") this.ram(view, away(from, boss.position));
-    this.stepWaves(dt, view);
+  protected override during(dt: number, view: View) {
+    if (this.boss.state === "charge") this.ram(view, away(this.from, this.boss.position));
+    super.during(dt, view);
     for (const sluice of this.sluices) {
       if (sluice.left <= 0) continue;
       sluice.left -= dt;
       if (sluice.left <= 0) { this.last.copy(sluice.at); view.news("clog"); }
     }
-    const fled = (away(player, center) > BULL_DUEL.leave && away(player, boss.position) > BULL_DUEL.clear) || player.y < floor - 3;
-    this.fled = !fled ? 0 : this.struck > 0 ? this.fled : this.fled + dt;
-    if (this.fled > BULL_DUEL.wait && view.open) { this.reset(); view.news("reset"); }
   }
 
   /** Đang lao: trúng người thì hất một lần rồi chạy tiếp, trúng cột thì choáng. */
-  private ram(view: FightView<BullDuelNews>, gone: number) {
+  private ram(view: View, gone: number) {
     const { boss, nose } = this, { player } = view;
     boss.head(nose);
     const dx = player.x - nose.x, dz = player.z - nose.z, sin = Math.sin(boss.facing), cos = Math.cos(boss.facing);
@@ -131,7 +118,7 @@ export class BullDuel implements Fight {
     boss.stagger(BULL.stun);
   }
 
-  private stepPillars(dt: number, view: FightView<BullDuelNews>) {
+  private stepPillars(dt: number, view: View) {
     for (const pillar of this.pillars) {
       if (pillar.standing) { pillar.up = Math.min(1, pillar.up + dt / PILLAR.rise); continue; }
       pillar.up = Math.max(0, pillar.up - dt / 0.5);
@@ -156,32 +143,12 @@ export class BullDuel implements Fight {
     }
   }
 
-  private launch(wait: number) {
-    const wave = this.waves.find(each => !each.live);
-    if (wave) Object.assign(wave, { live: true, radius: MUD_WAVE.from, before: MUD_WAVE.from, wait, spent: false }).at.copy(this.boss.position);
-  }
-
-  private stepWaves(dt: number, view: FightView<BullDuelNews>) {
-    const { player } = view;
-    for (const wave of this.waves) {
-      if (!wave.live) continue;
-      wave.before = wave.radius;
-      if (wave.wait > 0) { wave.wait -= dt; continue; }
-      wave.radius += MUD_WAVE.speed * dt;
-      if (wave.radius > MUD_WAVE.to) { wave.live = false; continue; }
-      const dx = player.x - wave.at.x, dz = player.z - wave.at.z, far = Math.hypot(dx, dz) || 1, pad = MUD_WAVE.thick / 2 + 0.1;
-      if (wave.spent || !view.open || far < wave.before - pad || far > wave.radius + pad || player.y - floor > MUD_WAVE.clear) continue;
-      wave.spent = view.hurt(BULL.moves.stomp.damage, dx / far, dz / far, false, wave.at);
-    }
-  }
-
-  private stopWaves() { for (const wave of this.waves) wave.live = false; }
-  private clear() {
-    this.stopWaves();
+  protected override clear() {
+    super.clear();
     this.news.length = 0;
     for (const pillar of this.pillars) { pillar.up = 1; pillar.wait = 0; pillar.standing = pillar.box.on = true; }
     for (const sluice of this.sluices) sluice.left = 0;
-    this.fled = this.struck = this.flood = 0;
+    this.flood = 0;
     this.rammed = false;
   }
 }

@@ -9,8 +9,7 @@ import { COLORS, HOUSE, HOUSES, KITE_ISLAND, VEGETATION, VILLAGE_ISLAND } from "
 import { paint } from "../Batch";
 import { cliffGeometry } from "../Cliff";
 import { islandGeometry } from "../Island";
-import { hideFar } from "../Place";
-import { signTexts } from "../Signs";
+import { hangSigns } from "../Signs";
 import { paintedMaterial } from "../toon";
 import { ground, raiseVillage } from "../Village";
 import type { RegionSpec } from "./Regions";
@@ -26,8 +25,7 @@ export const villageRegion = (palms: readonly THREE.Object3D[]): RegionSpec => (
       }));
       yield;
     }
-    const texts = signTexts(ground), nearTexts = hideFar(texts);
-    group.add(texts);
+    const nearTexts = hangSigns(group, ground);
     return { group, solids, update: (time, dt, eye, lam, shade) => { update(time, dt, eye, lam, shade); nearTexts(eye); } };
   },
   far: farVillage,

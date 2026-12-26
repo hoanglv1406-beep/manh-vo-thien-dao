@@ -5,6 +5,9 @@ import { buildingMaterial } from "./toon";
 import type { SolidOptions, Solids } from "./Collision";
 import type { Slices } from "../core/slices";
 
+/** Va chạm của vật mảnh và người: chắn người chơi nhưng không chắn camera. */
+export const THIN = { camera: false } as const;
+
 export interface PartOptions { rx?: number; ry?: number; rz?: number; solid?: SolidOptions | false }
 
 const tint = new THREE.Color();

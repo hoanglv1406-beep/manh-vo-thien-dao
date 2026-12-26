@@ -4,14 +4,14 @@ import { seeded } from "../../core/random";
 import { SLUICE } from "../../data/bull";
 import { ARENA, STEPS, SUMMIT, TERRACE_HOUSES, TIERS, WATCHTOWER, WATCHTOWERS, WHEEL, WHEELS } from "../../data/terraces";
 import { COLORS } from "../../data/world";
-import { paint, type Batch } from "../Batch";
+import { type Batch, paint, THIN } from "../Batch";
 import type { Hook } from "../Lanterns";
 import { addHull, buildingOutline } from "../Outline";
 import { addRail, addStairs, addStiltHouse } from "../StiltHouse";
 import { buildingMaterial } from "../toon";
 import { edgeAt, outward, rad, spot, steps, terraceGround, tierY } from "./shape";
 
-const THIN = { camera: false } as const, { rise, lip } = TIERS;
+const { rise, lip } = TIERS;
 
 /** Bậc đá kè hai bên, dựa vào bờ dốc. Bậc chỉ để nhìn, chân đi trên mặt dốc ẩn. */
 function addStoneSteps(batch: Batch, seed: number) {

@@ -3,9 +3,8 @@ import { symbolGeometry } from "../adventure/props";
 import { seeded } from "../core/random";
 import { GATE, SEALS, TEMPLE, TEMPLE_ISLE } from "../data/quest";
 import { COLORS } from "../data/world";
-import type { Batch } from "./Batch";
+import { type Batch, THIN } from "./Batch";
 
-const THIN = { camera: false } as const;
 const PAVING = ["#cbbca4", "#bdae97", "#d6c8b1", "#b3a58f"], GROUT = "#8f8374", PILLAR = "#a93a2b", PILLAR_DARK = "#7c2a21", MOSS = "#8aa65a", BRONZE = "#4f9484", TILE = "#54708a", TILE_DARK = "#435b72";
 const { x: cx, z: cz, radius: R, lift } = TEMPLE.court, Y = TEMPLE_ISLE.y;
 
@@ -73,7 +72,7 @@ export function addTemple(batch: Batch) {
   });
 }
 
-/** Cổng đền trên đỉnh vách: trụ, xà và ba ô ấn còn tối. Cánh cổng và phần ấn phát sáng nằm ở AdventureView. */
+/** Cổng đền trên đỉnh vách: trụ, xà và ba ô ấn còn tối. Cánh cổng và phần ấn phát sáng nằm ở VillageView. */
 export function addTempleGate(batch: Batch) {
   const { x, y, z, width, height } = GATE, half = width / 2;
   batch.at(x, y, z, 0, () => {

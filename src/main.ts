@@ -8,21 +8,15 @@ import { createInput } from "./core/input";
 import { loadModel } from "./core/models";
 import { createStage, STEP } from "./core/stage";
 import { CAMERA } from "./data/camera";
-import { BOSS } from "./data/boss";
-import { BULL } from "./data/bull";
 import { COMBAT, ELEMENT_COLORS } from "./data/combat";
-import { HEROES } from "./data/characters";
-import { FIELD_TEXT, TEXT } from "./data/strings";
-import { LAKES } from "./data/terraces";
+import { TEXT } from "./data/strings";
 import { SHADOW_AHEAD } from "./data/look";
 import { PLAYER } from "./data/player";
 import { FALL } from "./data/world";
 import { BossView } from "./enemies/BossView";
-import type { BullDuelNews } from "./enemies/BullDuel";
 import { BullView } from "./enemies/BullView";
 import type { Camp } from "./enemies/Camp";
 import { CampView } from "./enemies/CampView";
-import type { DuelNews } from "./enemies/Duel";
 import { HeroAnimator, type ActView } from "./player/HeroAnimator";
 import { createDa } from "./player/DaModel";
 import { createLam } from "./player/LamModel";
@@ -32,16 +26,14 @@ import { createNhien } from "./player/NhienModel";
 import { PlayerController } from "./player/PlayerController";
 import { createThach } from "./player/ThachModel";
 import { createVy } from "./player/VyModel";
-import { keyName } from "./settings/keys";
+import { createFightNews } from "./game/fightNews";
+import { createNotices } from "./game/notices";
 import { settings } from "./settings/settings";
 import { Adventure } from "./adventure/Adventure";
-import { AdventureView } from "./adventure/AdventureView";
-import { FieldsView } from "./adventure/FieldsView";
+import { createZoneViews } from "./adventure/zoneViews";
 import { Progress } from "./adventure/Progress";
-import { goalOf, goalTarget } from "./adventure/Journey";
-import { CHESTS } from "./data/adventure";
-import { CAMPS } from "./data/enemies";
-import { FIELD_CAMPS, FIELD_CHESTS } from "./data/fieldQuest";
+import { goalOf, goalTarget } from "./adventure/Quest";
+import { CONTENT } from "./data/zones";
 import { ZONES } from "./data/regions";
 import { browserSlot, type SaveData } from "./save/save";
 import { Growth } from "./growth/Growth";
@@ -184,7 +176,7 @@ async function build() {
   /** Đang chờ vùng mới sau màn mờ. */
   let travelling = false;
   const setOut = (region: string) => { travelling = true; hud.heading(ZONES.find(({ id }) => id === region)?.name ?? null); }, landed = () => { travelling = false; hud.heading(null); };
-  const combat = new Combat({ world, water, camps: [...CAMPS, ...FIELD_CAMPS], player: hero, ground, station: VILLAGE.station, stations: [...VILLAGE.stations, ...terraceStations, ...lab ? [lab.LAB_STATION] : []], boss: true, bull: true, onBlow: blow => adventure.blow(blow), onSlain: foe => adventure.slain(foe), onBossDown: () => adventure.bossDown(), onBullDown: () => adventure.bullDown(), onRevive: () => camera.behind(hero.facing) });
+  const combat = new Combat({ world, water, camps: CONTENT.flatMap(({ camps }) => camps), fights: CONTENT.flatMap(({ boss }) => boss ? [boss.fight] : []), player: hero, ground, station: VILLAGE.station, stations: [...VILLAGE.stations, ...terraceStations, ...lab ? [lab.LAB_STATION] : []], onBlow: blow => adventure.blow(blow), onSlain: foe => adventure.slain(foe), onFightWon: id => adventure.fightWon(id), onRevive: () => camera.behind(hero.facing) });
   const growth = new Growth(progress), adventure = new Adventure({ world, ground, combat, progress, growth, water });
   const save = () => inLab || hud.saved(slot.write(captureGame(combat, progress, growth)));
   enter = async saved => {
@@ -205,9 +197,9 @@ async function build() {
   const vfx = new CombatVfx(combat, ground), camps = new Map<Camp, CampView>();
   const showCamp = (camp: Camp) => { const view = new CampView(camp); camps.set(camp, view); stage.scene.add(view.group); };
   const dropCamp = (camp: Camp) => { combat.removeCamp(camp); camps.get(camp)?.dispose(); camps.delete(camp); };
-  const relics = new AdventureView(adventure, progress, vfx), duel = combat.duel!, giant = new BossView(duel.boss), buffalo = new BullView(combat.bull!);
-  const ropeBridge = new RopeBridgeView(adventure.ropeBridge), fieldsView = new FieldsView(adventure, progress, vfx);
-  stage.scene.add(relics.group, fieldsView.group, giant.group, buffalo.group, vfx.group, ropeBridge.group);
+  const views = createZoneViews(adventure, progress, vfx), giant = new BossView(combat.duel!.boss), buffalo = new BullView(combat.bull!);
+  const ropeBridge = new RopeBridgeView(adventure.village.ropeBridge);
+  stage.scene.add(...[...views.values()].map(({ group }) => group), giant.group, buffalo.group, vfx.group, ropeBridge.group);
   combat.camps.forEach(showCamp);
   // Cho nhân vật đứng hẳn xuống đất trước khung hình đầu tiên.
   const idle = { x: 0, y: 0, jumpHeld: false, takeJumpPress: () => false };
@@ -228,7 +220,7 @@ async function build() {
   const goalAt = new THREE.Vector3();
   worldMap = createWorldMap(layer, {
     combat, progress, level: () => growth.level, bridgeOpen: () => progress.flags.has("shardTaken"),
-    goal: () => ({ text: goalOf(progress).text, at: goalTarget(progress, hero.position, ground, goalAt, adventure.bridge.shown) }),
+    goal: () => ({ text: goalOf(progress).text, at: goalTarget(progress, hero.position, ground, goalAt, adventure.wayUp) }),
     onTravel: station => {
       play();
       combat.settleAt(station);
@@ -244,41 +236,9 @@ async function build() {
   const act: ActView = { name: "hit1", time: 0, windup: 0, active: 0, total: 1, stepBack: false, hold: null };
   /** Tia nhìn qua tâm màn hình, để tên của Vy bay đúng chỗ tâm ngắm. */
   const sight = combat.sight = { from: new THREE.Vector3(), way: new THREE.Vector3(0, 0, -1) };
-  let time = 0, armed = 0, flick = 0, wavesSeen = 0;
-  /** Nhắc cách phá mai cua một lần, sau ba đòn vướng mai mà chưa vỡ được cái nào. */
-  let dulls = 0, shellTold = false;
+  let time = 0, armed = 0, flick = 0;
 
-  /** Trận trùm: chuông lắc, camera rung, và một dòng chữ khi có điều cần biết. */
-  const duelNews = (what: DuelNews) => {
-    const { boss } = duel, { say } = combatHud, { duel: text } = TEXT;
-    if (what === "wake") { wavesSeen = 0; giant.ring(7); camera.shake(0.7); say(text.wake, 2.4); }
-    if (what === "windup" && boss.move === "wave" && wavesSeen++ < 2) say(text.jumpWave, 1.8);
-    if (what === "strike") giant.ring(boss.move === "wave" ? 12 : 5);
-    if (what === "crack") say(text.crack(Math.floor(boss.cracks), BOSS.cracks), 1.8);
-    if (what === "stun") say(text.stun, 2.6);
-    if (what === "mend" || (what === "strike" && wavesSeen === 1 && !boss.cracks && !boss.second && boss.move === "wave")) say(text.armorHint(progress.flags.has("thachJoined")), 3.6);
-    if (what === "second") { giant.ring(12); camera.shake(1); say(text.second, 2.6); }
-    if (what === "summon") say(text.summon, 2.2);
-    if (what === "reset") say(text.reset, 3.4);
-    if (what === "down") say(text.down, 5);
-  };
-
-  /** Trận Trâu Bùn: nhắc dụ vào cột, nhảy sóng và cửa nước ở vài lần đầu. */
-  let luresSeen = 0, stompsSeen = 0;
-  const bullNews = (what: BullDuelNews) => {
-    const { boss, sluices } = combat.bull!, { say, sayNext } = combatHud, { bull: text, duel: { crack } } = TEXT;
-    if (what === "wake") { luresSeen = stompsSeen = 0; camera.shake(0.7); say(text.wake, 2.4); }
-    if (what === "windup" && boss.move === "charge" && luresSeen++ < 2) say(text.lure, 2.6);
-    if (what === "windup" && boss.move === "stomp" && stompsSeen++ < 2) say(text.jump, 1.8);
-    if (what === "crack") say(crack(Math.floor(boss.cracks), BULL.cracks), 1.8);
-    if (what === "pillar") { luresSeen = 9; say(text.pillar, 2.6); }
-    if (what === "stun" && boss.cracks >= BULL.cracks) say(text.stun, 2.6);
-    if (what === "second") { camera.shake(1); say(text.second(input.touch ? null : keyName(settings.value.controls.keys.interact[0])), 5); }
-    if (what === "open") say(text.open(sluices.every(({ left }) => left > 0)), 2.4);
-    if (what === "clog") say(text.clog, 2.2);
-    if (what === "reset") say(text.reset, 3.4);
-    if (what === "down") { camera.shake(0.8); say(text.down, 5); sayNext(text.ready, 5); }
-  };
+  const talkers = { hud: combatHud, camera, input, combat, progress }, fightNews = createFightNews({ ...talkers, giant }), notice = createNotices({ ...talkers, save });
 
   /** Đang nói chuyện thì không phím nào tới được nhân vật. */
   const quiet = { ...idle, held: () => false, takePress: () => false };
@@ -314,50 +274,18 @@ async function build() {
     for (const event of combat.drain()) {
       vfx.handle(event, feet);
       combatHud.handle(event);
+      fightNews(event);
       bench?.handle(event);
       if (event.type === "station") save();
-      if (event.type === "hit" && event.dull && !shellTold && (dulls += 1) >= 3) { shellTold = true; combatHud.say(FIELD_TEXT.shellHint, 4.5); }
-      if (event.type === "shell") shellTold = true;
       // Đang đánh trùm thì chưa lưu: mở lại game là trận đặt lại từ đầu, đội và bình cũng như lúc trước trận.
       if (event.type === "flask" && (event.what === "drunk" || event.what === "filled") && !combat.fight) save();
-      if (event.type === "duel") duelNews(event.what);
-      if (event.type === "bull") bullNews(event.what);
       if (event.type === "shake") camera.shake(event.power);
       if (event.type === "blink") camera.slide(event.from, event.to);
       if (event.type === "beat" || event.type === "hit" || event.type === "hurt" || event.type === "blocked") armed = COMBAT_READY;
     }
     for (const event of adventure.drain()) {
-      relics.handle(event);
-      fieldsView.handle(event);
-      if (event.type === "water") combatHud.say(FIELD_TEXT.water(LAKES.find(({ id }) => id === event.lake)!.name, event.high), 2.4);
-      if (event.type === "raft") combatHud.say(FIELD_TEXT.raft, 2.2);
-      if (event.type === "needsRaft") combatHud.say(FIELD_TEXT.needsRaft, 2.6);
-      if (event.type === "water" || event.type === "raft") save();
-      if (event.type === "chest") {
-        const field = FIELD_CHESTS.some(({ id }) => id === event.spec.id), all = field ? FIELD_CHESTS : CHESTS;
-        combatHud.say(`${TEXT.rewards[event.spec.kind]}. ${TEXT.chestCount(all.filter(({ id }) => progress.chests.has(id)).length, all.length, ZONES[field ? 1 : 0].name)}.`, 3.6);
-      }
-      if (event.type === "damShut") combatHud.say(FIELD_TEXT.damShut(event.left), 2.6);
-      if (event.type === "damFixed") {
-        combatHud.say(FIELD_TEXT.damFixed, 3.6);
-        camera.shake(0.6);
-        if (event.joined) combatHud.sayNext(FIELD_TEXT.joined(HEROES.find(({ id }) => id === "thach")!.name, input.touch ? null : keyName(settings.value.controls.keys.team[0])), 5);
-      }
-      if (event.type === "flock") combatHud.say(FIELD_TEXT.flock(event.left), 3);
-      if (event.type === "solved") combatHud.say(TEXT.solved[event.puzzle], 3.6);
-      if (event.type === "needs") combatHud.say(TEXT.needsHero(HEROES.find(({ id }) => id === event.hero)!.name, input.touch ? null : keyName(settings.value.controls.keys.team[0])), 4.5);
-      if (event.type === "bridge") combatHud.say(TEXT.bridgeShown, 3);
-      if (event.type === "lamp" && !event.right) combatHud.say(TEXT.lampWrong, 1.6);
-      if (event.type === "gateShut") combatHud.say(TEXT.gateMissing(event.missing), 2.6);
-      if (event.type === "gate") { combatHud.say(TEXT.gateOpened, 3.6); camera.shake(0.8); }
-      if (event.type === "shard") combatHud.say(TEXT.shardTaken, 5);
-      if (event.type === "shard2") combatHud.say(TEXT.shard2Taken, 5);
-      if (event.type === "ropeBridge") combatHud.sayNext(TEXT.ropeBridge, 5);
-      // Sân làng là chỗ bắt đầu, khỏi báo.
-      if (event.type === "area" && progress.areas.size > 1) combatHud.sayNext(TEXT.newArea(event.name), 1.8);
-      if ((event.type === "area" || event.type === "stationFound") && !combat.fight) save();
-      if (event.type === "level") combatHud.sayNext(TEXT.levelUp(event.level), 3);
-      if (["chest", "solved", "met", "level", "cleared", "gate", "bossDown", "shard", "bullDown", "shard2", "damFixed", "flock"].includes(event.type)) save();
+      for (const each of views.values()) each.handle(event);
+      notice(event);
     }
     const { fighter, party } = combat, { move } = fighter;
     armed = fighter.action || combat.fighting ? COMBAT_READY : Math.max(0, armed - live);
@@ -389,12 +317,11 @@ async function build() {
     for (const camp of camps.values()) camp.update(moving, alpha, feet);
     giant.update(moving, alpha, feet);
     buffalo.update(moving, alpha, feet, stage.camera.position);
-    // Ở ruộng thì làng chỉ còn hình nhìn từ xa, rương và cầu đá của làng cũng nghỉ theo.
-    const home = regions.detailed("lang");
-    relics.group.visible = home;
-    if (home) relics.update(live, feet, stage.camera.position);
-    fieldsView.group.visible = regions.detailed("ruong-bac-thang");
-    if (fieldsView.group.visible) fieldsView.update(live, alpha, hero, feet, stage.camera.position, combat.foes);
+    // Vùng ở xa chỉ còn hình nhìn từ xa, nên rương và đồ động của nó cũng nghỉ theo.
+    for (const [id, zone] of views) {
+      zone.group.visible = regions.detailed(id);
+      if (zone.group.visible) zone.update({ dt: live, alpha, player: hero, feet, eye: stage.camera.position, foes: combat.foes });
+    }
     ropeBridge.update(stage.camera.position);
     vfx.update(live, alpha, feet);
 
@@ -429,7 +356,7 @@ async function build() {
 
   if (lab) begin(false);
   // Cửa hậu cho kiểm thử tự động. Bản build không có.
-  if (import.meta.env.DEV) Object.assign(window, { game: { buffalo, bench, stage, player: hero, camera, world, regions, travel, settings, input, mixer, combat, adventure, relics, progress, growth, save, slot, vfx, cast, camps, THREE } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { buffalo, bench, stage, player: hero, camera, world, regions, travel, settings, input, mixer, combat, adventure, views, progress, growth, save, slot, vfx, cast, camps, THREE } });
 }
 
 build().catch(error => {

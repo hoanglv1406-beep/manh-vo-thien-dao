@@ -1,11 +1,10 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CHEST, type ChestSpec } from "../data/adventure";
 import { skinLine, skinPieces, type Part, type RigPiece } from "../player/HeroRig";
-import { paint } from "../world/Batch";
 import { drawNearPieces } from "../world/Place";
 import { patch, toon } from "../world/toon";
 import { CHEST_COLORS, GOLD, GOLD_DARK } from "./props";
+import { addPiece, jointsInto } from "../player/skeleton";
 
 /** Xa hơn chừng này mét thì không vẽ nữa: món nào cũng chỉ còn vài điểm ảnh. */
 const DRAW_REACH = 48, LINE_REACH = 26;
@@ -23,20 +22,8 @@ export class PropRig {
 
   constructor(private readonly group: THREE.Group) {}
 
-  readonly joint = (parent: THREE.Object3D, x: number, y: number, z: number, turn = 0) => {
-    const bone = new THREE.Bone();
-    bone.position.set(x, y, z);
-    bone.rotation.y = turn;
-    parent.add(bone);
-    this.bones.push(bone);
-    return bone;
-  };
-
-  readonly attach = (bone: THREE.Bone, parts: Part[], { glow = 0, outline = true } = {}) => {
-    const geometry = mergeGeometries(parts.map(([shape, color]) => paint(shape, color)));
-    geometry.setAttribute("glow", new THREE.BufferAttribute(new Float32Array(geometry.getAttribute("position").count).fill(glow), 1));
-    this.pieces.push({ bone, geometry, outline });
-  };
+  readonly joint = jointsInto(this.bones);
+  readonly attach = (bone: THREE.Bone, parts: Part[], { glow = 0, outline = true } = {}) => addPiece(this.pieces, bone, parts, { glow }, outline);
 
   /** Rương có nắp mở được. Trả về xương của nắp. */
   chest({ spec, at }: { spec: ChestSpec; at: THREE.Vector3 }) {

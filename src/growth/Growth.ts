@@ -1,9 +1,8 @@
 import type { Progress } from "../adventure/Progress";
-import { CHESTS, PUZZLES } from "../data/adventure";
 import { HEROES, type HeroId, type HeroSpec, type Move } from "../data/characters";
 import type { FoeKind } from "../data/enemies";
-import { FIELD_CHESTS, FLOCKS } from "../data/fieldQuest";
-import { FIELD_PUZZLES } from "../data/terraces";
+import type { QuestFlag } from "../data/quest";
+import { CONTENT } from "../data/zones";
 import { LEVEL, LOOT, NODE_IDS, TREES, WEAPON, type Loot, type NodeId } from "../data/growth";
 
 export interface HeroGrowth { weapon: number; nodes: Set<string> }
@@ -39,16 +38,12 @@ export class Growth {
   get total(): Loot {
     const { chests, puzzles, flags, flocks } = this.progress, sum = { ...this.earned };
     const add = ({ xp, copper }: Loot) => { sum.xp += xp; sum.copper += copper; };
-    for (const { id, kind } of CHESTS) if (chests.has(id)) add(LOOT.chests[kind]);
-    for (const id of PUZZLES) if (puzzles.has(id)) add(LOOT.puzzle);
-    if (flags.has("gateOpen")) add(LOOT.gate);
-    if (flags.has("bossDown")) add(LOOT.boss);
-    const { fields } = LOOT;
-    for (const { id, kind } of FIELD_CHESTS) if (chests.has(id)) add(fields.chests[kind]);
-    for (const id of FIELD_PUZZLES) if (puzzles.has(id)) add(fields.puzzle);
-    for (const { id } of FLOCKS) if (flocks.has(id)) add(fields.flock);
-    if (flags.has("damFixed")) add(fields.dam);
-    if (flags.has("bullDown")) add(fields.boss);
+    for (const { loot, ...content } of CONTENT) {
+      for (const { id, kind } of content.chests) if (chests.has(id)) add(loot.chests[kind]);
+      for (const { id } of content.puzzles) if (puzzles.has(id)) add(loot.puzzle);
+      if (loot.find) for (const { id } of content.finds ?? []) if (flocks.has(id)) add(loot.find);
+      for (const [flag, prize] of Object.entries(loot.flags)) if (flags.has(flag as QuestFlag)) add(prize);
+    }
     return sum;
   }
 

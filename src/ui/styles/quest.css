@@ -1,0 +1,25 @@
+/* Nhiệm vụ: mục tiêu ở góc trái, dấu chỉ hướng, hội thoại. */
+/* Lề đệm không đẩy món nào bên trong (đều đặt tuyệt đối), chỉ để QuestHud đọc ra lề an toàn bằng điểm ảnh. */
+.quest-hud { position: absolute; inset: 0; padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); opacity: 0; transition: opacity .2s; }
+.playing .quest-hud { opacity: 1; }
+.goal { position: absolute; left: var(--safe-left); top: var(--safe-top); max-width: min(290px, 58vw); padding: 9px 16px 10px 14px; border-left: 5px solid #f2b134; border-radius: 3px 10px 10px 3px; background: rgb(40 28 36 / .72); color: var(--paper); }
+.goal p { margin: 0; }
+.goal-text { font-size: 16px; line-height: 1.35; font-weight: 650; }
+.goal-count { margin-top: 2px; font-size: 14px; color: #f6dfa6; font-variant-numeric: tabular-nums; }
+.goal.fresh { animation: goal-fresh 1.4s ease-out; }
+@keyframes goal-fresh { 0% { background: #f2b134; color: var(--ink); translate: -10px 0; } 30% { translate: 0 0; } }
+.marker { position: absolute; left: 0; top: 0; visibility: hidden; will-change: transform; }
+.playing .marker.on { visibility: visible; }
+.marker-pin { position: absolute; left: -13px; top: -30px; width: 26px; height: 30px; background: #ffd447; clip-path: polygon(50% 100%, 0 38%, 22% 6%, 78% 6%, 100% 38%); filter: drop-shadow(0 0 1px #2b1b24) drop-shadow(0 1px 1px #2b1b24); }
+.marker-arrow { position: absolute; left: -17px; top: -13px; width: 34px; height: 26px; background: #ffd447; clip-path: polygon(100% 50%, 30% 0, 48% 50%, 30% 100%); filter: drop-shadow(0 0 2px #2b1b24); }
+.marker-away { position: absolute; top: 5px; left: 0; translate: -50% 0; font-size: 14px; font-weight: 750; white-space: nowrap; color: #fff3c9; font-variant-numeric: tabular-nums; -webkit-text-stroke: 3px #2b1b24; paint-order: stroke fill; }
+.marker:has(.marker-arrow:not([hidden])) .marker-away { top: 13px; }
+.talk { position: absolute; left: 50%; bottom: calc(8px + var(--safe-bottom)); translate: -50% 0; width: min(680px, var(--room-wide)); min-height: 128px; padding: 16px 24px 14px; border: 1px solid var(--edge); border-left: 7px solid var(--lacquer); border-radius: 4px 16px 16px 4px; background: var(--paper); color: var(--ink); box-shadow: 0 12px 36px rgb(40 60 60 / .3); visibility: hidden; cursor: pointer; }
+.playing.talking .talk { visibility: visible; pointer-events: auto; touch-action: none; }
+.talk h2 { margin: 0 0 4px; color: var(--lacquer); font-size: 17px; font-weight: 700; }
+.talk-line { margin: 0; min-height: 3em; font-size: 18px; line-height: 1.5; text-wrap: pretty; }
+.talk-next { margin: 4px 0 0; text-align: right; font-size: 14px; color: var(--ink-soft); }
+/* Đang nói chuyện thì cất nút và thanh máu để khung thoại không bị che. */
+.talking .pad, .talking .vital, .talking .prompt, .layer.talking > .touch-jump { visibility: hidden; }
+.touch-on .goal { top: calc(144px + var(--safe-top)); max-width: 210px; padding: 7px 12px; }
+.touch-on .goal-text { font-size: 14.5px; }

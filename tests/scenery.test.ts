@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { PropRig } from "../src/adventure/propRig";
@@ -145,7 +145,7 @@ describe("cò, chuồn chuồn, bù nhìn thường", () => {
 });
 
 describe("giao diện", () => {
-  const css = readFileSync("src/ui/style.css", "utf8");
+  const css = readdirSync("src/ui/styles").map(file => readFileSync(`src/ui/styles/${file}`, "utf8")).join("\n");
   it("mọi thanh vơi từ phải sang trái, lề nào cũng đi qua biến an toàn", () => {
     expect(css).not.toMatch(/transform-origin:\s*right/);
     // Tai thỏ chỉ được tính ở một chỗ, nếu không có món quên cộng 20px

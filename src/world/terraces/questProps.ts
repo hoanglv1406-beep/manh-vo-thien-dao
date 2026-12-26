@@ -1,20 +1,18 @@
 import * as THREE from "three";
-import { CHEST } from "../../data/adventure";
-import { FIELD_CHESTS, FIELD_NPCS, SCARECROWS } from "../../data/fieldQuest";
+import { addChestSolids, addFolkSolids } from "../../adventure/solids";
+import { SCARECROWS } from "../../data/fieldQuest";
 import { LONE_DOLLS } from "../../data/scenery";
+import { TERRACE_ZONE } from "../../data/zones/terraces";
 import type { Part } from "../../player/HeroRig";
-import type { Batch } from "../Batch";
+import { type Batch, THIN } from "../Batch";
 import { outward, spot, terraceGround } from "./shape";
 import { DOLL, strawDoll } from "./strawDoll";
 
-const THIN = { camera: false } as const;
 
 /** Phần đứng yên của nhiệm vụ: bù nhìn thật kèm sẻ, khối va chạm của rương và dân làng. */
 export function addQuestProps(batch: Batch) {
-  const { width: w, height: h, depth: d } = CHEST;
-  for (const { x, z, y, turn, after } of FIELD_CHESTS) if (!after) batch.at(x, y ?? terraceGround(x, z), z, turn, () => batch.ghostBox(w, h + 0.3, d, 0, (h + 0.3) / 2, 0, THIN));
-  // Thạch có khối bật tắt riêng vì sau này anh đi mất.
-  for (const { id, angle, out } of FIELD_NPCS) if (id !== "potter") { const { x, z } = spot(angle, out); batch.at(x, terraceGround(x, z), z, 0, () => batch.ghostBox(0.62, 1.7, 0.62, 0, 0.8, 0, THIN)); }
+  addChestSolids(batch, TERRACE_ZONE.chests, terraceGround);
+  addFolkSolids(batch, TERRACE_ZONE.people, terraceGround);
 
   [...SCARECROWS, ...LONE_DOLLS].forEach(({ angle, out, turn = 0 }, i) => {
     const { x, z } = spot(angle, out), { pole, body, head, face, arm } = strawDoll();

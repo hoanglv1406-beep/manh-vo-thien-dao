@@ -1,53 +1,42 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { CombatVfx } from "../combat/CombatVfx";
-import { angleDelta, smooth } from "../core/random";
+import { angleDelta, rand, smooth } from "../core/random";
 import { LAMPS, MIST_BRIDGE, PINWHEELS, WIND_WAY } from "../data/adventure";
-import { GATE, NPCS, SEALS } from "../data/quest";
+import { GATE, SEALS } from "../data/quest";
 import { COLORS } from "../data/world";
 import type { Part } from "../player/HeroRig";
 import { paint } from "../world/Batch";
 import { sealGeometry } from "../world/Temple";
 import { paintedMaterial, toon } from "../world/toon";
-import type { Adventure, AdventureEvent } from "./Adventure";
-import { buildFolk, moveFolk, type FolkBones } from "./folk";
+import type { Adventure } from "./Adventure";
+import type { AdventureEvent } from "./events";
 import { INTO_WIND, mistBridgeFrame, stoneBridgeFrame } from "./layout";
 import type { Progress } from "./Progress";
-import { questStep } from "./Quest";
-import { moveLid, PropRig } from "./propRig";
 import { GOLD, GOLD_DARK } from "./props";
+import { ZoneView, type ZoneFrame } from "./ZoneView";
+import { HIDDEN } from "../player/skeleton";
 
-const HIDDEN = 1e-4, rand = (low: number, high: number) => low + Math.random() * (high - low);
 const { smoothstep, clamp } = THREE.MathUtils;
-/** Hạt gợi ý chỉ sinh khi người chơi ở gần hơn chừng này mét. */
-const HINT_REACH = 26;
 
-/** Phần động của rương và câu đố. Tất cả là một SkinnedMesh, nên bao nhiêu món cũng chỉ ba lệnh vẽ (thân, viền, bóng). */
-export class AdventureView {
-  readonly group = new THREE.Group();
-  private readonly lids: { bone: THREE.Bone; open: number }[];
+/** Phần động riêng của Làng Diều: chong chóng, lửa đèn đá, cổng đền, ấn, cầu đá và cầu sương. */
+export class VillageView extends ZoneView {
   private readonly heads: { bone: THREE.Bone; rotor: THREE.Bone; spin: number }[];
   private readonly flames: { bone: THREE.Bone; size: number }[];
   private readonly doors: THREE.Bone[];
   private readonly seals: { bone: THREE.Bone; size: number }[];
-  private readonly folk: (FolkBones & { turn: number; look: number })[];
-  private readonly shard: THREE.Bone;
   private readonly stones: THREE.Mesh;
   private readonly planks: THREE.Mesh;
-  private readonly sift: (eye: THREE.Vector3) => void;
   private readonly plankMaterial: THREE.MeshToonMaterial;
   private readonly plankCount: number;
   private reveal = 0;
-  private time = 0;
-  private emit = 0;
   private readonly basin = new THREE.Vector3(MIST_BRIDGE.basin.x, 0, MIST_BRIDGE.basin.z);
 
-  constructor(private readonly adventure: Adventure, private readonly progress: Progress, private readonly vfx: CombatVfx) {
-    this.group.name = "rương và câu đố";
-    const rig = new PropRig(this.group), { joint, attach } = rig;
-    this.lids = adventure.chests.map(chest => ({ bone: rig.chest(chest), open: 0 }));
+  constructor(adventure: Adventure, progress: Progress, vfx: CombatVfx) {
+    super(adventure.village, adventure, progress, vfx);
+    const { village } = adventure, { joint, attach } = this.rig;
 
-    this.heads = adventure.posts.map((at, index) => {
+    this.heads = village.posts.map((at, index) => {
       const bone = joint(this.group, at.x, at.y + PINWHEELS.height, at.z), rotor = joint(bone, 0, 0, 0.36), tone = COLORS.cloth[[0, 1, 4][index]];
       const vane = new THREE.Shape([[0, 0], [0.42, 0.24], [0.42, -0.24]].map(([x, y]) => new THREE.Vector2(x, y)));
       attach(bone, [
@@ -66,7 +55,7 @@ export class AdventureView {
     });
 
     this.flames = LAMPS.posts.map(({ x, z }) => {
-      const bone = joint(this.group, x, adventure.lampHeight(x, z) + 1.5, z);
+      const bone = joint(this.group, x, village.lampHeight(x, z) + 1.5, z);
       attach(bone, [
         [new THREE.ConeGeometry(0.2, 0.62, 7).translate(0, 0.31, 0), "#ff7a2a"], [new THREE.SphereGeometry(0.2, 7, 5).translate(0, 0.08, 0), "#ff7a2a"],
         [new THREE.ConeGeometry(0.12, 0.4, 6).translate(0, 0.24, 0.1), "#ffd76a"], [new THREE.ConeGeometry(0.12, 0.4, 6).translate(0, 0.24, -0.1), "#ffd76a"],
@@ -91,9 +80,7 @@ export class AdventureView {
       attach(bone, [[new THREE.CylinderGeometry(0.265, 0.265, 0.05, 14).rotateX(Math.PI / 2), color], [sealGeometry(symbol, 0.17).translate(0, 0, 0.02), "#fffbe8"]], { glow: 1, outline: false });
       return { bone, size: 0 };
     });
-    this.folk = NPCS.map(({ id, turn }, i) => ({ ...buildFolk(id, joint, attach, this.group, adventure.folk[i].at, turn), turn, look: 0 }));
-    this.shard = rig.shard(adventure.shardAt);
-    this.sift = rig.finish(this.doors);
+    this.finish(this.doors);
 
     // Cầu đá sau cổng: các phiến lát và tảng đá treo bên dưới
     const span = stoneBridgeFrame(), parts: THREE.BufferGeometry[] = [], tiles = 13, tile = span.length / tiles, deck = GATE.bridge.width;
@@ -124,55 +111,27 @@ export class AdventureView {
     this.group.add(this.planks);
   }
 
-  handle(event: AdventureEvent) {
-    const { puffs } = this.vfx;
-    if (event.type === "chest") {
-      this.vfx.ring(event.at, 1.6, 0.6, GOLD);
-      for (let i = 0; i < 26; i += 1) { const a = rand(0, Math.PI * 2), v = rand(0.4, 1.8); puffs.add(event.at.x, event.at.y + 0.5, event.at.z, Math.sin(a) * v, rand(2.2, 5), Math.cos(a) * v, { size: rand(0.06, 0.14), life: rand(0.7, 1.4), kind: "spark", color: i % 3 ? "#ffd76a" : "#fff6d8", gravity: 5, drag: 1.2, delay: rand(0.1, 0.4) }); }
-    } else if (event.type === "turn") {
-      const at = this.adventure.posts[event.index];
+  override handle(event: AdventureEvent) {
+    super.handle(event);
+    const { vfx: { puffs }, adventure: { village } } = this;
+    if (event.type === "turn") {
+      const at = village.posts[event.index];
       if (event.right) for (let i = 0; i < 12; i += 1) { const a = (i / 12) * Math.PI * 2; puffs.add(at.x, at.y + PINWHEELS.height, at.z, Math.cos(a) * 2, Math.sin(a) * 2, rand(-0.5, 0.5), { size: 0.08, life: 0.6, kind: "spark", color: "#c9fff2", drag: 3 }); }
     } else if (event.type === "lamp") {
-      const { x, z } = LAMPS.posts[event.index], y = this.adventure.lampHeight(x, z) + 1.7;
+      const { x, z } = LAMPS.posts[event.index], y = village.lampHeight(x, z) + 1.7;
       for (let i = 0; i < 12; i += 1) puffs.add(x, y, z, rand(-1.4, 1.4), rand(0.5, 2.8), rand(-1.4, 1.4), event.right ? { size: 0.09, life: 0.6, kind: "spark", color: "#ffb347", drag: 2 } : { size: rand(0.2, 0.4), life: rand(0.6, 1.1), color: "#5b4b4d", drag: 2 });
     } else if (event.type === "gate") {
       const { x, y, bridge } = GATE;
       for (let i = 0; i < 40; i += 1) { const share = i / 40; puffs.add(x + rand(-2, 2), y + share * 3 - 0.4, bridge.fromZ + (bridge.toZ - bridge.fromZ) * share, rand(-1.6, 1.6), rand(0.3, 1.8), rand(-0.6, 0.6), { size: rand(0.4, 1), life: rand(0.9, 1.7), color: "#d9cdb8", drag: 1.6, delay: GATE.bridge.time * rand(0.55, 0.95) }); }
-    } else if (event.type === "shard") {
-      this.vfx.ring(event.at, 5, 1.1, "#7ff0dc");
-      for (let i = 0; i < 44; i += 1) { const a = rand(0, Math.PI * 2), v = rand(0.5, 3.4); puffs.add(event.at.x, event.at.y + 1.3, event.at.z, Math.sin(a) * v, rand(0.5, 5), Math.cos(a) * v, { size: rand(0.07, 0.17), life: rand(0.9, 1.9), kind: "spark", color: i % 3 ? "#9ff7e6" : "#ffffff", drag: 1.1 }); }
-    } else if (event.type === "solved") {
-      for (const at of this.spotsOf(event.puzzle)) {
-        this.vfx.ring(at, 2.4, 0.9, "#c9fff2");
-        for (let i = 0; i < 14; i += 1) puffs.add(at.x + rand(-0.8, 0.8), at.y + rand(0.2, 1.4), at.z + rand(-0.8, 0.8), 0, rand(1, 2.6), 0, { size: rand(0.06, 0.11), life: rand(0.8, 1.5), kind: "spark", color: i % 2 ? "#ffd76a" : "#c9fff2", drag: 0.6 });
-      }
     }
   }
 
-  private spotsOf(puzzle: string) {
-    const { posts, bridge } = this.adventure;
-    if (puzzle === "chong-chong") return posts;
-    if (puzzle === "thap-den") return LAMPS.posts.map(({ x, z }) => new THREE.Vector3(x, this.adventure.lampHeight(x, z), z));
-    return puzzle === "cau-suong" && bridge.solved ? [new THREE.Vector3(0, 0, 0).applyMatrix4(mistBridgeFrame().frame)] : [];
-  }
-
-  /** dt = 0 khi tạm dừng. feet: chỗ vẽ người chơi. eye: camera. */
-  update(dt: number, feet: THREE.Vector3, eye: THREE.Vector3) {
-    this.sift(eye);
-    const { adventure, progress, vfx: { puffs } } = this, time = this.time += dt;
-    this.emit += dt;
-    const tick = this.emit > 0.11;
-    if (tick) this.emit = 0;
-    const near = (at: THREE.Vector3, reach = HINT_REACH) => at.distanceToSquared(feet) < reach * reach;
-
-    adventure.chests.forEach(({ spec, at }, index) => {
-      const opened = progress.chests.has(spec.id);
-      moveLid(this.lids[index], opened, dt);
-      if (tick && !opened && Math.random() < 0.4 && near(at, 18)) puffs.add(at.x + rand(-0.5, 0.5), at.y + rand(0.3, 0.8), at.z + rand(-0.4, 0.4), 0, rand(0.4, 0.9), 0, { size: 0.06, life: 1.1, kind: "spark", color: "#ffe08a", drag: 0.5 });
-    });
+  override update(frame: ZoneFrame) {
+    super.update(frame);
+    const { adventure: { village }, progress, vfx: { puffs }, time, tick } = this, { dt } = frame;
 
     this.heads.forEach(({ bone, rotor }, index) => {
-      const head = this.heads[index], turn = adventure.pinwheels.turns[index], right = turn === 0, goal = INTO_WIND + (turn / PINWHEELS.steps) * Math.PI * 2;
+      const head = this.heads[index], turn = village.pinwheels.turns[index], right = turn === 0, goal = INTO_WIND + (turn / PINWHEELS.steps) * Math.PI * 2;
       bone.rotation.y += angleDelta(bone.rotation.y, goal) * smooth(9, dt);
       // Đón đúng gió thì quay tít; lệch thì chỉ rung tại chỗ
       head.spin += ((right ? 11 : 0) - head.spin) * smooth(right ? 2.2 : 6, dt);
@@ -180,18 +139,18 @@ export class AdventureView {
       if (!right) rotor.rotation.z += Math.sin(time * 17 + index * 2) * 0.35 * dt;
     });
     // Vệt gió thổi qua ba chong chóng
-    if (tick && !adventure.pinwheels.solved && near(adventure.posts[1])) {
-      const at = adventure.posts[1];
+    if (tick && !village.pinwheels.solved && this.near(village.posts[1])) {
+      const at = village.posts[1];
       puffs.add(at.x + rand(-4, 4) - WIND_WAY.x * 4, at.y + rand(1.4, 3.4), at.z + rand(-3, 3) - WIND_WAY.z * 4, WIND_WAY.x * 7, 0, WIND_WAY.z * 7, { size: 0.05, life: 1.3, kind: "spark", color: "#f2fffb", drag: 0.1 });
     }
 
     this.flames.forEach((flame, index) => {
-      flame.size += ((adventure.lamps.lit[index] ? 1 : 0) - flame.size) * smooth(adventure.lamps.wait > 0 ? 3 : 10, dt);
+      flame.size += ((village.lamps.lit[index] ? 1 : 0) - flame.size) * smooth(village.lamps.wait > 0 ? 3 : 10, dt);
       const flicker = 1 + Math.sin(time * 13 + index * 3) * 0.09 + Math.sin(time * 23 + index) * 0.06;
       flame.bone.scale.set(Math.max(HIDDEN, flame.size), Math.max(HIDDEN, flame.size * flicker), Math.max(HIDDEN, flame.size));
     });
 
-    const { gate, talk } = adventure, swing = smoothstep(gate.rise, 0.72, 1) * 1.8;
+    const { gate } = village, swing = smoothstep(gate.rise, 0.72, 1) * 1.8;
     this.doors[0].rotation.y = swing;
     this.doors[1].rotation.y = -swing;
     this.stones.visible = gate.opened;
@@ -201,17 +160,9 @@ export class AdventureView {
       seal.bone.scale.setScalar(Math.max(HIDDEN, seal.size * (1 + Math.sin(time * 2.2 + i) * 0.03)));
     });
 
-    this.folk.forEach((person, i) => { const { at, id } = adventure.folk[i]; moveFolk(person, id, i, { at, feet, speaking: talk?.npc === id, beside: near(at, 5.5), time, dt }); });
-
-    const ripe = questStep(progress) === "shard";
-    this.shard.scale.setScalar(ripe ? 1 : HIDDEN);
-    this.shard.position.y = adventure.shardAt.y + 1.3 + Math.sin(time * 1.6) * 0.12;
-    this.shard.rotation.y = time * 0.9;
-    if (tick && ripe && near(adventure.shardAt, 40)) puffs.add(adventure.shardAt.x + rand(-0.7, 0.7), adventure.shardAt.y + rand(0.2, 1.8), adventure.shardAt.z + rand(-0.7, 0.7), 0, rand(0.6, 1.5), 0, { size: rand(0.05, 0.1), life: 1.3, kind: "spark", color: "#9ff7e6", drag: 0.4 });
-
-    const { bridge } = adventure;
+    const { bridge } = village;
     this.reveal += clamp((bridge.shown ? 1 : 0) - this.reveal, -dt * 1.5, dt * 0.9);
-    const { basin } = this, hint = near(basin, 30);
+    const { basin } = this, hint = this.near(basin, 30);
     let alpha = 0.94;
     if (this.reveal < 0.02) {
       // Bóng ván mờ thỉnh thoảng hiện lên: ở đây có gì đó

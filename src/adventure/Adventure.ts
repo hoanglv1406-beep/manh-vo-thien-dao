@@ -1,57 +1,24 @@
 import * as THREE from "three";
 import type { Blow, Combat } from "../combat/Combat";
-import { SLUICE } from "../data/bull";
-import { CHEST, CHESTS, LAMPS, NEED_REACH, PINWHEELS, PUZZLE_NEEDS, REWARDS, type ChestKind, type ChestSpec, type PuzzleId } from "../data/adventure";
-import type { HeroId } from "../data/characters";
+import { NEED_REACH, REWARDS, type ChestKind } from "../data/adventure";
 import { ACTIONS, type Action } from "../data/controls";
-import { FIELD_CHESTS, JOIN_LINES } from "../data/fieldQuest";
-import { GATE, NPCS, TALK, TEMPLE, TEMPLE_ISLE, type NpcId } from "../data/quest";
+import { TALK, type NpcId } from "../data/quest";
+import { CONTENT, TERRACE_ZONE, VILLAGE_ZONE } from "../data/zones";
+import type { FightId } from "../enemies/fights";
 import type { Growth } from "../growth/Growth";
 import type { Enemy } from "../enemies/Enemy";
 import { areaAt } from "../world/areas";
 import type { CollisionWorld } from "../world/Collision";
-import { RopeBridge } from "../world/terraces/ropeBridge";
 import { Water } from "../water/Water";
-import { Fields, type FieldEvent } from "./Fields";
-import { Gate } from "./Gate";
-import { chestSpots } from "./layout";
-import { Lamps } from "./Lamps";
-import { MistBridge } from "./MistBridge";
-import { Pinwheels } from "./Pinwheels";
+import type { AdventureEvent, Offer, PromptKind } from "./events";
+import { Fields } from "./Fields";
 import type { Progress } from "./Progress";
-import { wordsOf } from "./Journey";
-import { questStep, sealsLeft } from "./Quest";
+import { linesOf } from "./Quest";
+import { VillageRules } from "./VillageRules";
+import { ZoneRules, type Person } from "./ZoneRules";
 
-/** Việc vừa xảy ra, để hình ảnh, HUD và phần lưu game đọc mỗi khung hình. */
-export type AdventureEvent =
-  | { type: "chest"; spec: ChestSpec; at: THREE.Vector3 }
-  | { type: "solved"; puzzle: PuzzleId }
-  | { type: "turn"; index: number; right: boolean }
-  | { type: "lamp"; index: number; right: boolean }
-  | { type: "bridge" }
-  /** Tới gần câu đố mà đội thiếu người giải được. */
-  | { type: "needs"; hero: HeroId }
-  /** Vừa nói chuyện xong với Cụ Đạc lần đầu. */
-  | { type: "met" }
-  | { type: "level"; level: number }
-  /** Vừa dọn sạch một trại. */
-  | { type: "cleared" }
-  | { type: "gateShut"; missing: number }
-  | { type: "gate" }
-  /** Vừa hạ trùm: mảnh lõi hiện ra giữa sân. */
-  | { type: "bossDown" }
-  | { type: "shard"; at: THREE.Vector3 }
-  /** Trâu Bùn vừa tỉnh, và vừa nhận mảnh lõi thứ hai. */
-  | { type: "bullDown" }
-  | { type: "shard2"; at: THREE.Vector3 }
-  /** Cầu dây sang Ruộng Bậc Thang bắt đầu trải ra. */
-  | { type: "ropeBridge" }
-  /** Lần đầu bước vào một khu có tên, và lần đầu ghé một trạm. */
-  | { type: "area"; name: string }
-  | { type: "stationFound" }
-  | FieldEvent;
+export type { AdventureEvent, PromptKind } from "./events";
 
-export type PromptKind = "chest" | "pinwheel" | "gate" | "gateShut" | "shard" | "crank" | "stone" | "timber" | "dam" | "damShut" | "ducks" | "sluice" | "shard2" | NpcId;
 /** Việc làm được ngay tại chỗ đứng khi bấm phím Tương tác. label: lời nhắc riêng, thay cho lời chung của loại đó. */
 export interface Prompt { kind: PromptKind; at: THREE.Vector3; use: () => void; label?: string }
 
@@ -60,39 +27,28 @@ export interface Talk { npc: NpcId; name: string; lines: readonly string[]; inde
 export interface AdventureInput { takePress(action: Action): boolean }
 export interface AdventureOptions { world: CollisionWorld; ground: (x: number, z: number) => number; combat: Combat; progress: Progress; /** Không có thì mọi người giữ chỉ số gốc. */ growth?: Growth; /** Mực nước dùng chung với người chơi và phần vẽ. */ water?: Water }
 
-/** Rương, câu đố, dân làng, cổng đền. Chạy trong onStep, không đụng DOM hay hình ảnh. */
+/** Ghép luật của mọi vùng: lời nhắc phím E, hội thoại, phần thưởng, khu đã đi. Chạy trong onStep, không đụng DOM hay hình ảnh. */
 export class Adventure {
-  readonly pinwheels = new Pinwheels();
-  readonly lamps: Lamps;
-  readonly bridge: MistBridge;
-  readonly gate: Gate;
-  /** Cầu dây sang ruộng: có mảnh lõi thứ nhất thì trải ra. */
-  readonly ropeBridge: RopeBridge;
-  /** Cửa nước, bè và ba câu đố ở Ruộng Bậc Thang. */
+  readonly village: VillageRules;
   readonly fields: Fields;
-  readonly folk: { id: NpcId; name: string; at: THREE.Vector3 }[];
-  readonly shardAt = new THREE.Vector3(TEMPLE.court.x, TEMPLE_ISLE.y + TEMPLE.court.lift, TEMPLE.court.z);
+  /** Luật từng vùng, cùng thứ tự với CONTENT. */
+  readonly zones: readonly ZoneRules[];
   /** Đang nói chuyện: nhân vật đứng yên, main.ts không đưa phím cho chiến đấu. */
   talk: Talk | null = null;
-  readonly chests: { spec: ChestSpec; at: THREE.Vector3 }[];
-  readonly posts: THREE.Vector3[];
   prompt: Prompt | null = null;
-  private readonly gateAt = new THREE.Vector3(GATE.x, GATE.y, GATE.z);
   private events: AdventureEvent[] = [];
   private level = 1;
   /** Đã nhắc thiếu người ở câu đố nào. */
-  private readonly told = new Set<PuzzleId>();
+  private readonly told = new Set<string>();
 
   constructor(private readonly options: AdventureOptions) {
-    const { ground, world } = options, on = ({ x, z }: { x: number; z: number }) => new THREE.Vector3(x, ground(x, z), z);
-    this.chests = chestSpots(ground);
-    this.posts = PINWHEELS.posts.map(on);
-    this.lamps = new Lamps(LAMPS.posts.map(on));
-    this.bridge = new MistBridge(world);
-    this.gate = new Gate(world);
-    this.ropeBridge = new RopeBridge(world);
-    this.fields = new Fields(world, options.progress, options.water ?? new Water(options.progress));
-    this.folk = [...NPCS.map(({ id, name, ...spot }) => ({ id, name, at: on(spot) })), ...this.fields.folk];
+    const { ground, world, progress, combat } = options;
+    this.village = new VillageRules(world, progress, ground);
+    this.fields = new Fields(world, progress, options.water ?? new Water(progress));
+    // Vùng có cơ chế riêng thì ghi lớp của nó ở đây, vùng khác chạy bằng luật chung.
+    const own = new Map<string, ZoneRules>([[VILLAGE_ZONE.id, this.village], [TERRACE_ZONE.id, this.fields]]);
+    this.zones = CONTENT.map(content => own.get(content.id) ?? new ZoneRules(content, world, progress, ground));
+    for (const zone of this.zones) { const { boss } = zone.content; if (boss) zone.over = () => combat.fightOf(boss.fight)?.over ?? true; }
     this.callFriends();
   }
 
@@ -104,15 +60,8 @@ export class Adventure {
 
   /** Đang đánh trùm: mục tiêu ở ngay trước mặt, không cần dấu chỉ. */
   get fighting() { return this.options.combat.fight !== null; }
-
-  /** Độ cao chân đèn đá tại (x, z). */
-  lampHeight(x: number, z: number) { return this.options.ground(x, z); }
-
-  /** Trâu đã nằm xuống bên đầm thì mảnh lõi mới hiện ra. */
-  get shard2Ready() {
-    const { progress: { flags }, combat: { bull } } = this.options;
-    return flags.has("bullDown") && !flags.has("shard2Taken") && (!bull || bull.boss.state === "calm");
-  }
+  /** Lối tạm của một câu đố đang hiện, nên dấu chỉ trỏ sang đầu bên kia. */
+  get wayUp() { return this.zones.some(zone => zone.wayUp); }
 
   drain(): AdventureEvent[] {
     const { events } = this;
@@ -122,38 +71,26 @@ export class Adventure {
 
   /** Dựng lại mọi thứ từ những việc đã làm. Gọi sau khi nạp bản lưu, trước khi đặt máu và chỗ đứng. */
   restore() {
-    const { puzzles, flags } = this.options.progress;
-    if (flags.has("gateOpen")) this.gate.finish();
-    if (flags.has("bossDown")) this.options.combat.duel?.finish();
-    if (flags.has("bullDown")) this.options.combat.bull?.finish();
-    this.ropeBridge.set(flags.has("shardTaken"));
-    this.fields.restore();
-    if (puzzles.has("chong-chong")) this.pinwheels.finish();
-    if (puzzles.has("thap-den")) this.lamps.finish();
-    if (puzzles.has("cau-suong")) this.bridge.finish();
-    this.level = this.options.growth?.level ?? 1;
+    const { progress: { flags }, combat, growth } = this.options;
+    for (const { content: { boss } } of this.zones) if (boss && flags.has(boss.down)) combat.fightOf(boss.fight)?.finish();
+    for (const zone of this.zones) zone.restore();
+    this.level = growth?.level ?? 1;
     this.applyRewards();
   }
 
   /** Nối vào Combat: mỗi nhịp đòn của người chơi. */
   blow(blow: Blow) {
-    const { result, index } = this.lamps.blow(blow);
-    if (!result) return;
-    this.events.push({ type: "lamp", index, right: result !== "wrong" });
-    if (result === "solved") this.solve("thap-den");
+    for (const zone of this.zones) zone.blow(blow);
+    this.collect();
   }
 
-  /** Nối vào Combat: trùm vừa gục. */
-  bossDown() {
-    this.options.progress.flags.add("bossDown");
-    this.events.push({ type: "bossDown" });
-    this.applyRewards();
-  }
-
-  /** Nối vào Combat: Trâu Bùn vừa được thanh tẩy. */
-  bullDown() {
-    this.options.progress.flags.add("bullDown");
-    this.events.push({ type: "bullDown" });
+  /** Nối vào Combat: vừa thắng một trận trùm. */
+  fightWon(id: FightId) {
+    for (const { content: { id: zone, boss } } of this.zones) {
+      if (boss?.fight !== id) continue;
+      this.options.progress.flags.add(boss.down);
+      this.events.push({ type: "bossDown", zone });
+    }
     this.applyRewards();
   }
 
@@ -166,16 +103,9 @@ export class Adventure {
   }
 
   step(dt: number, input: AdventureInput) {
-    const { combat } = this.options, { player } = combat;
-    this.lamps.step(dt);
-    this.gate.step(dt);
-    this.ropeBridge.step(dt);
-    const bridge = this.bridge.step(dt, combat.zones, player.position, player.state === "ground");
-    if (bridge === "shown") this.events.push({ type: "bridge" });
-    if (bridge === "solved") this.solve("cau-suong");
-    this.fields.step(dt, player);
-    this.takeFieldEvents();
-
+    const { combat } = this.options;
+    for (const zone of this.zones) zone.step(dt, combat.player, combat.zones);
+    this.collect();
     this.explore();
     this.remind();
 
@@ -184,17 +114,19 @@ export class Adventure {
     // Luôn đọc phím, để cú bấm lúc không có việc gì không dồn lại cho lần sau.
     if (input.takePress("interact") && this.prompt) {
       this.prompt.use();
-      this.takeFieldEvents();
+      this.collect();
       this.prompt = this.findPrompt();
     }
   }
 
-  private takeFieldEvents() {
-    for (const event of this.fields.drain()) {
-      this.events.push(event);
-      if (event.type === "solved" || event.type === "damFixed" || event.type === "flock") this.applyRewards();
-      if (event.type === "damFixed" && event.joined) this.speak(this.folk.find(({ id }) => id === "potter")!, JOIN_LINES);
+  /** Nhận việc vừa xảy ra ở các vùng, rồi tính lại phần thưởng. */
+  private collect() {
+    let any = false;
+    for (const zone of this.zones) for (const event of zone.drain()) {
+      any = true;
+      if (event.type === "speaks") this.speak(this.person(event.npc), event.lines); else this.events.push(event);
     }
+    if (any) this.applyRewards();
   }
 
   /** Bản đồ: ghi lại khu đang đứng và trạm gần nhất. */
@@ -207,107 +139,62 @@ export class Adventure {
     for (const id of [station.id, visitingId]) if (id && !progress.stations.has(id)) { progress.stations.add(id); this.events.push({ type: "stationFound" }); }
   }
 
+  /** Tới gần câu đố mà đội thiếu người giải được thì nhắc một lần. */
   private remind() {
     const { combat: { party, player: { position } }, progress } = this.options;
-    for (const { puzzle, hero, x, z } of PUZZLE_NEEDS) {
-      const far = Math.hypot(position.x - x, position.z - z);
-      if (far > NEED_REACH.far || party.team.includes(hero)) this.told.delete(puzzle);
-      else if (far < NEED_REACH.near && !progress.puzzles.has(puzzle) && !this.told.has(puzzle)) { this.told.add(puzzle); this.events.push({ type: "needs", hero }); }
+    for (const { content: { puzzles } } of this.zones) for (const { id, needs } of puzzles) {
+      if (!needs) continue;
+      const far = Math.hypot(position.x - needs.x, position.z - needs.z);
+      if (far > NEED_REACH.far || party.team.includes(needs.hero)) this.told.delete(id);
+      else if (far < NEED_REACH.near && !progress.puzzles.has(id) && !this.told.has(id)) { this.told.add(id); this.events.push({ type: "needs", hero: needs.hero }); }
     }
   }
 
   private findPrompt(): Prompt | null {
-    const { combat, progress } = this.options, { player } = combat, { position } = player;
+    const { combat } = this.options, { player } = combat, { position } = player;
     if (player.state !== "ground" || combat.fighter.busy || combat.party.wiped) return null;
     let found: Prompt | null = null, near = Infinity;
-    const offer = (kind: PromptKind, at: THREE.Vector3, reach: number, use: () => void, label?: string) => {
+    const offer: Offer = (kind, at, reach, use, label) => {
       const far = Math.hypot(at.x - position.x, at.z - position.z);
       if (far < reach && far < near && Math.abs(at.y - position.y) < 1.2) { near = far; found = { kind, at, use, label }; }
     };
-    const { fields } = this;
-    fields.chests.forEach(({ spec, at }, index) => { if (!progress.chests.has(spec.id) && fields.chestShown(index)) offer("chest", at, CHEST.reach, () => this.open(spec, at)); });
-    for (const { spec, at } of this.chests) if (!progress.chests.has(spec.id)) offer("chest", at, CHEST.reach, () => this.open(spec, at));
-    if (!progress.puzzles.has("chong-chong")) this.posts.forEach((at, index) => offer("pinwheel", at, PINWHEELS.reach, () => this.turn(index)));
-    for (const each of this.folk) if (each.id !== "potter" || fields.potterHere) offer(each.id, each.at, TALK.reach, () => this.speak(each));
-    if (!progress.flags.has("gateOpen")) {
-      const ready = questStep(progress) === "gate";
-      offer(ready ? "gate" : "gateShut", this.gateAt, GATE.reach, () => this.tryGate(ready));
-    }
-    fields.offer(offer);
-    if (questStep(progress) === "shard") offer("shard", this.shardAt, 2.2, () => this.takeShard());
-    if (this.shard2Ready) offer("shard2", fields.shardAt, 2.2, () => { progress.flags.add("shard2Taken"); this.events.push({ type: "shard2", at: fields.shardAt }); });
-    combat.bull?.sluices.forEach(({ at }, index) => { if (combat.bull!.canOpen(index)) offer("sluice", at, SLUICE.reach, () => combat.bull!.open(index)); });
+    for (const zone of this.zones) { zone.offer(offer); zone.greet(offer, person => this.speak(person)); }
+    for (const fight of combat.fights) fight.offer?.(offer);
     return found;
   }
 
-  private open(spec: ChestSpec, at: THREE.Vector3) {
-    const { chests } = this.options.progress;
-    if (chests.has(spec.id)) return;
-    chests.add(spec.id);
-    this.applyRewards();
-    this.events.push({ type: "chest", spec, at });
-  }
+  // --- Hội thoại ---
 
-  // --- Dân làng ---
+  private person(npc: NpcId): Person { return this.zones.flatMap(({ folk }) => folk).find(({ id }) => id === npc)!; }
 
-  private speak({ id, name, at }: { id: NpcId; name: string; at: THREE.Vector3 }, lines = wordsOf(id, this.options.progress)) {
+  private speak({ id, name, at }: Person, lines = linesOf(id, this.options.progress)) {
     const { combat: { player } } = this.options, { position } = player;
     player.facing = Math.atan2(at.x - position.x, at.z - position.z);
-    // Thạch lên tiếng khi người chơi còn đứng ở chân bậc, xa hơn tầm nói chuyện thường.
+    // Có người lên tiếng khi người chơi còn đứng xa hơn tầm nói chuyện thường, như Thạch ở đập.
     this.talk = { npc: id, name, lines, index: 0, leave: Math.max(TALK.leave, at.distanceTo(position) + 1.5) };
   }
 
   private stepTalk(input: AdventureInput) {
-    const { combat: { player, party }, progress } = this.options, talk = this.talk!, spot = this.folk.find(({ id }) => id === talk.npc)!.at;
+    const { combat: { player, party }, progress } = this.options, talk = this.talk!, spot = this.person(talk.npc).at;
     const next = input.takePress("interact") || input.takePress("attack") || input.takePress("jump");
     // Phím khác bấm trong lúc nói chuyện thì bỏ, để nói xong không tự nhảy hay tung chiêu.
     for (const action of ACTIONS) input.takePress(action);
-    const end = () => { this.talk = null; if (progress.flags.has("thachJoined")) this.fields.leavePotter(); };
+    const end = () => { this.talk = null; for (const zone of this.zones) zone.farewell(); };
     if (party.wiped || spot.distanceTo(player.position) > talk.leave) { end(); return; }
     if (!next) return;
     talk.index += 1;
     if (talk.index < talk.lines.length) return;
     end();
-    // Gặp Cụ Đạc, rồi bên ruộng là Bà Mẫn. Thạch chỉ chỗ sang bà, chưa tính là đã nhận việc.
-    const met = talk.npc === "elder" ? "metElder" : talk.npc === "damkeeper" ? "metDam" : null;
-    if (!met || progress.flags.has(met)) return;
-    progress.flags.add(met);
+    const meets = this.zones.flatMap(({ content }) => content.people).find(({ id }) => id === talk.npc)?.meets;
+    if (!meets || progress.flags.has(meets)) return;
+    progress.flags.add(meets);
     this.events.push({ type: "met" });
-  }
-
-  // --- Cổng và mảnh lõi ---
-
-  private tryGate(ready: boolean) {
-    const { progress } = this.options;
-    if (!ready) { this.events.push({ type: "gateShut", missing: sealsLeft(progress) }); return; }
-    progress.flags.add("gateOpen");
-    this.gate.open();
-    this.applyRewards();
-    this.events.push({ type: "gate" });
-  }
-
-  private takeShard() {
-    this.options.progress.flags.add("shardTaken");
-    this.events.push({ type: "shard", at: this.shardAt });
-    if (this.ropeBridge.open()) this.events.push({ type: "ropeBridge" });
-  }
-
-  private turn(index: number) {
-    this.pinwheels.turn(index);
-    this.events.push({ type: "turn", index, right: this.pinwheels.turns[index] === 0 });
-    if (this.pinwheels.solved) this.solve("chong-chong");
-  }
-
-  private solve(puzzle: PuzzleId) {
-    this.options.progress.puzzles.add(puzzle);
-    this.events.push({ type: "solved", puzzle });
-    this.applyRewards();
   }
 
   /** Tính lại chỉ số từ cấp, vũ khí, cây kỹ năng và số rương đã mở. Gọi mỗi khi một trong số đó đổi. Máu tối đa tăng bao nhiêu thì máu đang có tăng theo bấy nhiêu. */
   applyRewards() {
     const { combat, progress, growth } = this.options, { party, player } = combat, level = growth?.level ?? 1;
-    const opened = (kind: ChestKind) => [...CHESTS, ...FIELD_CHESTS].filter(chest => chest.kind === kind && progress.chests.has(chest.id)).length;
+    const opened = (kind: ChestKind) => CONTENT.flatMap(({ chests }) => chests).filter(chest => chest.kind === kind && progress.chests.has(chest.id)).length;
     this.callFriends();
     for (const member of party.roster) {
       if (growth) member.spec = growth.specOf(member.spec.id);

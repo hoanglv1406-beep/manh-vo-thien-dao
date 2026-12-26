@@ -14,9 +14,7 @@ const upTower = (index: number) => {
   return { x: x - Math.sin(turn) * 0.72, z: z - Math.cos(turn) * 0.72, y: terraceGround(x, z) + WATCHTOWER.floor + 0.02, turn };
 };
 
-/** after: rương chỉ hiện ra khi câu đố này đã giải. */
-export interface FieldChest extends ChestSpec { after?: FieldPuzzle }
-export const FIELD_CHESTS: readonly FieldChest[] = [
+export const FIELD_CHESTS: readonly ChestSpec[] = [
   chest("choi-dau-cau", "common", WATCHTOWERS[0], upTower(0)),
   chest("sau-xom", "common", { angle: 31.6, out: 83.6 }),
   chest("choi-ho-be", "common", WATCHTOWERS[1], upTower(1)),
@@ -25,7 +23,7 @@ export const FIELD_CHESTS: readonly FieldChest[] = [
   // Mỏm đá giữa Hồ Guồng chỉ lên được khi nước cao; đáy hồ chỉ tới được khi nước cạn.
   chest("mom-da", "hidden", { angle: -60, out: 37.1 }, { y: 4 * TIERS.rise + 0.12 + 0.4 + 0.07 }),
   chest("day-ho-guong", "hidden", { angle: -50, out: 37.4 }),
-  { ...chest("guong-keo", "puzzle", { angle: 45, out: 43.2 }), after: "ba-guong" },
+  chest("guong-keo", "puzzle", { angle: 45, out: 43.2 }, { after: "ba-guong" }),
 ];
 
 /** Trại địch, đều trên bờ không bao giờ ngập. */

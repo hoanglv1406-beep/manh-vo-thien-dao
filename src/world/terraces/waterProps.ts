@@ -3,10 +3,10 @@ import { symbolGeometry } from "../../adventure/props";
 
 import { CAVE, CRANK, CRANKS, ISLET, LAKE, LAKES, LAKE_SYMBOLS, PIER, STELE_OUT, WHEEL_GOAL, WHEELS } from "../../data/terraces";
 import { COLORS } from "../../data/world";
-import type { Batch } from "../Batch";
+import { type Batch, THIN } from "../Batch";
 import { caveFoot, outward, pierTop, spot, terraceGround, tierY } from "./shape";
 
-const THIN = { camera: false } as const, [, , STONE] = COLORS.rock, STONE_DARK = COLORS.rock[1], PLATE = "#f1e6cb", INK = "#4a3a44", BLUE = "#3f9fc4";
+const [, , STONE] = COLORS.rock, STONE_DARK = COLORS.rock[1], PLATE = "#f1e6cb", INK = "#4a3a44", BLUE = "#3f9fc4";
 
 /** Phần đứng yên của các câu đố nước: giá tay quay, hang đá, bệ đá, bia ở guồng, mỏm đá. */
 export function addWaterProps(batch: Batch) {

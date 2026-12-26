@@ -4,8 +4,9 @@ import { TIERS } from "../data/terraces";
 import type { Part } from "../player/HeroRig";
 import { groundInfo, spot, tierY } from "../world/terraces/shape";
 import type { PropRig } from "./propRig";
+import { HIDDEN } from "../player/skeleton";
 
-const HIDDEN = 1e-4, WHITE = "#fbfaf2", GREY = "#e3e6e2", LEG = "#3f3a3c", BEAK = "#efb13c";
+const WHITE = "#fbfaf2", GREY = "#e3e6e2", LEG = "#3f3a3c", BEAK = "#efb13c";
 const WINGS = ["#cfeef2", "#f2e3b8"], BODIES = ["#d8472f", "#2f86a8"];
 
 const egretBody = (): Part[] => [

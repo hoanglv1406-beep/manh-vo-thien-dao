@@ -2,9 +2,11 @@ import * as THREE from "three";
 import { BULL, BULL_DUEL, CHARGE, FLOOD, MUD_WAVE, PILLAR } from "../data/bull";
 import { COLORS } from "../data/world";
 import type { BullDuel, BullDuelNews } from "../enemies/BullDuel";
-import { EMBERS, pick, rand } from "./reactionVfx";
+import { EMBERS } from "./reactionVfx";
 import type { Target } from "./Target";
-import { DECAL, WaveWalls, type Decals, type Puffs } from "./vfxPools";
+import { DECAL, type Decals } from "./Decals";
+import { WaveWalls, type Puffs } from "./vfxPools";
+import { pick, rand } from "../core/random";
 
 const WARN = "#ff4326", WARN_HOT = "#ff8a2a", MUD = ["#5b4031", "#8a6547", "#3f2b24"], CRUST = ["#94724e", "#77593d", "#b08f63"], FOAM = "#d9f5ee", TWO_PI = Math.PI * 2, FULL = 4;
 

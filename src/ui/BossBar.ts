@@ -1,20 +1,14 @@
 import type { Combat } from "../combat/Combat";
 import { BOSS } from "../data/boss";
 import { showMarks } from "./CombatHud";
+import { nest } from "./dom";
 import { TEXT } from "../data/strings";
-
-const make = (tag: string, className: string, parent?: HTMLElement) => {
-  const element = document.createElement(tag);
-  element.className = className;
-  parent?.append(element);
-  return element;
-};
 
 /** Thanh máu trùm: tên, cấp, máu với vạch nửa, ba ô giáp, mỗi ô đầy dần theo phần tư vết nứt. Chỉ hiện trong trận. */
 export function createBossBar(layer: HTMLElement, combat: Combat) {
-  const root = make("section", "boss-bar"), title = make("h2", "boss-name", root), name = make("span", "", title), level = make("small", "boss-level", title), track = make("div", "boss-track", root), ghost = make("i", "boss-ghost", track), fill = make("i", "boss-fill", track);
-  const notch = make("b", "boss-notch", track);
-  const armor = make("div", "boss-armor", root), pips = Array.from({ length: BOSS.cracks }, () => { const pip = make("i", "boss-pip", armor); return { pip, fill: make("b", "", pip) }; }), state = make("span", "boss-state", armor), marks = make("span", "boss-marks", armor);
+  const root = nest("section", "boss-bar"), title = nest("h2", "boss-name", root), name = nest("span", "", title), level = nest("small", "boss-level", title), track = nest("div", "boss-track", root), ghost = nest("i", "boss-ghost", track), fill = nest("i", "boss-fill", track);
+  const notch = nest("b", "boss-notch", track);
+  const armor = nest("div", "boss-armor", root), pips = Array.from({ length: BOSS.cracks }, () => { const pip = nest("i", "boss-pip", armor); return { pip, fill: nest("b", "", pip) }; }), state = nest("span", "boss-state", armor), marks = nest("span", "boss-marks", armor);
   track.setAttribute("role", "meter");
   track.setAttribute("aria-label", TEXT.bossHealth);
   layer.prepend(root);

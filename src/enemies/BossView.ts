@@ -4,9 +4,9 @@ import { plainWhenFar } from "../player/HeroRig";
 import { BOSS, DUEL, SLAM } from "../data/boss";
 import type { Boss } from "./Boss";
 import { CRACK_PARTS, createBoss } from "./BossModel";
+import { HIDDEN } from "../player/skeleton";
 
 const { clamp, smoothstep } = THREE.MathUtils;
-const HIDDEN = 1e-4;
 /** Xa sân đền hơn chừng này mét thì không vẽ. */
 const DRAW_REACH = 62;
 

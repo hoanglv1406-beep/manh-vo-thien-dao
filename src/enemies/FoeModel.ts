@@ -1,10 +1,9 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { FoeKind } from "../data/enemies";
 import { limb, lock, skinLine, skinPieces, stick, type Part, type RigPiece } from "../player/HeroRig";
-import { paint } from "../world/Batch";
 import { DOLL, strawDoll } from "../world/terraces/strawDoll";
 import { patch, toon } from "../world/toon";
+import { addPiece, jointsInto } from "../player/skeleton";
 
 const STRAW = "#e3bf6b", STRAW_BURNT = "#9a7440", CHAR = "#2d2527", CHAR_LIGHT = "#4a3d3f", RAG = "#6b4a66", RAG_DARK = "#54394f", ROPE = "#8f7a55", IRON = "#8b8f98", EMBER = "#ff8a3a", EMBER_HOT = "#ffd27a";
 /** Mỗi trại nhiều nhất chừng này con, vì trạng thái được gửi qua một mảng uniform. */
@@ -45,19 +44,8 @@ export function createFoes(kinds: readonly FoeKind[]) {
   const { material: body, looks } = foeMaterial();
 
   const foes = kinds.map((kind, owner): FoeBones => {
-    const joint = (parent: THREE.Object3D, x: number, y: number, z: number) => {
-      const bone = new THREE.Bone();
-      bone.position.set(x, y, z);
-      parent.add(bone);
-      bones.push(bone);
-      return bone;
-    };
-    const attach = (bone: THREE.Bone, parts: Part[], { ember = 0, outline = true } = {}) => {
-      const geometry = mergeGeometries(parts.map(([shape, color]) => paint(shape, color))), { count } = geometry.getAttribute("position");
-      geometry.setAttribute("owner", new THREE.BufferAttribute(new Float32Array(count).fill(owner), 1));
-      geometry.setAttribute("ember", new THREE.BufferAttribute(new Float32Array(count).fill(ember), 1));
-      pieces.push({ bone, geometry, outline });
-    };
+    const joint = jointsInto(bones);
+    const attach = (bone: THREE.Bone, parts: Part[], { ember = 0, outline = true } = {}) => addPiece(pieces, bone, parts, { owner, ember }, outline);
     return BUILDS[kind](group, joint, attach);
   });
   const meshes = skinPieces(group, bones, pieces, body, skinLine({ color: "#1c1216" }));

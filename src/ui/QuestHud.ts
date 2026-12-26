@@ -1,39 +1,33 @@
 import * as THREE from "three";
 import type { Adventure } from "../adventure/Adventure";
 import type { Progress } from "../adventure/Progress";
-import { goalOf, goalTarget } from "../adventure/Journey";
+import { goalOf, goalTarget } from "../adventure/Quest";
 import type { GameInput } from "../core/input";
-
 import { TEXT } from "../data/strings";
 import { keyName } from "../settings/keys";
 import { settings } from "../settings/settings";
+import { nest } from "./dom";
 import { clearOf, markerSpot, type MarkerBlock } from "./marker";
 
-const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent?: HTMLElement): HTMLElementTagNameMap[K] => {
-  const element = document.createElement(tag);
-  element.className = className;
-  parent?.append(element);
-  return element;
-};
 /** Gần đích hơn chừng này mét thì ẩn dấu chỉ: đã thấy tận mắt rồi. */
 const ARRIVED = 3;
 
 /** Mục tiêu hiện tại, dấu chỉ hướng, lời nhắc việc làm được ngay, và khung hội thoại. */
 export function createQuestHud(layer: HTMLElement, input: GameInput, adventure: Adventure, progress: Progress, ground: (x: number, z: number) => number) {
-  const root = make("div", "quest-hud");
-  const goal = make("section", "goal", root), goalText = make("p", "goal-text", goal), goalCount = make("p", "goal-count", goal);
+  const root = nest("div", "quest-hud");
+  const goal = nest("section", "goal", root), goalText = nest("p", "goal-text", goal), goalCount = nest("p", "goal-count", goal);
   goal.setAttribute("aria-label", TEXT.goal);
   goal.setAttribute("aria-live", "polite");
-  const marker = make("div", "marker", root), pin = make("i", "marker-pin", marker), arrow = make("i", "marker-arrow", marker), away = make("span", "marker-away", marker);
+  const marker = nest("div", "marker", root), pin = nest("i", "marker-pin", marker), arrow = nest("i", "marker-arrow", marker), away = nest("span", "marker-away", marker);
   marker.setAttribute("aria-hidden", "true");
 
   const press = (event: Event) => { event.preventDefault(); input.press("interact"); input.release("interact"); };
-  const prompt = make("button", "prompt", root), key = make("span", "prompt-key", prompt), label = make("span", "", prompt);
+  const prompt = nest("button", "prompt", root), key = nest("span", "prompt-key", prompt), label = nest("span", "", prompt);
   prompt.type = "button";
   prompt.tabIndex = -1;
   prompt.addEventListener("pointerdown", press);
 
-  const talk = make("section", "talk", root), who = make("h2", "talk-name", talk), line = make("p", "talk-line", talk), next = make("p", "talk-next", talk);
+  const talk = nest("section", "talk", root), who = nest("h2", "talk-name", talk), line = nest("p", "talk-line", talk), next = nest("p", "talk-next", talk);
   talk.setAttribute("aria-live", "polite");
   talk.addEventListener("pointerdown", press);
   layer.prepend(root);
@@ -72,7 +66,7 @@ export function createQuestHud(layer: HTMLElement, input: GameInput, adventure: 
         shownGoal = goalNow;
       }
 
-      const offered = adventure.prompt, words = offered ? offered.label ?? TEXT.prompts[offered.kind] : "";
+      const offered = adventure.prompt, words = offered ? offered.label ?? TEXT.prompts[offered.kind as keyof typeof TEXT.prompts] : "";
       if (words !== shownPrompt) {
         shownPrompt = words;
         if (words) label.textContent = words;
@@ -90,7 +84,7 @@ export function createQuestHud(layer: HTMLElement, input: GameInput, adventure: 
         }
       }
 
-      const target = speech || adventure.fighting ? null : goalTarget(progress, feet, ground, at, adventure.bridge.shown), far = target ? target.distanceTo(feet) : 0, show = target !== null && far > ARRIVED;
+      const target = speech || adventure.fighting ? null : goalTarget(progress, feet, ground, at, adventure.wayUp), far = target ? target.distanceTo(feet) : 0, show = target !== null && far > ARRIVED;
       if (show !== marked) { marked = show; marker.classList.toggle("on", show); }
       if (!show) return;
       at.y += 2.6;

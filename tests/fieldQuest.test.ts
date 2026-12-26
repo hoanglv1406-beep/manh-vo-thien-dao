@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { fieldStep, goalOf, goalTarget, wordsOf } from "../src/adventure/Journey";
+import { goalOf, goalTarget, linesOf } from "../src/adventure/Quest";
 import { Progress } from "../src/adventure/Progress";
 import { CHESTS, CHEST } from "../src/data/adventure";
 import { BOSS } from "../src/data/boss";
@@ -17,7 +17,7 @@ import { captureGame, restoreProgress } from "../src/save/session";
 import { insideRim } from "../src/world/Island";
 import { groundInfo, lakeAt, spot, steps, terraceGround, tierY } from "../src/world/terraces/shape";
 import { terraceStations } from "../src/world/terraces/Terraces";
-import { afterVillage, fieldQuest, quest } from "./adventureHelpers";
+import { afterVillage, fieldQuest, fieldStep, quest } from "./adventureHelpers";
 
 type Made = ReturnType<typeof fieldQuest>;
 // Dựng ruộng một lần ở đây, để không tính vào giờ của test nào.
@@ -210,7 +210,7 @@ describe("người, lời thoại, mục tiêu", () => {
     const progress = afterVillage();
     progress.flags.add("metDam");
     for (const id of FIELD_PUZZLES) {
-      expect(wordsOf("damkeeper", progress)).toContain(FIELD_HINTS[id]);
+      expect(linesOf("damkeeper", progress)).toContain(FIELD_HINTS[id]);
       expect(goalTarget(progress, { x: 0, z: 150 }, terraceGround)).not.toBeNull();
       progress.puzzles.add(id);
     }
@@ -256,7 +256,7 @@ describe("rương và đàn vịt", () => {
   it("gọi đủ ba đàn vịt: mỗi đàn có thưởng một lần, Bé Nếp nói lời khác", () => {
     const progress = afterVillage(), made = fieldQuest(folk("duckgirl"), progress), start = made.growth.total;
     for (const [i, { id, hint }] of FLOCKS.entries()) {
-      expect(wordsOf("duckgirl", progress)).toContain(hint);
+      expect(linesOf("duckgirl", progress)).toContain(hint);
       const { x, y, z } = made.adventure.fields.flocks[i];
       made.put(x, y + 0.05, z);
       expect(made.adventure.prompt?.kind, id).toBe("ducks");
@@ -265,7 +265,7 @@ describe("rương và đàn vịt", () => {
       expect(made.adventure.prompt?.kind).not.toBe("ducks");
     }
     expect(made.growth.total).toEqual({ xp: start.xp + 3 * LOOT.fields.flock.xp, copper: start.copper + 3 * LOOT.fields.flock.copper });
-    expect(wordsOf("duckgirl", progress)).toBe(DUCK_LINES.done);
+    expect(linesOf("duckgirl", progress)).toBe(DUCK_LINES.done);
     expect(made.seen.filter(type => type === "flock")).toHaveLength(3);
   });
 });

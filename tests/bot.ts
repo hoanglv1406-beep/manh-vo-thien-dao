@@ -1,5 +1,5 @@
 import type { Combat, CombatEvent } from "../src/combat/Combat";
-import type { Wave } from "../src/enemies/Duel";
+import type { Wave } from "../src/enemies/Fight";
 import { Progress } from "../src/adventure/Progress";
 import { DEFAULT_TEAM, HEROES, type HeroId } from "../src/data/characters";
 import { COMBAT } from "../src/data/combat";

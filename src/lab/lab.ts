@@ -5,6 +5,7 @@ import type { Progress } from "../adventure/Progress";
 import type { Combat, CombatEvent } from "../combat/Combat";
 import type { CombatVfx } from "../combat/CombatVfx";
 import type { HitOptions, Target } from "../combat/Target";
+import { make } from "../ui/dom";
 import type { Stage } from "../core/stage";
 import { BULL_DUEL } from "../data/bull";
 import { HEROES, type HeroId } from "../data/characters";
@@ -38,13 +39,6 @@ class Dummy extends Enemy {
   }
   override step(dt: number, view: FoeView) { super.step(dt, { ...view, player: this.position.clone(), takeTurn: () => false }); }
 }
-
-const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = "") => {
-  const element = document.createElement(tag);
-  element.className = className;
-  element.textContent = text;
-  return element;
-};
 
 /** Bảng điều khiển phòng thử. Bấm được cả khi tạm dừng (Esc để nhả chuột). */
 export function openLab({ layer, stage, combat, progress, growth, adventure, ground, world, regions, hero, travel, showCamp, dropCamp }: LabOptions) {

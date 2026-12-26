@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, test } from "vitest";
 import { Progress } from "../src/adventure/Progress";
-import { fieldStep } from "../src/adventure/Journey";
 import { BULL, BULL_DUEL, CHARGE, FLOOD, MUD_WAVE, PILLAR, SLUICE, type BullMoveName } from "../src/data/bull";
 import { COMBAT, REACTIONS } from "../src/data/combat";
 import { FIELD_PUZZLES } from "../src/data/terraces";
@@ -10,7 +9,7 @@ import type { BullDuelNews, Pillar } from "../src/enemies/BullDuel";
 import { cleanSave } from "../src/save/save";
 import { captureGame, restoreParty, restoreProgress } from "../src/save/session";
 import { terraceStations } from "../src/world/terraces/Terraces";
-import { afterVillage, fieldQuest } from "./adventureHelpers";
+import { afterVillage, fieldQuest, fieldStep } from "./adventureHelpers";
 import { autoplay, equip, hop, table, type BotOptions } from "./bot";
 
 const { floor, center } = BULL_DUEL, station = terraceStations.find(({ id }) => id === "dam-trau")!.point;
@@ -22,7 +21,7 @@ const damFixed = () => {
 };
 /** Đập đã sửa, người chơi đứng ở phía bắc đầm, trâu còn ngủ. */
 function fight(out = 9, progress = damFixed()) {
-  const made = fieldQuest({ angle: 0, out }, progress, [], { bull: true }), { combat, player } = made, duel = combat.bull!, { boss } = duel;
+  const made = fieldQuest({ angle: 0, out }, progress, [], { fights: ["bull"] }), { combat, player } = made, duel = combat.bull!, { boss } = duel;
   const news = () => made.events.flatMap(event => (event.type === "bull" ? [event.what] : []));
   const heal = () => { for (const member of combat.party.members) member.hp = member.maxHp; };
   const until = (test: () => boolean, most = 20) => { made.play(most, () => { heal(); return !test(); }); expect(test()).toBe(true); };
@@ -370,8 +369,8 @@ describe("bắt đầu, thua, thắng", () => {
     made.flood();
     boss.hit(BULL.hp, 0, 1, 0);
     made.play(0.2);
-    expect(seen).toContain("bullDown");
-    expect([fieldStep(progress), combat.fight, made.adventure.shard2Ready]).toEqual(["shard2", null, false]);
+    expect(seen).toContain("bossDown");
+    expect([fieldStep(progress), combat.fight, made.adventure.fields.shardReady]).toEqual(["shard2", null, false]);
     expect(growth.level).toBeGreaterThan(before);
     made.until(() => boss.state === "calm", 20);
     expect([duel.flood, boss.armor]).toEqual([0, 0]);
@@ -382,14 +381,14 @@ describe("bắt đầu, thua, thắng", () => {
 
     const saved = cleanSave(JSON.parse(JSON.stringify(captureGame(combat, progress, growth)))), again = new Progress();
     restoreProgress(saved, again);
-    const next = fieldQuest({ angle: 0, out: 20 }, again, [], { bull: true });
+    const next = fieldQuest({ angle: 0, out: 20 }, again, [], { fights: ["bull"] });
     restoreParty(saved, next.combat, next.world);
     expect(next.combat.bull!.boss.state).toBe("calm");
     next.put(BULL_DUEL.shard.x, floor + 0.05, BULL_DUEL.shard.z - 1);
-    expect(next.adventure.prompt?.kind).toBe("shard2");
+    expect(next.adventure.prompt?.kind).toBe("shard");
     next.input.tap("interact");
     next.play(0.2);
-    expect(next.seen).toContain("shard2");
+    expect(next.seen).toContain("shard");
     expect(fieldStep(again)).toBe("rest");
     expect(next.adventure.prompt).toBeNull();
   });

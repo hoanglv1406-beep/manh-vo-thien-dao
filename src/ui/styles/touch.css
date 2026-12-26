@@ -1,0 +1,25 @@
+/* Lời nhắc Tương tác: chỉ hiện khi có việc làm được ngay. Là nút bấm thật trên điện thoại. */
+.prompt { position: absolute; left: 50%; bottom: calc(92px + var(--safe-bottom)); translate: -50% 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 18px 6px 8px; border: 2px solid rgb(255 248 230 / .9); border-radius: 12px; background: rgb(40 28 36 / .84); color: var(--paper); font: inherit; font-size: 17px; font-weight: 650; white-space: nowrap; visibility: hidden; }
+.playing:not(.talking) .prompt.on { visibility: visible; }
+.prompt-key { display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 7px; border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 15px; font-weight: 750; }
+.touch-on .prompt { bottom: calc(14px + var(--safe-bottom) + 278px * var(--touch-size, 1)); min-height: 52px; padding: 8px 22px; pointer-events: auto; touch-action: none; background: var(--lacquer); }
+.touch-on .prompt-key { display: none; }
+
+/* Điện thoại: hai cột nút bên phải, chân dung và máu dời lên góc trái trên. */
+.touch-on .pad { --s: var(--touch-size, 1); --pad-right: calc(4px + var(--safe-right)); --pad-bottom: calc(14px + var(--safe-bottom)); opacity: var(--touch-opacity, 1); }
+.touch-on .pad-button { pointer-events: auto; touch-action: none; }
+.touch-on .pad-attack, .touch-on .pad-dodge, .touch-on .pad-lock { display: grid; place-items: center; border-radius: 50%; border: 3px solid var(--paper); background: rgb(58 42 52 / .85); font-size: calc(16px * var(--s)); font-weight: 650; }
+.touch-on .pad-attack { right: calc(var(--pad-right) + 104px * var(--s)); bottom: var(--pad-bottom); width: calc(92px * var(--s)); height: calc(92px * var(--s)); background: var(--bamboo-deep); }
+.touch-on .pad-dodge { right: calc(var(--pad-right) + 10px * var(--s)); bottom: calc(var(--pad-bottom) + 104px * var(--s)); width: calc(72px * var(--s)); height: calc(72px * var(--s)); }
+.touch-on .spell { right: calc(var(--pad-right) + 14px * var(--s)); bottom: calc(var(--pad-bottom) + 190px * var(--s)); width: calc(66px * var(--s)); height: calc(66px * var(--s)); }
+.touch-on .spell.spell-skill { right: calc(var(--pad-right) + 112px * var(--s)); bottom: calc(var(--pad-bottom) + 106px * var(--s)); width: calc(70px * var(--s)); height: calc(70px * var(--s)); }
+.touch-on .pad-lock { right: calc(var(--pad-right) + 118px * var(--s)); bottom: calc(var(--pad-bottom) + 194px * var(--s)); width: calc(56px * var(--s)); height: calc(56px * var(--s)); font-size: calc(14px * var(--s)); }
+.touch-on .pad-flask { right: calc(var(--pad-right) + 184px * var(--s)); bottom: calc(var(--pad-bottom) + 180px * var(--s)); width: calc(54px * var(--s)); height: calc(54px * var(--s)); }
+.touch-on .spell-key, .touch-on .mate-key, .touch-on .mate-name { display: none; }
+.touch-on .team { left: var(--safe-left); right: auto; top: var(--safe-top); translate: none; grid-auto-flow: column; }
+.touch-on .mate { flex-direction: column-reverse; gap: 5px; padding: 5px; pointer-events: auto; touch-action: none; }
+.touch-on .mate-lines { width: 54px; gap: 3px; }
+.touch-on .mate[aria-pressed="true"] { transform: none; }
+.touch-on .vital { left: var(--safe-left); top: calc(94px + var(--safe-top)); bottom: auto; translate: none; width: 217px; }
+.touch-on .saved { right: var(--safe-right); top: calc(54px + var(--safe-top)); }
+.touch-on .fps { right: auto; left: var(--safe-left); top: auto; bottom: var(--safe-bottom); }

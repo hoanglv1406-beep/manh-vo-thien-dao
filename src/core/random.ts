@@ -9,6 +9,10 @@ export function seeded(seed = 1): () => number {
   };
 }
 
+/** Ngẫu nhiên thật, chỉ cho hiệu ứng hình ảnh. */
+export const rand = (low: number, high: number) => low + Math.random() * (high - low);
+export const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
+
 /** Hệ số làm mềm không phụ thuộc tốc độ khung hình. */
 export const smooth = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 

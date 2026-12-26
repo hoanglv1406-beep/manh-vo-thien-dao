@@ -1,7 +1,11 @@
 import type { PuzzleId } from "./adventure";
 import type { IslandSpec } from "./world";
 
-/** Nhiệm vụ: đảo đền, cổng, dân làng, từng bước và lời thoại. Mét, giây, radian. */
+/** Cờ nhiệm vụ của mọi vùng, ghi vào bản lưu theo tên nên đã phát hành thì không đổi. Vùng mới thêm vào cuối. */
+export const QUEST_FLAGS = ["metElder", "gateOpen", "bossDown", "shardTaken", "metDam", "damFixed", "thachJoined", "bullDown", "shard2Taken"] as const;
+export type QuestFlag = (typeof QUEST_FLAGS)[number];
+
+/** Nhiệm vụ của Làng Diều: đảo đền, cổng, dân làng, từng bước và lời thoại. Mét, giây, radian. */
 
 /** Cao hơn mọi chỗ lượn tới được từ làng, nên chỉ có một đường vào: cầu đá sau cổng. */
 export const TEMPLE_ISLE: IslandSpec = { x: 0, z: -68, y: 15, radius: 21, depth: 20, seed: 8.8, bumps: 0, rings: 12, sides: 56 };

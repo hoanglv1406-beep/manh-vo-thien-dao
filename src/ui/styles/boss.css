@@ -1,0 +1,35 @@
+/* Trùm: thanh máu giữa phía trên, ba ô giáp sáng lên khi nứt. */
+.boss-bar { position: absolute; left: 50%; top: var(--safe-top); translate: -50% 0; width: min(560px, 42vw); color: var(--paper); text-align: center; -webkit-text-stroke: 3px var(--rim); paint-order: stroke fill; visibility: hidden; }
+.playing .boss-bar.on { visibility: visible; }
+.boss-name { margin: 0 0 5px; font-size: 20px; font-weight: 750; }
+.boss-level { margin-left: 10px; font-size: .75em; font-weight: 700; color: #f6dfa6; }
+.boss-track { position: relative; height: 16px; border: 2px solid rgb(40 28 36 / .9); border-radius: 4px; background: rgb(40 28 36 / .72); overflow: hidden; }
+.boss-track i { position: absolute; inset: 0; transform-origin: left; }
+.boss-ghost { background: #ffe2a8; }
+.boss-fill { background: linear-gradient(#f0764a, #c23c26); }
+.boss-bar.open .boss-fill { background: linear-gradient(#ffd36a, #ef9a2c); }
+.boss-notch { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: rgb(255 248 230 / .9); }
+.boss-armor { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 7px; font-size: 14px; font-weight: 650; }
+/* Mỗi ô là một vết nứt, có vạch chia bốn. */
+.boss-pip { position: relative; width: 46px; height: 13px; border: 2px solid rgb(40 28 36 / .9); border-radius: 3px; background: #6f9c8b; overflow: hidden; }
+.boss-pip b { position: absolute; inset: 0; transform: scaleX(0); transform-origin: left; background: #ffd36a; transition: transform .18s; }
+.boss-pip::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1.500px), rgb(40 28 36 / .75) calc(25% - 1.500px) 25%); }
+.boss-pip.cracked { box-shadow: 0 0 0 2px #fff6d8; }
+.boss-state { margin-left: 5px; }
+.boss-marks { display: flex; gap: 2px; }
+.in-duel .combat-note { top: calc(98px + var(--safe-top)); }
+.touch-on .boss-bar { width: min(380px, 40vw); left: 53%; }
+.touch-on.in-duel .goal { max-width: 260px; }
+.touch-on .boss-name { font-size: 16px; margin-bottom: 3px; }
+.touch-on .boss-track { height: 12px; }
+@media (max-width: 560px) {
+  /* Màn hình đứng: ba chân dung chiếm bề ngang, nên ba nút góc phải xếp dọc. */
+  .touch-on .gear.team-open { right: var(--safe-right); top: calc(54px + var(--safe-top)); }
+  .touch-on .gear.map-open { right: var(--safe-right); top: calc(108px + var(--safe-top)); }
+  .touch-on .saved { right: calc(56px + var(--safe-right)); top: calc(112px + var(--safe-top)); }
+}
+@media (max-width: 720px) {
+  /* Màn hình đứng: chân dung và mục tiêu đã chiếm phía trên, thanh trùm nằm ngay dưới. */
+  .boss-bar, .touch-on .boss-bar { top: calc(206px + var(--safe-top)); left: 50%; width: calc(var(--room-wide) - 8px); }
+  .in-duel .combat-note { top: calc(290px + var(--safe-top)); }
+}

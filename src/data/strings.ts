@@ -55,10 +55,10 @@ export const TEXT = {
   resting: "Đang nghỉ ở trạm đèn lồng",
   prompts: {
     chest: "Mở rương", pinwheel: "Xoay chong chóng", gate: "Mở cổng đền", gateShut: "Xem cổng đền", shard: "Nhận Mảnh Lõi Gió",
-    elder: "Nói chuyện với Cụ Đạc", lampwright: "Nói chuyện với Dì Thoa",
     crank: "Quay cửa nước", stone: "Lấy đá kè", timber: "Lăn gỗ lim xuống bè",
-    damkeeper: "Nói chuyện với Bà Mẫn", potter: "Nói chuyện với Thạch", duckgirl: "Nói chuyện với Bé Nếp", sluice: "Mở cửa nước", shard2: "Nhận Mảnh Lõi Gió", dam: "Sửa đập", damShut: "Xem đập vỡ", ducks: "Gọi đàn vịt về",
+    sluice: "Mở cửa nước", dam: "Sửa đập", damShut: "Xem đập vỡ", ducks: "Gọi đàn vịt về",
   },
+  talkTo: (name: string) => `Nói chuyện với ${name}`,
   bossHealth: "Máu trùm",
   bossState: { armor: "Giáp", breaking: "Vỏ đang vỡ", stunned: (left: number) => `Vỡ giáp, choáng ${left} giây` },
   duel: {
@@ -90,8 +90,6 @@ export const TEXT = {
   talkNext: (key: string | null, last: boolean) => `${key ?? "Chạm"} để ${last ? "chào" : "nghe tiếp"}`,
   gateMissing: (count: number) => (count > 0 ? `Cổng còn thiếu ${count} ấn` : "Ba ấn đã sáng. Hãy gặp Cụ Đạc trước khi mở cổng."),
   gateOpened: "Cổng đền mở. Cầu đá đang trồi lên!",
-  shardTaken: "Đã nhận Mảnh Lõi Gió. Còn 4 mảnh nữa.",
-  shard2Taken: "Đã nhận Mảnh Lõi Gió thứ hai. Còn 3 mảnh nữa.",
   ropeBridge: "Phía nam làng, cầu dây sang Ruộng Bậc Thang vừa thả xuống.",
   rewards: {
     common: "Máu tối đa của cả đội tăng 2%",
@@ -100,8 +98,6 @@ export const TEXT = {
   },
   levelUp: (level: number) => `Đội lên cấp ${level}`,
   chestCount: (opened: number, all: number, zone = "") => `Đã mở ${opened} trên ${all} rương${zone && ` ở ${zone}`}`,
-  solved: { "chong-chong": "Cả ba chong chóng đã đón gió", "thap-den": "Bốn ngọn đèn đã sáng đúng thứ tự", "cau-suong": "Cầu sương đã đọng lại, đi được mãi",
-    "bac-nuoc": "Đã lấy được đá kè để sửa đập", "be-tre": "Đã chở được gỗ lim để sửa đập", "ba-guong": "Ba guồng cùng quay, đưa đất sét lên để sửa đập" },
   lampWrong: "Sai thứ tự, đèn tắt hết",
   bridgeShown: "Sương đọng thành cầu. Đi nhanh kẻo tan!",
   switchTo: (name: string) => `Đổi sang ${name}`,

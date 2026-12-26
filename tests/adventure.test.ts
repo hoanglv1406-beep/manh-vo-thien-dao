@@ -24,7 +24,7 @@ describe("rương", () => {
 
   test("đặt đúng trên sàn, trước mặt có chỗ đứng, mở được một lần", () => {
     const { adventure, face, input, play, progress, seen, player } = quest();
-    for (const { spec, at } of adventure.chests) {
+    for (const { spec, at } of adventure.village.chests) {
       const x = at.x + Math.sin(spec.turn) * 0.6, z = at.z + Math.cos(spec.turn) * 0.6;
       const floor = at.y + 1.5 - village.world.solidRay(new THREE.Vector3(x, at.y + 1.5, z), DOWN, 4);
       expect(Math.abs(floor - at.y), spec.id).toBeLessThan(0.08);
@@ -47,7 +47,7 @@ describe("rương", () => {
     const { adventure, combat, face, input, play, player, progress } = quest();
     const [lam] = combat.party.members;
     lam.hp = 500;
-    for (const { spec, at } of adventure.chests) { face(at, at.y, spec.turn, 0.75); input.tap("interact"); play(0.1); }
+    for (const { spec, at } of adventure.village.chests) { face(at, at.y, spec.turn, 0.75); input.tap("interact"); play(0.1); }
     expect(combat.party.members.map(({ maxHp }) => maxHp)).toEqual([990, 902, 1100]);
     expect(lam.hp).toBe(590);
     expect(player.stamina.max).toBe(116);
@@ -129,12 +129,12 @@ describe("chong chóng", () => {
 
   test("xoay sai thì xoay tiếp được, cả ba đúng thì xong một lần", () => {
     const { adventure, face, input, play, progress, seen } = quest();
-    adventure.posts.forEach((at, index) => {
+    adventure.village.posts.forEach((at, index) => {
       face(at, at.y, INTO_WIND, 1);
       // Cố tình xoay quá một vòng ở chiếc đầu
       const presses = (index === 0 ? PINWHEELS.steps : 0) + PINWHEELS.steps - PINWHEELS.posts[index].start;
       for (let i = 0; i < presses; i += 1) { expect(adventure.prompt?.kind).toBe("pinwheel"); input.tap("interact"); play(0.1); }
-      expect(adventure.pinwheels.turns[index]).toBe(0);
+      expect(adventure.village.pinwheels.turns[index]).toBe(0);
     });
     expect(progress.puzzles.has("chong-chong")).toBe(true);
     expect(seen.filter(type => type === "solved")).toHaveLength(1);
@@ -157,7 +157,7 @@ describe("thắp đèn", () => {
 
   test("Nhiên thắp đúng thứ tự thì xong", () => {
     const made = quest();
-    for (const index of byOrder) { stand(index, made); strike(made, "hero2"); expect(made.adventure.lamps.lit[index]).toBe(true); }
+    for (const index of byOrder) { stand(index, made); strike(made, "hero2"); expect(made.adventure.village.lamps.lit[index]).toBe(true); }
     expect(made.progress.puzzles.has("thap-den")).toBe(true);
   });
 
@@ -168,7 +168,7 @@ describe("thắp đèn", () => {
     stand(byOrder[2], made);
     strike(made, "hero2");
     made.play(1.2);
-    expect(made.adventure.lamps.count).toBe(0);
+    expect(made.adventure.village.lamps.count).toBe(0);
     for (const index of byOrder) { stand(index, made); strike(made, "hero2"); }
     expect(made.progress.puzzles.has("thap-den")).toBe(true);
   });
@@ -178,13 +178,13 @@ describe("thắp đèn", () => {
     stand(byOrder[0], made);
     strike(made, "hero1");
     strike(made, "hero3");
-    expect(made.adventure.lamps.count).toBe(0);
+    expect(made.adventure.village.lamps.count).toBe(0);
   });
 
   test("một đòn nhiều nhịp chỉ thắp một đèn", () => {
     const { adventure } = quest(), at = LAMPS.posts[byOrder[0]], shape = { kind: "circle", reach: 9, ahead: 0 } as const, y = ground(at.x, at.z);
     for (let i = 0; i < 3; i += 1) adventure.blow({ element: "ember", shape, from: new THREE.Vector3(at.x, y, at.z + 0.8), facing: 0 });
-    expect(adventure.lamps.count).toBe(1);
+    expect(adventure.village.lamps.count).toBe(1);
   });
 });
 
@@ -209,12 +209,12 @@ describe("cầu sương", () => {
     expect(fell.there).toBe(false);
     expect(fell.player.respawns).toBeGreaterThan(0);
     cast(made);
-    expect(made.adventure.bridge.shown).toBe(true);
+    expect(made.adventure.village.bridge.shown).toBe(true);
     expect(cross().there).toBe(true);
     made.put(to.x - 2, to.y + 0.3, to.z);
     expect(made.progress.puzzles.has("cau-suong")).toBe(true);
     made.play(30);
-    expect(made.adventure.bridge.shown).toBe(true);
+    expect(made.adventure.village.bridge.shown).toBe(true);
     // Về lại được
     const { player, input } = cross();
     expect(walkTo(player, input, from.x + 2, from.z, 6)).toBe(true);
@@ -224,10 +224,10 @@ describe("cầu sương", () => {
     const made = quest();
     cast(made);
     made.play(MIST_BRIDGE.time + 6);
-    expect(made.adventure.bridge.shown).toBe(false);
+    expect(made.adventure.village.bridge.shown).toBe(false);
     made.combat.party.members[2].cooldown = 0;
     cast(made);
-    expect(made.adventure.bridge.shown).toBe(true);
+    expect(made.adventure.village.bridge.shown).toBe(true);
   });
 });
 
@@ -237,7 +237,7 @@ test("nạp từ những việc đã làm: câu đố nào xong thì hiện như
   const { adventure, play } = quest([0, 0.5, 20], progress);
   adventure.restore();
   play(1);
-  expect(adventure.pinwheels.solved && adventure.lamps.solved && adventure.bridge.shown).toBe(true);
+  expect(adventure.village.pinwheels.solved && adventure.village.lamps.solved && adventure.village.bridge.shown).toBe(true);
   expect(adventure.drain()).toEqual([]);
 });
 

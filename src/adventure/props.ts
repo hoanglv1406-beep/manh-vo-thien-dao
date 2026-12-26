@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { CHEST, LAMPS, MIST_BRIDGE, PINWHEELS, type ChestKind, type Symbol } from "../data/adventure";
-import { NPCS } from "../data/quest";
+import { LAMPS, MIST_BRIDGE, PINWHEELS, type ChestKind, type Symbol } from "../data/adventure";
 import { COLORS } from "../data/world";
-import type { Batch } from "../world/Batch";
-import { chestSpots, INTO_WIND } from "./layout";
+import { VILLAGE_ZONE } from "../data/zones/village";
+import { type Batch, THIN } from "../world/Batch";
+import { INTO_WIND } from "./layout";
+import { addChestSolids, addFolkSolids } from "./solids";
 
-const THIN = { camera: false } as const;
 export const GOLD = "#e8b23a", GOLD_DARK = "#a87722", STONE = COLORS.rock[2], STONE_DARK = COLORS.rock[1], PLATE = "#f1e6cb", INK = "#4a3a44";
 export const CHEST_COLORS: Record<ChestKind, [string, string]> = { common: ["#a8683a", "#8a5230"], hidden: ["#2f8f88", "#226b69"], puzzle: ["#c23b2c", "#932a20"] };
 
@@ -21,12 +21,9 @@ export function symbolGeometry(kind: Symbol | "drop", size: number): THREE.Buffe
   return new THREE.ExtrudeGeometry(shapes.map(points => new THREE.Shape(points)), { depth: 0.05 / size, bevelEnabled: false }).scale(size, size, size);
 }
 
-/** Phần đứng yên của câu đố: gộp vào khối làng nên không thêm lệnh vẽ. Rương, cánh chong chóng, lửa nằm ở AdventureView, ở đây chỉ có khối va chạm của rương. */
+/** Phần đứng yên của câu đố: gộp vào khối làng nên không thêm lệnh vẽ. Rương, cánh chong chóng, lửa nằm ở VillageView, ở đây chỉ có khối va chạm của rương. */
 export function addAdventureProps(batch: Batch, ground: (x: number, z: number) => number) {
-  const { width: w, height: h, depth: d } = CHEST;
-  for (const { spec, at } of chestSpots(ground)) batch.at(at.x, at.y, at.z, spec.turn, () => {
-    batch.ghostBox(w, h + 0.3, d, 0, (h + 0.3) / 2, 0, THIN);
-  });
+  addChestSolids(batch, VILLAGE_ZONE.chests, ground);
 
   const post = (x: number, z: number, build: () => void, turn = 0) => batch.at(x, ground(x, z), z, turn, build);
   for (const { x, z } of PINWHEELS.posts) post(x, z, () => {
@@ -74,7 +71,7 @@ export function addAdventureProps(batch: Batch, ground: (x: number, z: number) =
     batch.put(symbolGeometry("drop", 0.2).translate(0, 2.76, -0.02), "#ff7a35");
   }, stele.turn);
 
-  for (const { x, z } of NPCS) post(x, z, () => batch.ghost(new THREE.CylinderGeometry(0.33, 0.33, 1.6, 8).translate(0, 0.8, 0), THIN));
+  addFolkSolids(batch, VILLAGE_ZONE.people, ground, true);
 
   const { basin } = MIST_BRIDGE;
   post(basin.x, basin.z, () => {

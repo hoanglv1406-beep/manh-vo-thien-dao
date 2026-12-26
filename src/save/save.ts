@@ -1,4 +1,5 @@
-import { QUEST_FLAGS, startingWater, type QuestFlag, type WaterState } from "../adventure/Progress";
+import { startingWater, type WaterState } from "../adventure/Progress";
+import { QUEST_FLAGS, type QuestFlag } from "../data/quest";
 import { WEAPON } from "../data/growth";
 
 /**

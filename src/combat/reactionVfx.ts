@@ -1,13 +1,13 @@
 import type * as THREE from "three";
 import type { ReactionId, ReactionSpec } from "../data/combat";
-import type { DECAL, Puffs } from "./vfxPools";
+import { pick, rand } from "../core/random";
+import type { DECAL } from "./Decals";
+import type { Puffs } from "./vfxPools";
 
 const TWO_PI = Math.PI * 2;
 export const EMBERS = ["#ff7a35", "#ffb347", "#ffd98a", "#e8452a"], MISTS = ["#f4fbff", "#cfeaff", "#a9dcff"];
 export const POTS = ["#c9743f", "#e0a067", "#9c5138", "#f0c79a"], INKS = ["#2a2140", "#3d2f63", "#191329"];
 const RAINBOW = ["#ff6b6b", "#ffa94d", "#ffe066", "#69db7c", "#4dabf7", "#9775fa"], SOUND = "#5fe0cf";
-export const rand = (low: number, high: number) => low + Math.random() * (high - low);
-export const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
 
 export interface Stamp {
   kind: (typeof DECAL)[keyof typeof DECAL];

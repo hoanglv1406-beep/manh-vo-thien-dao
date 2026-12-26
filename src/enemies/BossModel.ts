@@ -1,8 +1,7 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { limb, skinLine, skinPieces, type Part, type RigPiece } from "../player/HeroRig";
-import { paint } from "../world/Batch";
 import { foeMaterial } from "./FoeModel";
+import { addPiece, jointsInto } from "../player/skeleton";
 
 const GLAZE = "#8fb9a8", GLAZE_LIGHT = "#b4d3c4", GLAZE_DARK = "#5f8a7c", CLAY = "#9c5138", CLAY_DARK = "#74382a", HOLLOW = "#26191f", BRONZE = "#c2923f", BRONZE_DARK = "#8a6428", CORD = "#a93a2b", GLOW = "#ffb64a", GLOW_HOT = "#fff0b0";
 export type Spot = [x: number, y: number, z: number];
@@ -52,19 +51,8 @@ const egg = (r: number, sx: number, sy: number, sz: number, x: number, y: number
  */
 export function createBoss(): BossModel {
   const group = new THREE.Group(), bones: THREE.Bone[] = [], pieces: RigPiece[] = [];
-  const joint = (parent: THREE.Object3D, x: number, y: number, z: number) => {
-    const bone = new THREE.Bone();
-    bone.position.set(x, y, z);
-    parent.add(bone);
-    bones.push(bone);
-    return bone;
-  };
-  const attach = (bone: THREE.Bone, parts: Part[], { ember = 0, outline = true } = {}) => {
-    const geometry = mergeGeometries(parts.map(([shape, color]) => paint(shape, color))), { count } = geometry.getAttribute("position");
-    geometry.setAttribute("owner", new THREE.BufferAttribute(new Float32Array(count), 1));
-    geometry.setAttribute("ember", new THREE.BufferAttribute(new Float32Array(count).fill(ember), 1));
-    pieces.push({ bone, geometry, outline });
-  };
+  const joint = jointsInto(bones);
+  const attach = (bone: THREE.Bone, parts: Part[], { ember = 0, outline = true } = {}) => addPiece(pieces, bone, parts, { owner: 0, ember }, outline);
   const glow = (bone: THREE.Bone, parts: Part[]) => attach(bone, parts, { ember: 1, outline: false });
   const shell: THREE.Bone[] = [], plate = (parent: THREE.Bone, parts: Part[]) => { const bone = joint(parent, 0, 0, 0); shell.push(bone); attach(bone, parts); return bone; };
 

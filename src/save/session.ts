@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { QUEST_FLAGS, type Progress } from "../adventure/Progress";
+import type { Progress } from "../adventure/Progress";
+import { QUEST_FLAGS } from "../data/quest";
 import type { Combat } from "../combat/Combat";
 import { Growth } from "../growth/Growth";
 import { angleDelta } from "../core/random";
